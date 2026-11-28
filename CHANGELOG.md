@@ -23,6 +23,22 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   placeholder, so the file no longer ships a verbatim runnable RCE string.
 
 ### Added
+- **`hunt-host-header`, `hunt-session`, `hunt-deserialization`: counts reconciled to a
+  real cited corpus (16 -> 2, 18 -> 2, 22 -> 20; 433 -> 457 unique cited reports).** The two
+  smaller classes genuinely have almost no standalone public H1 disclosures — host-header
+  bugs are usually written up inside web-cache-poisoning or reset-poisoning reports that
+  class elsewhere, and session bugs ride inside broader findings — so `hunt-host-header`
+  gets 2 citations (`#158482`, `#221908`) and `hunt-session` 2 (`#423136`, `#1162443`),
+  with each library saying so in its own intro rather than padding the number.
+  `hunt-deserialization` gains a 20-report **Cited Public Examples** section grouped by
+  sink: PHP object injection / Phar (`#403083`, `#921288`, `#202774`, `#198734`), Java
+  middleware (`#221294`, `#153026`, `#728614`, `#453791`), .NET ViewState and cookie
+  deserialization including both Telerik CVE-2019-18935 chains (`#876708`, `#2762119`,
+  `#1391576`, `#838196`, `#1174185`), deserialization reached through a second bug
+  (`#1842674`, `#361341`, `#3861550`, `#562335`), and library-level unsafe deserialization
+  (`#2334460`, `#2071554`, `#1702859`). `verify_citations.py --skill` on all three:
+  24 OK, 0 weak, 0 mismatch. The SKILL.md methodology bodies are unchanged — only the
+  grounding counts are now truthful.
 - **`regression-hunting` skill + `/diff` command + `cbh diff` (new, 84 → 85 skills,
   15 → 16 commands).** Deterministic diff engine (`engine/diff.py`, unit-tested in
   `engine/test_diff.py`) compares the current `recon/<target>/manifest.json` against
