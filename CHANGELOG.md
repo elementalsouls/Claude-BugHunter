@@ -23,6 +23,20 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   placeholder, so the file no longer ships a verbatim runnable RCE string.
 
 ### Added
+- **`hunt-cors`, `hunt-nosqli`, `hunt-open-redirect`: counts reconciled to a real cited
+  corpus (19 -> 7, 14 -> 5, 28 -> 7; 433 -> 452 unique cited reports).** These three
+  libraries asserted a `report_count` with no clickable backing. Each now carries a **Cited
+  Public Examples** section of content-verified HackerOne disclosures — 7 CORS, 5
+  NoSQL-injection and 7 open-redirect reports — grouped by pattern shape, with the
+  validation trick and the impact tail that makes each one payable: reflect-any-origin with
+  credentials (`#426165`, `#430249`, `#317391`), a CORS filter that exists but can be
+  bypassed (`#768151`), CORS chained with an over-returning endpoint (`#924951`), pre-auth
+  `getPasswordPolicy` injection -> account takeover -> RCE (`#1130721`), `$regex` token
+  injection (`#2580062`), an operator object substituted for a typed string parameter
+  (`#3852135`), OAuth `state` used as a redirect destination (`#206591`), and mobile
+  deeplink redirection (`#424443`, `#401940`). `verify_citations.py --skill` on all three:
+  19 OK, 0 weak, 0 mismatch. The SKILL.md methodology bodies are unchanged — only the
+  grounding count is now truthful, and each library says so in its own intro.
 - **`regression-hunting` skill + `/diff` command + `cbh diff` (new, 84 → 85 skills,
   15 → 16 commands).** Deterministic diff engine (`engine/diff.py`, unit-tested in
   `engine/test_diff.py`) compares the current `recon/<target>/manifest.json` against
