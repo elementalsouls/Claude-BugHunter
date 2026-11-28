@@ -23,6 +23,24 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   placeholder, so the file no longer ships a verbatim runnable RCE string.
 
 ### Added
+- **Eight more `hunt-*` classes reconciled to real cited corpora (433 -> 517 unique
+  cited reports).** New pattern libraries under `docs/disclosed-reports/` for classes that
+  carried an asserted `report_count` with no library file: `hunt-nodejs` 24 -> 28
+  (prototype-pollution ecosystem, Mermaid stored-XSS chain $3,000 x2, aws-cdk command
+  injection, Node runtime/permission-model bugs), `hunt-xxe` 10 -> 21 (Starbucks, Twitter
+  SXMP, DuckDuckGo incl. its blind-XXE bypass pair, file-upload and crawler XXE),
+  `hunt-websocket` 11 -> 8 (CSWSH origin-check misses incl. $800 paid, per-channel authz),
+  `hunt-subdomain` 3 -> 9 (dangling CNAME/NS incl. hackerone.com's own, $500 x3),
+  `hunt-springboot` 16 -> 9 (public actuator endpoints $12,500 + $5,000 ATO, Jolokia,
+  Boot Admin default creds), `hunt-aspnet` 1 -> 5 (trace.axd, ViewState, ResolveUrl XSS),
+  `hunt-laravel` 14 -> 3 (debug-mode/log exposure incl. the Ignition RCE path), and
+  `hunt-grpc` 6 -> 1 (unauthenticated gRPC service). Off-class and duplicate-cluster
+  reports were excluded rather than cited (e.g. a Java Kafka Connect RCE binned to
+  springboot by the router, five sibling dangling-DNS reports under one wildcard zone,
+  twelve curl client-implementation bugs that are websocket bugs but not this skill's
+  class). `verify_citations.py --skill` on all eight: 84 OK, 0 weak, 0 mismatch.
+  The SKILL.md methodology bodies are unchanged — only the grounding counts are now
+  truthful.
 - **`regression-hunting` skill + `/diff` command + `cbh diff` (new, 84 → 85 skills,
   15 → 16 commands).** Deterministic diff engine (`engine/diff.py`, unit-tested in
   `engine/test_diff.py`) compares the current `recon/<target>/manifest.json` against
