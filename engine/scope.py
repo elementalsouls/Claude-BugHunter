@@ -18,7 +18,12 @@ Pattern forms (matched against the URL's host):
 import functools
 import ipaddress
 import re
+import unicodedata
 from urllib.parse import urlparse
+
+# Characters IDNA 2003 (Python's `idna` codec) maps away but IDNA 2008 (DNS,
+# curl, requests, browsers) keeps: sharp-s, final-sigma, ZWNJ, ZWJ (#303).
+_IDNA2008_DEVIATION = ("ß", "ς", "‌", "‍")
 
 
 @functools.lru_cache(maxsize=None)
@@ -36,6 +41,17 @@ def _to_alabel(host):
     so a punycode deny rule must also reject the Unicode spelling)."""
     if not host or host.isascii():
         return host
+    if any(c in host for c in _IDNA2008_DEVIATION):
+        # Encode each label as written (NFKC + lowercase, then punycode), so a
+        # deny rule matches the A-label the request actually resolves (#303).
+        try:
+            out = []
+            for label in unicodedata.normalize("NFKC", host).lower().split("."):
+                out.append(label if label.isascii()
+                           else "xn--" + label.encode("punycode").decode("ascii"))
+            return ".".join(out)
+        except (UnicodeError, ValueError):
+            return None
     try:
         return host.encode("idna").decode("ascii")
     except UnicodeError:
@@ -71,6 +87,12 @@ def _host_of(target):
         return str(ipaddress.ip_address(host.split("%")[0]))
     except ValueError:
         pass
+    # A percent-encoded hostname (`adm%69n.example.com`) is decoded to a different
+    # host by requests/urllib3/curl before connecting, so a deny rule on the decoded
+    # host would miss it. urlparse does not decode it; fail closed (#301). IPv6 zone
+    # ids were already handled above, and `%` in a path/query never reaches here.
+    if "%" in host:
+        return ""
     # Fail closed: an un-encodable IDN host is dropped so it matches nothing and
     # default-deny keeps it out of scope.
     return _to_alabel(host) or ""

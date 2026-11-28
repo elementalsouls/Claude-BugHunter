@@ -245,3 +245,26 @@ class GetReportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScopePaginationTests(unittest.TestCase):
+    def test_pages_through_all_scopes(self):
+        pages = [
+            {"team": {"handle": "acme", "name": "Acme", "policy": "p",
+                      "structured_scopes": {"total_count": 102,
+                          "pageInfo": {"hasNextPage": True, "endCursor": "c1"},
+                          "nodes": [{"asset_identifier": f"a{i}.example.com",
+                                     "eligible_for_submission": True} for i in range(100)]}}},
+            {"team": {"handle": "acme", "name": "Acme", "policy": "p",
+                      "structured_scopes": {"total_count": 102,
+                          "pageInfo": {"hasNextPage": False, "endCursor": None},
+                          "nodes": [{"asset_identifier": "deny.example.com",
+                                     "eligible_for_submission": False},
+                                    {"asset_identifier": "a101.example.com",
+                                     "eligible_for_submission": True}]}}},
+        ]
+        with patch.object(h1, "_graphql", side_effect=pages):
+            r = h1.get_program_scope({"program": "acme"})
+        self.assertEqual(r["scope_total"], 102)
+        self.assertEqual(r["scope_returned"], 102)
+        self.assertTrue(any(s["asset_identifier"] == "deny.example.com" for s in r["out_of_scope"]))

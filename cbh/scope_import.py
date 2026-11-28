@@ -150,9 +150,19 @@ def _one_line(text, limit=140):
     return s if len(s) <= limit else s[:limit - 1].rstrip() + "…"
 
 
+_IDNA2008_DEVIATION = ("ß", "ς", "‌", "‍")  # ß ς ZWNJ ZWJ — see engine/scope.py (#303)
+
+
 def _idna(host):
     if host.isascii():
         return host
+    if any(c in host for c in _IDNA2008_DEVIATION):
+        import unicodedata
+        try:
+            return ".".join(lbl if lbl.isascii() else "xn--" + lbl.encode("punycode").decode("ascii")
+                            for lbl in unicodedata.normalize("NFKC", host).lower().split("."))
+        except (UnicodeError, ValueError):
+            return host
     try:
         return host.encode("idna").decode("ascii")
     except UnicodeError:

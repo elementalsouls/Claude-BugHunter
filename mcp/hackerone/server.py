@@ -230,21 +230,37 @@ def get_program(args):
 def get_program_scope(args):
     handle = _handle(args)
     include_policy = bool(args.get("include_policy", True))
-    team = _graphql(
-        f'{{ team(handle: "{_escape(handle)}") {{ handle name {"policy" if include_policy else ""} '
-        f'structured_scopes(first: 100, archived: false) {{ total_count nodes {{ asset_type asset_identifier '
-        f'eligible_for_bounty eligible_for_submission max_severity instruction }} }} }} }}').get("team")
-    if not team:
-        raise ToolError(f"No public program '{handle}'. Private programs need the logged-in tools.")
-    scopes = team.get("structured_scopes") or {}
+    # Page through every structured scope. Requesting first:100 once dropped the
+    # tail for any program with >100 assets, and the dropped entries were often
+    # out-of-scope deny rules — a missing deny rule leaves an excluded host
+    # testable (#304). Follow pageInfo.endCursor to completion.
+    nodes, cursor, meta = [], None, {}
+    for _ in range(50):                       # cap: 50 * 100 = 5000 assets
+        after = f', after: "{_escape(cursor)}"' if cursor else ""
+        team = _graphql(
+            f'{{ team(handle: "{_escape(handle)}") {{ handle name {"policy" if include_policy else ""} '
+            f'structured_scopes(first: 100, archived: false{after}) {{ total_count '
+            f'pageInfo {{ hasNextPage endCursor }} nodes {{ asset_type asset_identifier '
+            f'eligible_for_bounty eligible_for_submission max_severity instruction }} }} }} }}').get("team")
+        if not team:
+            raise ToolError(f"No public program '{handle}'. Private programs need the logged-in tools.")
+        meta = team
+        sc = team.get("structured_scopes") or {}
+        nodes.extend(sc.get("nodes") or [])
+        page = sc.get("pageInfo") or {}
+        cursor = page.get("endCursor")
+        if not page.get("hasNextPage") or not cursor:
+            break
+    total = ((meta.get("structured_scopes") or {}).get("total_count"))
     result = {
-        "program": team.get("handle"), "name": team.get("name"),
-        "scope_total": scopes.get("total_count"),
-        "in_scope": [s for s in (scopes.get("nodes") or []) if s.get("eligible_for_submission")],
-        "out_of_scope": [s for s in (scopes.get("nodes") or []) if not s.get("eligible_for_submission")],
+        "program": meta.get("handle"), "name": meta.get("name"),
+        "scope_total": total,
+        "scope_returned": len(nodes),
+        "in_scope": [s for s in nodes if s.get("eligible_for_submission")],
+        "out_of_scope": [s for s in nodes if not s.get("eligible_for_submission")],
     }
     if include_policy:
-        result["policy"] = team.get("policy")
+        result["policy"] = meta.get("policy")
     return result
 
 
