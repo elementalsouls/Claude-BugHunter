@@ -971,6 +971,21 @@ def _load_diff_engine():
     return diff_engine
 
 
+def _resolve_recon_manifest(target: str, explicit_manifest: str | None) -> tuple[Path | None, str | None]:
+    """Resolve recon/<target>/manifest.json safely within recon/, or return (None, error)."""
+    if explicit_manifest:
+        return Path(explicit_manifest), None
+    safe_target = _recon_hostname(target)
+    if safe_target is None:
+        return None, f"invalid target: {target}"
+    for base in (REPO_ROOT / "recon", Path.cwd() / "recon"):
+        safe_base = base.resolve()
+        cand = (safe_base / safe_target / "manifest.json").resolve()
+        if safe_base in cand.parents and cand.exists():
+            return cand, None
+    return None, f"no recon manifest for {target}. Run:  cbh recon {target}"
+
+
 def cmd_diff(args: argparse.Namespace) -> int:
     diffmod = _load_diff_engine()
     if diffmod is None:
@@ -979,13 +994,10 @@ def cmd_diff(args: argparse.Namespace) -> int:
         return 1
 
     target = args.target
-    mpath = Path(args.manifest) if getattr(args, "manifest", None) else None
-    if not mpath:
-        for base in (REPO_ROOT / "recon", Path.cwd() / "recon"):
-            cand = base / target / "manifest.json"
-            if cand.exists():
-                mpath = cand
-                break
+    mpath, err = _resolve_recon_manifest(target, getattr(args, "manifest", None))
+    if err:
+        print(f"[error] {err}", file=sys.stderr)
+        return 1
     if not mpath or not mpath.exists():
         print(f"[error] no recon manifest for {target}. Run:  cbh recon {target}", file=sys.stderr)
         return 1
@@ -1005,7 +1017,12 @@ def cmd_diff(args: argparse.Namespace) -> int:
     baseline_path = diffmod.latest_snapshot(snapshots_dir)
     if baseline_path is not None:
         try:
-            baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+            loaded_baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+            if not isinstance(loaded_baseline, dict):
+                print(f"[warn] invalid snapshot {baseline_path}: expected a JSON object — treating as first run",
+                      file=sys.stderr)
+            else:
+                baseline = loaded_baseline
         except Exception as e:
             print(f"[warn] could not parse snapshot {baseline_path}: {e} — treating as first run",
                   file=sys.stderr)
@@ -1035,13 +1052,10 @@ def cmd_diff(args: argparse.Namespace) -> int:
 
 def cmd_surface(args: argparse.Namespace) -> int:
     target = args.target
-    mpath = Path(args.manifest) if getattr(args, "manifest", None) else None
-    if not mpath:
-        for base in (REPO_ROOT / "recon", Path.cwd() / "recon"):
-            cand = base / target / "manifest.json"
-            if cand.exists():
-                mpath = cand
-                break
+    mpath, err = _resolve_recon_manifest(target, getattr(args, "manifest", None))
+    if err:
+        print(f"[error] {err}", file=sys.stderr)
+        return 1
     if not mpath or not mpath.exists():
         print(f"[error] no recon manifest for {target}. Run:  cbh recon {target}", file=sys.stderr)
         return 1
