@@ -41,8 +41,17 @@ RULES = [
     ("hunt-oauth",           r"\boauth\b|authorization code|redirect_uri|openid|oidc"),
     ("hunt-jwt-crypto",      r"\bjwt\b|json web token|alg.?none|rs256|hs256|key confusion"),
     ("hunt-ntlm-info",       r"\bntlm\b|negotiate challenge|type-2 challenge"),
-    ("hunt-llm-ai",          r"prompt inject|\bllm\b|indirect injection|jailbreak|ascii smuggl|agentic|tool.?use exfil"),
-    ("hunt-rag-vector",      r"\brag\b|vector store|embedding|corpus poison"),
+    # AI/LLM/MCP: the assistant feature and the model-context-protocol / agent-runtime
+    # ecosystem are their own attack surface (localhost reachability, tool-level exec,
+    # agent-object authz). Without this vocabulary the coverage pass cannot see the
+    # class at all — recent MCP/AI disclosures landed in an unmapped bucket or in a
+    # generic web class (ssrf/rce/xss/idor) purely on their payload verb.
+    ("hunt-llm-ai",          r"prompt inject|\bllm\b|large language model|indirect injection|jailbreak|"
+                             r"ascii smuggl|agentic|tool.?use exfil|\bmcp\b|model context protocol|"
+                             r"copilot|chat ?bot|\bai (chat|assistant|agent|playground|gateway|hub|"
+                             r"model|feature|powered|tool)\b|guardrail|bedrock|genai|generative ai"),
+    ("hunt-rag-vector",      r"\brag\b|retrieval.augmented|vector (store|db|database)|embedding|"
+                             r"corpus poison|knowledge base poison"),
     # --- specific vuln classes ---
     ("hunt-ssrf",            r"\bssrf\b|server.?side request forgery|metadata (endpoint|service)|169\.254\.169\.254"),
     ("hunt-ssti",            r"\bssti\b|template inject|jinja|twig|freemarker|\berb\b|velocity"),
