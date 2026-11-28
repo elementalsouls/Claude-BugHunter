@@ -20,7 +20,7 @@ is asserted that a reader can't click.
   unchanged**; only the grounding count is now truthful.
 
 The repo-wide `681` headline is a different measure — the count of distilled
-**patterns** across the core classes — and is kept as-is. `433` is the
+**patterns** across the core classes — and is kept as-is. `452` is the
 now-auditable count of **individually cited disclosed reports**. Both numbers,
 stated side by side, mean what they say.
 
@@ -45,7 +45,7 @@ python3 research/reports/verify_citations.py            # verify all
 python3 research/reports/verify_citations.py --skill hunt-saml
 ```
 
-Current state: **433 unique cited reports — 0 mismatch, 0 weak.** Every citation
+Current state: **452 unique cited reports — 0 mismatch, 0 weak.** Every citation
 is content-verified. Re-run this after adding any citation.
 
 ## Genericization rule
