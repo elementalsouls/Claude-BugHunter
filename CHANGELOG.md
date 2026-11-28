@@ -23,6 +23,16 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   placeholder, so the file no longer ships a verbatim runnable RCE string.
 
 ### Added
+- **`hunt-xss`: count reconciled to a real cited corpus (174 -> 29; 433 -> 462 unique
+  cited reports).** The largest asserted count in the directory now has a backing
+  corpus: 29 clickable, content-verified H1 disclosures grouped by sink —
+  Markdown/wiki/diagram renderers (including both five-figure GitLab markdown XSS
+  bounties, `#1212067` and `#1731349`), ordinary profile/form fields, email and chat
+  clients (HEY.com `#982291`, Steam chat `#409850`), blind XSS into internal panels
+  (`#1207040`, `#946053`, `#1010466`), reflected parameters/endpoints, login/SSO/redirect
+  flows, and cookie-based XSS escalated to ATO. The four topic-level research entries
+  (Heyes/PortSwigger, Cure53, the Shopify class, JSONP-CVE) are kept as-is under the
+  cited reports; the SKILL.md methodology body is unchanged.
 - **`regression-hunting` skill + `/diff` command + `cbh diff` (new, 84 → 85 skills,
   15 → 16 commands).** Deterministic diff engine (`engine/diff.py`, unit-tested in
   `engine/test_diff.py`) compares the current `recon/<target>/manifest.json` against
