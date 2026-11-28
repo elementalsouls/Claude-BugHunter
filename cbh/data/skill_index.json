@@ -22,6 +22,7 @@
   "hunt-jwt-crypto.md",
   "hunt-ldap.md",
   "hunt-lfi.md",
+  "hunt-llm-ai.md",
   "hunt-mfa-bypass.md",
   "hunt-nosqli.md",
   "hunt-oauth.md",
