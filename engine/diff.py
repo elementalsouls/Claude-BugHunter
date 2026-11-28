@@ -127,7 +127,7 @@ def format_diff_report(diff: dict[str, Any]) -> str:
     lines.append(f"_Baseline: {diff.get('baseline_generated_at')}  →  Current: {diff.get('current_generated_at')}_")
     lines.append("")
 
-    if not has_signal(diff):
+    if not has_signal(diff) and not diff["removed_hosts"] and not diff["removed_surface"]:
         lines.append("No change since the last snapshot — surface is identical.")
         return "\n".join(lines)
 

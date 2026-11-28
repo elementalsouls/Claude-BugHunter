@@ -13,6 +13,7 @@ on:
       - "scripts/hunt.sh"
       - "scripts/hunt.ps1"
       - "scripts/test_hunt_target.sh"
+      - "scripts/test_uninstall_safety.sh"
       - ".github/workflows/install-smoke.yml"
   push:
     branches: [main]
@@ -23,6 +24,7 @@ on:
       - "scripts/hunt.sh"
       - "scripts/hunt.ps1"
       - "scripts/test_hunt_target.sh"
+      - "scripts/test_uninstall_safety.sh"
       - ".github/workflows/install-smoke.yml"
   workflow_dispatch:
 
@@ -55,8 +57,9 @@ jobs:
           # default Claude install
           HOME="$T" bash scripts/install.sh --no-shell
           n=$(find "$T/.claude/skills" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
-          echo "claude skills: $n"
-          [ "$n" -ge 80 ] || { echo "FAIL: expected >=80 skills, got $n"; exit 1; }
+          want=$(find skills -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
+          echo "claude skills: $n (repo has $want)"
+          [ "$n" -eq "$want" ] || { echo "FAIL: expected $want skills, got $n"; exit 1; }
           # --help exits 0, unknown flag exits non-zero
           bash scripts/install.sh --help >/dev/null
           if bash scripts/install.sh --bogus >/dev/null 2>&1; then
@@ -66,7 +69,7 @@ jobs:
           HOME="$T" bash scripts/install.sh --antigravity --no-shell
           ag=$(find "$T/.gemini/config/skills" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
           echo "antigravity skills: $ag"
-          [ "$ag" -ge 80 ] || { echo "FAIL: --antigravity did not land skills in ~/.gemini/config/skills"; exit 1; }
+          [ "$ag" -eq "$want" ] || { echo "FAIL: --antigravity landed $ag skills, expected $want"; exit 1; }
           [ ! -d "$T/.gemini/antigravity/skills" ] || { echo "FAIL: skills landed in the wrong (antigravity/skills) path"; exit 1; }
           # Codex normalization only edits bundle skills and their frontmatter.
           # Runs in its own HOME so it does not make $T/.agents a tracked harness
@@ -101,6 +104,9 @@ jobs:
 
       - name: hunt rejects unsafe target names (#252)
         run: bash scripts/test_hunt_target.sh
+
+      - name: uninstall skips unsafe manifest entries (#282)
+        run: bash scripts/test_uninstall_safety.sh
 
   powershell-smoke:
     name: PowerShell parse and installer smoke

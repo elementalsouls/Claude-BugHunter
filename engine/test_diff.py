@@ -110,3 +110,17 @@ class DiffManifestsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RemovalOnlyReport(unittest.TestCase):
+    def test_removal_only_shows_removed_assets(self):
+        old = {"assets": [{"host": "a.example.com"}, {"host": "b.example.com"}]}
+        new = {"assets": [{"host": "a.example.com"}]}
+        rep = format_diff_report(diff_manifests(old, new))
+        self.assertIn("Removed assets", rep)
+        self.assertIn("b.example.com", rep)
+        self.assertNotIn("surface is identical", rep)
+
+    def test_identical_still_no_change(self):
+        m = {"assets": [{"host": "a.example.com"}]}
+        self.assertIn("No change", format_diff_report(diff_manifests(m, m)))

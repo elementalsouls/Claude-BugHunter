@@ -86,7 +86,16 @@ uninstall_bundle() {
   echo "Uninstalling $BUNDLE_NAME using $MANIFEST"
   local rel target other owned removed=0 kept=0 label
   while IFS= read -r rel; do
+    rel="${rel%$'\r'}"                    # tolerate a CRLF manifest
     [ -z "$rel" ] && continue
+    # Only remove what the installer actually writes: skills/commands/scripts + a
+    # single safe name. A corrupted or hand-edited line (`../precious`) must never
+    # reach rm -rf outside ~/.claude (#282).
+    name="${rel#*/}"
+    case "$rel" in skills/*|commands/*|scripts/*) ;; *)
+      echo "! skipping unsafe manifest entry: $rel"; continue ;; esac
+    case "$name" in */*|''|*..*|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*)
+      echo "! skipping unsafe manifest entry: $rel"; continue ;; esac
     target="$HOME/.claude/$rel"
     owned=0
     for other in "$MANIFEST_DIR"/*.txt; do

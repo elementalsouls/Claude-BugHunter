@@ -200,6 +200,13 @@ function Uninstall-Bundle {
     })
     $removed = 0; $kept = 0
     foreach ($rel in (Get-Content -LiteralPath $Manifest | Where-Object { $_ })) {
+        $rel = $rel -replace '\r$', ''        # tolerate a CRLF manifest
+        # Only remove what the installer writes (#282): a corrupted `../precious`
+        # line must never reach Remove-Item -Recurse outside ~/.claude.
+        if ($rel -notmatch '^(skills|commands|scripts)/[A-Za-z0-9][A-Za-z0-9._-]*$' -or $rel -match '\.\.' -or $rel -match '[:\\]') {
+            Write-Host "! skipping unsafe manifest entry: $rel"
+            continue
+        }
         $target = Join-Path $HOME ".claude\$rel"
         $owned = $false
         foreach ($s in $otherSets) { if ($s -contains $rel) { $owned = $true; break } }
