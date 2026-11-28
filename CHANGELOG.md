@@ -23,6 +23,26 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   placeholder, so the file no longer ships a verbatim runnable RCE string.
 
 ### Added
+- **`hunt-llm-ai` is now grounded, and the coverage pass can see the class (0 -> 21
+  `report_count`; 433 -> 452 unique cited reports).** `docs/disclosed-reports/hunt-llm-ai.md`
+  adds 21 content-verified public disclosures (`verify_citations.py --skill hunt-llm-ai`:
+  21 OK, 0 weak, 0 mismatch) organised as twelve patterns: indirect injection through
+  fetched third-party content, insecure output handling -> markdown-image exfiltration, the
+  AI widget as an XSS sink, assistant data-endpoint IDOR, chatbot/agent permission bypass at
+  the API layer, agent cloning as privilege persistence, MCP origin validation / DNS
+  rebinding, MCP tools that reach code execution, MCP OAuth handlers as an XSS->RCE pivot,
+  agent-runtime IAM and unauthenticated MCP surfaces, guardrail bypass, and
+  bring-your-own-model response injection. The missing grounding was a router gap, not a
+  corpus gap: the class router had no vocabulary for the AI/MCP surface, so those
+  disclosures were binned on their payload verb (an MCP-server SSRF as `hunt-ssrf`, an
+  AI-chatbot XSS as `hunt-xss`) or dropped as unmapped. The `hunt-llm-ai` rule now matches
+  the surface (MCP / model context protocol, copilot, chatbot, AI assistant/agent/playground/
+  gateway, guardrail, Bedrock, GenAI) and `hunt-rag-vector` gains
+  retrieval-augmented / vector-db / knowledge-base-poison phrasing. On the local 437-report
+  corpus the change re-bins 17 reports — every one an AI or MCP disclosure — and rescues 8
+  from unmapped. `test_pipeline.py` pins both directions: an MCP-server SSRF and a chatbot
+  XSS classify as `hunt-llm-ai`, while a non-AI "agent" product (a GoCD agent) still does
+  not.
 - **`regression-hunting` skill + `/diff` command + `cbh diff` (new, 84 → 85 skills,
   15 → 16 commands).** Deterministic diff engine (`engine/diff.py`, unit-tested in
   `engine/test_diff.py`) compares the current `recon/<target>/manifest.json` against
