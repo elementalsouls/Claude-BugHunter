@@ -84,11 +84,17 @@ def extract_json(text):
             try:
                 value, end = dec.raw_decode(text, i)
             except (ValueError, RecursionError):
-                # A top-level bracket that won't parse is a truncated/garbled
-                # container: stop rather than descend into it and mistake an inner
-                # fragment for the verdict. (ValueError covers JSONDecodeError;
-                # RecursionError comes from deeply nested input in the C scanner.)
-                break
+                # A top-level bracket that won't parse is a garbled example in the
+                # prose. Skip past its closing bracket instead of stopping: a valid
+                # verdict later in the reply must not be lost. A bracket with no
+                # closing partner is a truncated container, so stop there rather
+                # than descend into it and mistake an inner fragment for the verdict.
+                close = "}" if text[i] == "{" else "]"
+                end = text.find(close, i + 1)
+                if end == -1:
+                    break
+                i = end + 1
+                continue
             if isinstance(value, (dict, list)):
                 last = value
             i = end
