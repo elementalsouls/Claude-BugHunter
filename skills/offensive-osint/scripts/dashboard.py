@@ -172,8 +172,28 @@ def run_h1(params: dict) -> dict:
 # HTTP layer
 # --------------------------------------------------------------------------
 
+def _host_allowed(host_header, server_address):
+    """True only when the request's Host names the loopback address the dashboard
+    is bound to. The dashboard binds to 127.0.0.1, but a DNS-rebinding page a
+    browser opens still reaches it while sending its own Host; rejecting a
+    mismatched Host closes the rebinding read of local secrets. The bind-time
+    guard warns about a non-loopback bind but never inspects request Hosts, which
+    is exactly what rebinding abuses. GHSA-4wf7-g5hc-fwv5 / GHSA-vf2h-gj32-wqpj."""
+    if not host_header:
+        return False
+    bind_host, port = server_address[0], server_address[1]
+    allowed = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}", f"{bind_host}:{port}"}
+    return host_header.strip().lower() in {a.lower() for a in allowed}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "claude-osint-dashboard/1.0"
+
+    def _host_ok(self) -> bool:
+        if _host_allowed(self.headers.get("Host"), self.server.server_address):
+            return True
+        self._send_json({"ok": False, "error": "forbidden: Host header mismatch"}, status=403)
+        return False
 
     # Silence default per-request logging; keep stderr clean for warnings.
     def log_message(self, *args):  # noqa: D401
@@ -221,6 +241,8 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def do_GET(self):  # noqa: N802
+        if not self._host_ok():
+            return
         if self.path in ("/", "/index.html"):
             self._send_html(PAGE_HTML)
         elif self.path == "/api/health":
@@ -231,6 +253,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": "not found"}, status=404)
 
     def do_POST(self):  # noqa: N802
+        if not self._host_ok():
+            return
         body = self._read_json_body()
         try:
             if self.path == "/api/scan":
