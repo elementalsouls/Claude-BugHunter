@@ -187,6 +187,41 @@ def control_char_errors(name, raw):
     return errs
 
 
+def grounding_errors(name, fm):
+    """Grounding provenance rules for one skill's frontmatter.
+
+    `sources:` is always required. A hunt-* skill also declares how many
+    disclosed reports back its pattern library, unless the class is marked
+    `curation: uncited`: a technique that is never disclosed on its own (NTLM
+    information disclosure appears inside relay or AD reports, a hidden SPA API
+    appears inside the access-control bug it enabled) cannot back a count, and
+    zero would misread as "this technique does not exist". Declaring both is a
+    contradiction and fails here, so a count cannot drift back in silently.
+    """
+    errs = []
+    if not fm.get("sources", "").strip():
+        errs.append(f"{name}: missing `sources:` — declare grounding provenance in frontmatter")
+    curation = fm.get("curation", "").strip()
+    rc = fm.get("report_count")
+    if curation:
+        if curation != "uncited":
+            errs.append(f"{name}: `curation: {curation}` is not a known state (only `uncited`)")
+        elif rc is not None:
+            errs.append(
+                f"{name}: `curation: uncited` and `report_count: {rc}` conflict — "
+                "drop the count, an uncited class has no corpus to point at"
+            )
+    elif name.startswith("hunt-"):
+        if rc is None:
+            errs.append(
+                f"{name}: hunt-* skill missing `report_count:` (use 0 if not a counted-report "
+                "corpus, or `curation: uncited` when the class has no citable standalone disclosures)"
+            )
+        elif not re.fullmatch(r"\d+", rc.strip()):
+            errs.append(f"{name}: `report_count: {rc}` must be a non-negative integer")
+    return errs
+
+
 def lint_skill(skill_dir, denylist):
     errors, warnings = [], []
     name = os.path.basename(skill_dir.rstrip("/"))
@@ -225,16 +260,10 @@ def lint_skill(skill_dir, denylist):
     if body_lines > MAX_BODY_LINES:
         warnings.append(f"{name}: body {body_lines} lines > {MAX_BODY_LINES} guideline (use references/ subfolder)")
 
-    # grounding: every skill declares `sources:`; hunt-* also declares report_count.
+    # grounding: every skill declares `sources:`; hunt-* also declares report_count,
+    # unless the class is explicitly marked as having no citable disclosures.
     grounding = errors if GROUNDING_STRICT else warnings
-    if not fm.get("sources", "").strip():
-        grounding.append(f"{name}: missing `sources:` — declare grounding provenance in frontmatter")
-    if name.startswith("hunt-"):
-        rc = fm.get("report_count")
-        if rc is None:
-            grounding.append(f"{name}: hunt-* skill missing `report_count:` (use 0 if not a counted-report corpus)")
-        elif not re.fullmatch(r"\d+", rc.strip()):
-            grounding.append(f"{name}: `report_count: {rc}` must be a non-negative integer")
+    grounding += grounding_errors(name, fm)
 
     # client-identifier denylist
     if denylist:

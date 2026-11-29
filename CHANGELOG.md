@@ -23,6 +23,16 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   placeholder, so the file no longer ships a verbatim runnable RCE string.
 
 ### Added
+- **`curation: uncited`: an honest grounding state for classes with no citable
+  standalone disclosures (#312).** `hunt-ntlm-info`, `hunt-spa-api`, and
+  `hunt-misc` asserted a `report_count` that no pattern library could back:
+  NTLM information disclosure and hidden SPA APIs only appear inside larger
+  reports, and `hunt-misc` has no auto-assigned corpus at all. They now declare
+  `curation: uncited`, which means the count is intentionally absent rather
+  than zero. `scripts/lint_skills.py` accepts the state, rejects any other
+  `curation` value, and rejects a skill that asserts both a state and a count.
+  The generated catalog renders the count cell as `—` for these skills. See
+  `docs/disclosed-reports/README.md`.
 - **`regression-hunting` skill + `/diff` command + `cbh diff` (new, 84 → 85 skills,
   15 → 16 commands).** Deterministic diff engine (`engine/diff.py`, unit-tested in
   `engine/test_diff.py`) compares the current `recon/<target>/manifest.json` against

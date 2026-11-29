@@ -24,6 +24,28 @@ The repo-wide `681` headline is a different measure — the count of distilled
 now-auditable count of **individually cited disclosed reports**. Both numbers,
 stated side by side, mean what they say.
 
+## When a class has no citable disclosures
+
+Some techniques are real but are never disclosed on their own: NTLM information
+disclosure shows up as one step inside a relay, AD, or SSRF report, and a hidden
+SPA API shows up inside the access-control bug it enabled. No amount of
+harvesting produces a report titled as that class, so a `report_count` there
+would assert a corpus that cannot exist, and `0` would read as "this technique
+does not exist".
+
+Those skills declare `curation: uncited` instead of `report_count`:
+
+```yaml
+sources: github, authorized-engagement
+curation: uncited
+```
+
+The state means the count is intentionally absent. `scripts/lint_skills.py`
+rejects any other `curation` value and rejects a skill that declares both
+`curation: uncited` and `report_count`. The catalog renders the count cell as
+`—` for these skills. Classes currently using it: `hunt-ntlm-info`,
+`hunt-spa-api`, and `hunt-misc`.
+
 ## Two-tier grounding (web + API)
 
 Deep API bugs (mass-assignment, BOLA/BFLA, shadow/zombie APIs, GraphQL depth) are
