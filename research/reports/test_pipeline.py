@@ -21,6 +21,14 @@ def main():
         ({"title": "Stored XSS in comments", "cwe": None, "summary": ""}, "hunt-xss"),
         ({"title": "Account Takeover via password reset", "cwe": None, "summary": ""}, "hunt-ato"),
         ({"title": "Totally novel quantum bug", "cwe": None, "summary": ""}, None),
+        # AI/LLM/MCP: the surface, not just the payload verb, decides the bin
+        ({"title": "DNS Rebinding SSRF in an MCP server tool", "cwe": None, "summary": ""}, "hunt-llm-ai"),
+        ({"title": "Prompt injection via a fetched pull-request patch", "cwe": None, "summary": ""}, "hunt-llm-ai"),
+        ({"title": "Reflected XSS in chatbot greeting", "cwe": None, "summary": ""}, "hunt-llm-ai"),
+        ({"title": "Bedrock guardrail evasion via prompt formatting", "cwe": None, "summary": ""}, "hunt-llm-ai"),
+        ({"title": "Retrieval-augmented generation corpus poisoning", "cwe": None, "summary": ""}, "hunt-rag-vector"),
+        # ...but a bare "agent" in a non-AI product must not be swept into the AI bin
+        ({"title": "Logback configuration injection in a GoCD Agent", "cwe": None, "summary": ""}, None),
     ]
     for rec, want in cases:
         got = C.classify_one(rec)
