@@ -1,8 +1,17 @@
 # Disclosed Reports — Host Header Injection
 
-Pattern library built from 16 public bug bounty reports.
+Pattern library built from public bug bounty reports. The **2 cited below** are clickable and content-verified; the rest of the patterns are operator knowledge from public disclosures. This skill's `report_count` was previously asserted without a backing corpus and is now reconciled to what is actually cited (2), per the convention in this directory's README. Host-header injection is thin in public H1 disclosures — most writeups land in web-cache-poisoning or reset-poisoning reports that class elsewhere — so the cited count is deliberately small.
 
 ---
+
+## Cited Public Examples
+
+### Host header reflected into absolute URLs and cache keys
+- **Source:** A Host-header poisoning flaw on a payments site let an attacker force a 301 to their own host and poison the browser's DNS cache, so every later request to the real domain went to the attacker (<https://hackerone.com/reports/158482>); a simpler injection reflected an arbitrary `Host` value straight into the response (<https://hackerone.com/reports/221908>).
+- **Pattern shape:** The application builds absolute URLs from the request's `Host` — redirect targets, password-reset links, canonical tags, asset hosts, and cache keys. Nothing validates that the Host belongs to the site, so the value flows into a `Location` header, an email body, or a cached page.
+- **Key trick:** Send `Host: attacker.example` and read every absolute URL in the response, the `Location` header, and any email the request triggers. Repeat with `X-Forwarded-Host`, `X-Forwarded-Server` and `X-Original-URL` for the proxy-terminated case, and check whether the response is cached (a poisoned cache hits every user, not just the one who sent the header).
+- **Why it matters:** The reset-link variant is account takeover with a single victim click, and the cache variant is persistent for every visitor until the entry expires.
+
 
 ## Pattern 1: Password Reset Poisoning → ATO (High, $4,500)
 

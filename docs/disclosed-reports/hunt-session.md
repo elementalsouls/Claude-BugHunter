@@ -1,8 +1,17 @@
 # Disclosed Reports — Session Management
 
-Pattern library built from 18 public bug bounty reports.
+Pattern library built from public bug bounty reports. The **2 cited below** are clickable and content-verified; the rest of the patterns are operator knowledge from public disclosures. This skill's `report_count` was previously asserted without a backing corpus and is now reconciled to what is actually cited (2), per the convention in this directory's README. Session-handling bugs are usually disclosed inside a broader finding (a fixation riding on an XSS, a logout flaw inside an account-takeover chain), so standalone citable reports are rare and the count is deliberately small.
 
 ---
+
+## Cited Public Examples
+
+### Session identifier not rotated at login, and not destroyed at logout
+- **Source:** Session fixation across several add-on applications built on the same platform, where the session ID survived authentication (<https://hackerone.com/reports/423136>, H1-514); and a marketplace where logging out cleared the cookie client-side but left the server-side session alive, so an old cookie still authenticated (<https://hackerone.com/reports/1162443>, $500).
+- **Pattern shape:** The session ID is issued before authentication and never rotated when privileges change, or logout only deletes the client cookie while the server keeps the session record valid until it expires. Both are invisible to a functional test and obvious to a replay.
+- **Key trick:** Capture the pre-login cookie, authenticate, and replay the old value; then log out and replay the post-logout cookie against an authenticated endpoint. On estates with several apps on one cookie domain, replay across apps — that is where the fixation window is widest.
+- **Why it matters:** On a shared or compromised machine it converts a one-time cookie theft into durable access, and it is the standard tail of an XSS finding.
+
 
 ## Pattern 1: Session Fixation → Admin Takeover (Critical, $7,500)
 
