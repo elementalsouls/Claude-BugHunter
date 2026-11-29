@@ -1,5 +1,6 @@
 {
  "reports": [
+  "hunt-aspnet.md",
   "hunt-ato.md",
   "hunt-auth-bypass.md",
   "hunt-brute-force.md",
@@ -15,14 +16,18 @@
   "hunt-file-upload.md",
   "hunt-forgot-password.md",
   "hunt-graphql.md",
+  "hunt-grpc.md",
   "hunt-host-header.md",
   "hunt-html-injection.md",
   "hunt-http-smuggling.md",
   "hunt-idor.md",
   "hunt-jwt-crypto.md",
+  "hunt-laravel.md",
   "hunt-ldap.md",
   "hunt-lfi.md",
+  "hunt-llm-ai.md",
   "hunt-mfa-bypass.md",
+  "hunt-nodejs.md",
   "hunt-nosqli.md",
   "hunt-oauth.md",
   "hunt-open-redirect.md",
@@ -31,11 +36,15 @@
   "hunt-saml.md",
   "hunt-session.md",
   "hunt-source-leak.md",
+  "hunt-springboot.md",
   "hunt-sqli.md",
   "hunt-ssrf.md",
   "hunt-ssti.md",
+  "hunt-subdomain.md",
   "hunt-tls-network.md",
-  "hunt-xss.md"
+  "hunt-websocket.md",
+  "hunt-xss.md",
+  "hunt-xxe.md"
  ],
  "skills": {
   "apk-redteam-pipeline": "End-to-end Android APK red-team pipeline \u2014 automated APK acquisition (Play Store + apkpure + apkmirror fallback), jadx decompilation, secret/URL/JWT/Firebase grep, pinned-cert extraction, exported-component enumeration, Frida runtime instrumentation templates, intent-injection probes. Built from an authorized external red-team engagement where 7 APKs were pulled manually, 4 download attempts truncated, and a hardcoded JWT + 30 internal API endpoints were recovered from one of the apps. Use when target has a mobile app catalogue (Play Store developer page), when you find an APK URL hosted on a web server, or when post-recon mentions \"mobile app\" in scope.",
