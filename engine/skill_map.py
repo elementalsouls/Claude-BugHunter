@@ -170,6 +170,27 @@ def tech_skills(tech):
     return out
 
 
+# Characters that stay dangerous inside a DOUBLE-quoted shell argument. The URL
+# comes from a tested site (a form action, a redirect target), so it is
+# attacker-controlled; the probe templates wrap it in "..." and the string is
+# run as a shell command (arsenal.md copy + the --hunt agent's starter probe).
+# Percent-encoding these leaves a URL curl sends unchanged while the shell sees
+# no metacharacters. GHSA-pmmw-qpcm-xcgj.
+_SHELL_UNSAFE = {'"': "%22", "$": "%24", "`": "%60", "\\": "%5C"}
+
+
+def _shell_safe_url(u):
+    out = []
+    for ch in u:
+        if ch in _SHELL_UNSAFE:
+            out.append(_SHELL_UNSAFE[ch])
+        elif ord(ch) < 0x20 or ord(ch) == 0x7F:  # control chars incl. newline
+            out.append("%%%02X" % ord(ch))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def probe_for(vuln_class, url, param=None):
     """Curl-first starter probe string for a (class, url)."""
     tmpl = CLASS_PROBE.get(vuln_class, "curl -s \"{u}\"")
@@ -180,7 +201,7 @@ def probe_for(vuln_class, url, param=None):
         ur = url + ("&" if "?" in url else "?") + param + "="
     else:
         ur = url + ("&" if "?" in url else "?") + "x="
-    return tmpl.replace("{u}", u).replace("{ur}", ur)
+    return tmpl.replace("{u}", _shell_safe_url(u)).replace("{ur}", _shell_safe_url(ur))
 
 
 def dispatch_wapt_skills(text):
