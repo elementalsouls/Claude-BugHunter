@@ -3,7 +3,9 @@ truncating a seed host to its last two labels. Under a multi-label public suffix
 (`example.co.uk`, `*.com.au`) that truncation lands on the suffix itself (`co.uk`),
 so enumeration queries the whole suffix and `--expand` never enumerates the target.
 Reported in #213."""
+import json
 import unittest
+from unittest.mock import patch
 
 import osint
 from scope import Scope
@@ -33,6 +35,28 @@ class EnumerationRootTests(unittest.TestCase):
         for patterns, seeds, expected in cases:
             with self.subTest(patterns=patterns, seeds=seeds):
                 self.assertEqual(osint.enumeration_roots(Scope(patterns, seeds=seeds)), expected)
+
+
+class CrtShParsingTests(unittest.TestCase):
+    def _enumerate(self, payload):
+        with patch.object(osint, "which", return_value=None), \
+             patch.object(osint, "_run", return_value=payload):
+            return osint.enumerate_subdomains("example.test", log=lambda *_: None)
+
+    def test_malformed_row_does_not_discard_later_valid_names(self):
+        payload = json.dumps([
+            {"name_value": "www.example.test"},
+            {"name_value": None},
+            "not a row",
+            {"name_value": "api.example.test"},
+        ])
+        names = self._enumerate(payload)
+        self.assertIn("www.example.test", names)
+        self.assertIn("api.example.test", names)
+        self.assertIn("example.test", names)
+
+    def test_unexpected_response_keeps_the_apex(self):
+        self.assertEqual(self._enumerate('{"results": []}'), {"example.test"})
 
 
 if __name__ == "__main__":
