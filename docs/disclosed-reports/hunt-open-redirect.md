@@ -1,8 +1,47 @@
 # Disclosed Reports — Open Redirect
 
-Pattern library built from 28 public bug bounty reports.
+Pattern library built from public bug bounty reports. The **7 cited below** are clickable and content-verified; the rest of the patterns are operator knowledge from public disclosures. This skill's `report_count` was previously asserted without a backing corpus and is now reconciled to what is actually cited (7), per the convention in this directory's README.
 
 ---
+
+## Cited Public Examples
+
+### Path-shaped redirect (`/<full-url>`)
+- **Source:** An inventory host accepted a full URL as a path segment and redirected to it (<https://hackerone.com/reports/469803>, $1,200).
+- **Pattern shape:** The router treats the first path segment as a destination. Any request whose path starts with a URL or `//host` leaves the origin.
+- **Key trick:** Try `https://target/<https://evil>`, `//evil.example`, `/%2F%2Fevil.example`, `https:evil.example`, and backslash variants — the parser differentials are the bug.
+- **Why it matters:** Trivial to find and easy to prove; it pays when chained (OAuth, SSO, or a trusted-domain allowlist).
+
+### Parameter-driven redirect on logout/login
+- **Source:** A travel site's logout link carried a `rurl` parameter that was used as the post-logout destination without validation (<https://hackerone.com/reports/1788006>).
+- **Pattern shape:** The redirect parameter is on the *authentication* flow, where users are primed to trust the URL. `?rurl=`, `?next=`, `?return=`, `?redirect=`, `?continue=`, `?dest=` on login, logout, and email-confirmation routes.
+- **Key trick:** Harvest the parameter names from the real flow, then swap the value for an external host. Watch for allowlist checks that only validate the *prefix* (`https://target.example.evil.example`).
+- **Why it matters:** Post-logout/post-login redirects are the highest-trust placement and the most common phishing chain.
+
+### OAuth `state` used as a redirect location → account takeover
+- **Source:** An OAuth2 flow put a redirect location in the `state` parameter instead of a CSRF token; modifying it redirected the authorization response to an attacker-controlled destination, giving full account takeover (<https://hackerone.com/reports/206591>).
+- **Pattern shape:** `state` is meant to be an unguessable CSRF value bound to the session. When the app treats it as a destination, an attacker chooses where the code/token lands.
+- **Key trick:** Decode `state` (base64/JSON/URL) and look for a URL inside. Then set it to your listener and see whether the code arrives. Pairs with `hunt-oauth`.
+- **Why it matters:** Redirect → token theft → ATO is the pay grade; this is why "open redirect" is never informational when an identity flow is on the other side.
+
+### Redirect through a client feature (QR scanner, browser chrome)
+- **Source:** A browser's QR-code scanner opened the scanned URL without validating the destination, so a crafted code redirected the user to an attacker site (<https://hackerone.com/reports/1946534>).
+- **Pattern shape:** The redirect is not in the server's URL handling but in a client feature that hands a URL to the navigation layer — QR scanners, "open in app" banners, share sheets, push notifications.
+- **Key trick:** Enumerate every client surface that turns data into navigation, then feed it `javascript:`, `intent:`, `file:`, and plain external URLs.
+- **Why it matters:** Same class, different transport, and usually outside the web app's security review.
+
+### Mobile deeplink / intent redirection → session data theft
+- **Source:** A payment app's deeplink feature and a second app's URL activity both accepted an external URL and navigated to it without validating the endpoint; headers carrying sensitive data could be exposed (<https://hackerone.com/reports/424443>, <https://hackerone.com/reports/401940>).
+- **Pattern shape:** The app registers a scheme/host and forwards the incoming URI to a webview or browser intent. Validation, if any, checks the scheme and not the destination, so any host (or a parser-differential host) is reachable with the app's headers and cookies attached.
+- **Key trick:** From a browser link and from an adb intent, send the app a URL to your own host; check what headers/auth the webview attaches. Then try `@`, backslash, and encoded-host tricks against the allowlist.
+- **Why it matters:** A deeplink is a redirect that runs inside a privileged client — the impact is session material, not just a phishing hop.
+
+### Plain parameter redirect → phishing
+- **Source:** A content site's selection URL took a destination parameter and redirected anywhere (<https://hackerone.com/reports/2957962>).
+- **Pattern shape:** The classic: `?url=`, `?link=`, `?to=` used directly in a `Location` header or `window.location`. Low severity on its own, and most programs still pay a small amount or accept it as a chain step.
+- **Key trick:** Confirm with a `Location:` header in the raw response, not just rendered JS. Then check whether the target domain is on any allowlist (payment, SSO, email-link) that upgrades the impact.
+- **Why it matters:** Report it as a chain step or not at all; alone it is usually informational-to-low.
+
 
 ## Pattern 1: Open Redirect → OAuth Auth Code Theft → ATO (Critical, $12,500)
 
