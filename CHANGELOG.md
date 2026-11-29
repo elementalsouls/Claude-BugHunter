@@ -23,6 +23,21 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   placeholder, so the file no longer ships a verbatim runnable RCE string.
 
 ### Added
+- **Disclosed-report grounding expanded 433 → 608 individually cited reports across
+  12 newly-grounded classes, plus an `uncited` grounding state (reported by
+  @fouadbehtaher in #306/#307/#309/#310/#311 and @umer-2k1 in #313; integrated in-house
+  with credit).** Content-verified HackerOne citations added for `hunt-llm-ai` (AI/LLM/MCP,
+  with AI-surface vocabulary in the class router), `hunt-cors`/`hunt-nosqli`/`hunt-open-redirect`,
+  `hunt-host-header`/`hunt-session`/`hunt-deserialization`, `hunt-xss` (reconciled 174 → 29,
+  stale description line fixed on merge), and the eight web classes `hunt-aspnet`, `hunt-grpc`,
+  `hunt-laravel`, `hunt-nodejs`, `hunt-springboot`, `hunt-subdomain`, `hunt-websocket`,
+  `hunt-xxe` — each reconciled from an unbacked `report_count` to what is actually cited; the
+  pattern-library file count rises 36 → 45. A new `curation: uncited` frontmatter state lets
+  classes with no standalone citable corpus (`hunt-misc`, `hunt-ntlm-info`, `hunt-spa-api`)
+  declare the count as intentionally absent rather than zero, enforced by `scripts/lint_skills.py`
+  and covered by `tests/test_lint_curation.py`. The verifier-state note in
+  `docs/disclosed-reports/README.md` was corrected from "0 mismatch, 0 weak" to describe the
+  residual classifier artifacts honestly.
 - **`regression-hunting` skill + `/diff` command + `cbh diff` (new, 84 → 85 skills,
   15 → 16 commands).** Deterministic diff engine (`engine/diff.py`, unit-tested in
   `engine/test_diff.py`) compares the current `recon/<target>/manifest.json` against
