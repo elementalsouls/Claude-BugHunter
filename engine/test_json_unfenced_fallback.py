@@ -12,6 +12,15 @@ class UnfencedFallbackTests(unittest.TestCase):
         text = 'ran: curl -d \'{"id": 6}\' https://x/a\n\n{"vulnerable": true, "severity": "high"}'
         self.assertEqual(extract_json(text), {"vulnerable": True, "severity": "high"})
 
+    def test_malformed_earlier_brace_does_not_hide_later_verdict(self):
+        # a garbled-but-CLOSED container earlier in the prose (e.g. a pasted
+        # non-JSON example) must be skipped over, not treated as a hard stop,
+        # or a valid verdict after it is lost and the item re-runs blind.
+        self.assertEqual(
+            extract_json('example {not-json} then {"vulnerable": true}'),
+            {"vulnerable": True},
+        )
+
     def test_last_of_several_objects_wins(self):
         text = '{"step": 1} then {"step": 2} finally {"verdict": "confirmed"}'
         self.assertEqual(extract_json(text), {"verdict": "confirmed"})

@@ -44,15 +44,27 @@ def enumerate_subdomains(apex, log=print):
         log(f"osint: assetfinder -> +{len(names)} name(s)")
     crt = _run(["curl", "-s", "-m", "25", f"https://crt.sh/?q=%25.{apex}&output=json"], 30)
     try:
-        c = 0
-        for x in json.loads(crt):
-            for nm in x.get("name_value", "").split("\n"):
-                nm = nm.strip().lower()
-                if nm and "*" not in nm:
-                    subs.add(nm); c += 1
-        log(f"osint: crt.sh -> +{c} name(s)")
-    except Exception:
+        rows = json.loads(crt)
+    except (ValueError, TypeError):
         log("osint: crt.sh (no data / slow)")
+        return subs
+    if not isinstance(rows, list):
+        log("osint: crt.sh (unexpected response)")
+        return subs
+    c = 0
+    malformed = False
+    for x in rows:
+        names = x.get("name_value") if isinstance(x, dict) else None
+        if not isinstance(names, str):
+            malformed = True
+            continue
+        for nm in names.split("\n"):
+            nm = nm.strip().lower()
+            if nm and "*" not in nm:
+                subs.add(nm); c += 1
+    log(f"osint: crt.sh -> +{c} name(s)")
+    if malformed:
+        log("osint: crt.sh skipped malformed entries - results may be incomplete")
     return subs
 
 
