@@ -200,7 +200,9 @@ inql -t https://target/graphql --generate-queries
 python3 clairvoyance.py -u https://target/graphql -H "Authorization: Bearer TOKEN" -w wordlist.txt -o schema.json
 
 # GraphQL Cop — scan for common misconfigurations (introspection enabled, no depth limits, etc.)
-graphql-cop -t https://target/graphql
+# Install from source — the PyPI `graphql-cop` name is a quarantined third party, not the author's:
+#   git clone https://github.com/dolevf/graphql-cop && python3 -m pip install -r graphql-cop/requirements.txt
+python3 graphql-cop.py -t https://target/graphql
 ```
 
 ---

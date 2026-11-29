@@ -348,9 +348,9 @@ cat /tmp/live.txt | awk '{print $1}' | naabu -port 80,443,8080,8443,3000,4000,50
 ## SECRET SCANNING IN JS BUNDLES
 
 ```bash
-# trufflehog — high-signal secret detection with entropy analysis
-# Scans JS files and git repos
-pip install trufflehog3 2>/dev/null || true
+# trufflehog — high-signal secret detection with entropy analysis (TruffleSecurity's Go tool)
+# Scans JS files and git repos. Install the real one, not the unrelated PyPI `trufflehog3`:
+#   https://github.com/trufflesecurity/trufflehog  (brew install trufflehog, or the release binary)
 trufflehog filesystem --only-verified recon/$TARGET/ 2>/dev/null
 
 # SecretFinder — manual JS bundle scan (already in tools/)
