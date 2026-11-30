@@ -211,12 +211,12 @@ function Uninstall-Bundle {
         $owned = $false
         foreach ($s in $otherSets) { if ($s -contains $rel) { $owned = $true; break } }
         if ($owned) { $kept++ } else {
-            if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue }
+            if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop }
             if ($rel -like 'skills/*') {
                 foreach ($label in $trackedHarnesses) {
                     $extraTarget = Join-Path $extraRoots[$label] $rel
                     if (Test-Path -LiteralPath $extraTarget) {
-                        Remove-Item -LiteralPath $extraTarget -Recurse -Force -ErrorAction SilentlyContinue
+                        Remove-Item -LiteralPath $extraTarget -Recurse -Force -ErrorAction Stop
                     }
                 }
             }
@@ -305,7 +305,19 @@ if (Test-Path -LiteralPath $CommandsSrc) {
 
 # hunt.ps1 -> ~/.claude/scripts + profile wiring
 if (-not (Test-Path -LiteralPath $ScriptsDest)) { New-Item -ItemType Directory -Force -Path $ScriptsDest | Out-Null }
-Copy-Item -LiteralPath $HuntSrc -Destination (Join-Path $ScriptsDest 'hunt.ps1') -Force
+$huntTarget = Join-Path $ScriptsDest 'hunt.ps1'
+$existingHunt = Get-Item -LiteralPath $huntTarget -Force -ErrorAction SilentlyContinue
+if ($existingHunt) {
+    if ($existingHunt.PSIsContainer -or
+        ($existingHunt.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or
+        -not (Test-FilesEqual $HuntSrc $huntTarget)) {
+        $bk = Get-BackupDir 'scripts'
+        Move-Item -LiteralPath $huntTarget -Destination (Join-Path $bk 'hunt.ps1') -Force
+    }
+}
+if (-not (Test-Path -LiteralPath $huntTarget -PathType Leaf)) {
+    Copy-Item -LiteralPath $HuntSrc -Destination $huntTarget -Force
+}
 Write-Host "  + Installed hunt command at $(Join-Path $ScriptsDest 'hunt.ps1')"
 
 # Profile wiring (equivalent of appending to .zshrc/.bashrc).

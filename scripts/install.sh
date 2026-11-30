@@ -85,7 +85,7 @@ uninstall_bundle() {
   fi
   echo "Uninstalling $BUNDLE_NAME using $MANIFEST"
   local rel target other owned removed=0 kept=0 label
-  while IFS= read -r rel; do
+  while IFS= read -r rel || [ -n "$rel" ]; do
     rel="${rel%$'\r'}"                    # tolerate a CRLF manifest
     [ -z "$rel" ] && continue
     # Only remove what the installer actually writes: skills/commands/scripts + a
@@ -225,7 +225,15 @@ fi
 
 SCRIPTS_DEST="$HOME/.claude/scripts"
 mkdir -p "$SCRIPTS_DEST"
-cp "$REPO_DIR/scripts/hunt.sh" "$SCRIPTS_DEST/hunt.sh"
+if [ -e "$SCRIPTS_DEST/hunt.sh" ] || [ -L "$SCRIPTS_DEST/hunt.sh" ]; then
+  if [ -L "$SCRIPTS_DEST/hunt.sh" ] || [ ! -f "$SCRIPTS_DEST/hunt.sh" ] || ! cmp -s "$REPO_DIR/scripts/hunt.sh" "$SCRIPTS_DEST/hunt.sh"; then
+    prepare_backup_dir scripts
+    mv "$SCRIPTS_DEST/hunt.sh" "$BACKUP_DEST/scripts/hunt.sh"
+  fi
+fi
+if [ ! -f "$SCRIPTS_DEST/hunt.sh" ]; then
+  cp "$REPO_DIR/scripts/hunt.sh" "$SCRIPTS_DEST/hunt.sh"
+fi
 chmod +x "$SCRIPTS_DEST/hunt.sh"
 echo "  ✓ Installed hunt shell command at $SCRIPTS_DEST/hunt.sh"
 
