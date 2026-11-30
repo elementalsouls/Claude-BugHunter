@@ -23,6 +23,20 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   placeholder, so the file no longer ships a verbatim runnable RCE string.
 
 ### Added
+- **`hunt-k8s`, `hunt-cicd` and `hunt-sharepoint` grounded with 25 cited disclosures
+  (608 → 633 individually cited reports across 48 pattern-library files, reported by
+  @fouadbehtaher).** The three enterprise/infrastructure classes carried a `report_count`
+  with no pattern library behind it. Content-verified HackerOne citations now back each one,
+  reconciled to what is actually cited: `hunt-k8s` 13 → 18 (exposed API server, dashboard and
+  registry; container escape and worker isolation; authenticator, controller and CNI policy
+  bypass; ingress-nginx annotation and path injection; GitOps and release tooling),
+  `hunt-cicd` 18 → 2 (`pull_request_target` RCE and token exfiltration in a browser vendor's
+  repositories; pipeline bugs are otherwise filed under their impact class, which is why the
+  standalone count is small and stated as such in the doc), `hunt-sharepoint` 1 → 5 (anonymous
+  web services across three estates; deserialization RCE behind CVE-2019-0604; cleartext
+  credentials in integration logs). Every cited URL resolves and its public subject
+  corroborates the class it is cited under; the counts follow the `report_count` convention in
+  `docs/disclosed-reports/README.md`.
 - **Disclosed-report grounding expanded 433 → 608 individually cited reports across
   12 newly-grounded classes, plus an `uncited` grounding state (reported by
   @fouadbehtaher in #306/#307/#309/#310/#311 and @umer-2k1 in #313; integrated in-house
