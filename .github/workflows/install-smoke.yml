@@ -10,6 +10,7 @@ on:
       - "scripts/install*.sh"
       - "scripts/install*.ps1"
       - "scripts/setup_harness_mcp.py"
+      - "scripts/normalize_skill_copies.py"
       - "scripts/hunt.sh"
       - "scripts/hunt.ps1"
       - "scripts/test_hunt_target.sh"
@@ -21,6 +22,7 @@ on:
       - "scripts/install*.sh"
       - "scripts/install*.ps1"
       - "scripts/setup_harness_mcp.py"
+      - "scripts/normalize_skill_copies.py"
       - "scripts/hunt.sh"
       - "scripts/hunt.ps1"
       - "scripts/test_hunt_target.sh"
@@ -169,7 +171,7 @@ jobs:
             Set-Content -LiteralPath (Join-Path $HOME '.claude.json') -Encoding utf8
           & ./scripts/install.ps1 -Agents -NormalizeFrontmatter -BurpMcp -NoProfile
           $skill = Join-Path $HOME '.agents/skills/hunt-fintech-graphql/SKILL.md'
-          if ((Get-Content -LiteralPath $skill | Select-Object -First 6) -match '^(sources|report_count):') {
+          if ((Get-Content -LiteralPath $skill | Select-Object -First 6) -match '^(sources|report_count|curation):') {
             throw "Codex copy still has non-standard frontmatter"
           }
           $config = Get-Content -LiteralPath (Join-Path $HOME '.config/opencode/opencode.json') -Raw |

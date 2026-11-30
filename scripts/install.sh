@@ -24,7 +24,7 @@
 #   --hackerone-mcp  wire the in-repo HackerOne MCP (mcp/hackerone/server.py) into
 #               the selected harnesses (opt-in; carries HACKERONE_API_* env if set)
 #   --normalize-frontmatter
-#               strip non-standard keys (sources/report_count) from the NON-Claude
+#               strip non-standard keys (sources/report_count/curation) from the NON-Claude
 #               copies — only needed if a harness rejects unknown frontmatter keys
 #   --no-shell  don't modify any shell rc; just print the 'source hunt.sh' line to add
 #   --uninstall remove this bundle's footprint via the install manifest; skills a
@@ -284,46 +284,9 @@ if [ "$DO_AGENTS" = "1" ]; then
   # Codex (which reads ~/.agents/skills) HARD-rejects descriptions > 1024 chars.
   # Auto-truncate over-length descriptions in THIS copy only — ~/.claude and
   # ~/.hermes keep full descriptions. Optional --normalize-frontmatter also strips
-  # non-standard keys (sources/report_count). Python3 only; skipped if absent.
+  # non-standard keys (sources/report_count/curation). Python3 only; skipped if absent.
   if command -v python3 >/dev/null 2>&1; then
-    python3 - "$HOME/.agents/skills" "$NORMALIZE" "$REPO_DIR/skills" <<'PY'
-import os, re, sys
-root, strip_extra = sys.argv[1], sys.argv[2] == "1"
-LIMIT = 1024
-# Limit edits to copies from this bundle. The destination may contain
-# independently installed skills and symlinks.
-for name in sorted(os.listdir(sys.argv[3])):
-    if not os.path.isdir(os.path.join(sys.argv[3], name)):
-        continue
-    p = os.path.join(root, name, "SKILL.md")
-    if os.path.islink(os.path.dirname(p)) or os.path.islink(p) or not os.path.isfile(p):
-        continue
-    lines = open(p, encoding="utf-8").read().split("\n")
-    if not lines or lines[0] != '---':
-        continue
-    try:
-        end = lines.index('---', 1)
-    except ValueError:
-        continue
-    out, changed = [], False
-    for i, line in enumerate(lines):
-        m = re.match(r'^description:\s*(.*)$', line) if 0 < i < end else None
-        if m:
-            val = m.group(1)
-            quoted = len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'"
-            inner = val[1:-1] if quoted else val
-            if len(inner) > LIMIT:
-                cut = inner[:LIMIT - 2].rsplit(" ", 1)[0].rstrip(" ,;:—-")
-                line = 'description: "' + cut + '…"'
-                changed = True
-                print(f"    ✂ truncated {name} description {len(inner)}→{len(cut)+1} (Codex 1024 limit)")
-        if strip_extra and 0 < i < end and re.match(r'^(sources|report_count):\s', line):
-            changed = True
-            continue
-        out.append(line)
-    if changed:
-        open(p, "w", encoding="utf-8").write("\n".join(out))
-PY
+    python3 "$REPO_DIR/scripts/normalize_skill_copies.py" "$HOME/.agents/skills" "$NORMALIZE" "$REPO_DIR/skills"
   fi
 fi
 if [ "$DO_HERMES" = "1" ]; then
