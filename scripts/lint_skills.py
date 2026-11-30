@@ -7,7 +7,8 @@ NO real client/engagement identifiers ever land in the public tree.
 
 Checks per skills/<name>/SKILL.md:
   STRUCTURE (errors)
-    - frontmatter block present (between the first two `---` lines)
+    - frontmatter block present (between two top-level `---` lines)
+    - no duplicate top-level metadata keys
     - `name` present, matches ^[a-z0-9-]+$, and equals the directory name
     - `description` present and <= 1024 chars
     - body (everything after frontmatter) <= 500 lines
@@ -34,6 +35,9 @@ import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO)
+from cbh.skill_metadata import frontmatter_text, skill_description  # noqa: E402
+
 SKILLS_DIR = os.path.join(REPO, "skills")
 SCRIPTS_DIR = os.path.join(REPO, "scripts")
 
@@ -125,26 +129,28 @@ def shingles(text):
 
 def split_frontmatter(raw):
     """Return (frontmatter_dict, body_text, error_or_None)."""
-    if not raw.startswith("---"):
+    parts = raw.splitlines()
+    if not parts or parts[0].rstrip(" \t") != "---":
         return {}, raw, "no frontmatter block (file must start with '---')"
-    parts = raw.split("\n")
-    # find closing --- after line 0
-    close = None
-    for i in range(1, len(parts)):
-        if parts[i].strip() == "---":
-            close = i
-            break
-    if close is None:
+    frontmatter = frontmatter_text(raw)
+    if frontmatter is None:
         return {}, raw, "frontmatter opened with '---' but never closed"
+    close = next(i for i, line in enumerate(parts[1:], 1)
+                 if line.rstrip(" \t") == "---")
     fm = {}
-    for line in parts[1:close]:
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        m = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", line)
+    duplicates = set()
+    for line in frontmatter.splitlines():
+        m = re.match(r"^([A-Za-z0-9_-]+):[ \t]*(.*)$", line)
         if m:
-            fm[m.group(1)] = m.group(2).strip()
+            key = m.group(1)
+            if key in fm:
+                duplicates.add(key)
+            else:
+                fm[key] = m.group(2).strip()
     body = "\n".join(parts[close + 1:])
-    return fm, body, None
+    error = ("duplicate frontmatter key(s): " + ", ".join(sorted(duplicates))
+             if duplicates else None)
+    return fm, body, error
 
 
 def yaml_safety_errors(name, raw):
@@ -152,13 +158,11 @@ def yaml_safety_errors(name, raw):
     regex parser accepts — chiefly an unquoted value containing ': ' (colon-space),
     which YAML reads as a nested mapping. This is the hunt-ntlm-info bug class."""
     errs = []
-    if not raw.startswith("---"):
+    frontmatter = frontmatter_text(raw)
+    if frontmatter is None:
         return errs
-    lines = raw.split("\n")
-    for i in range(1, len(lines)):
-        if lines[i].strip() == "---":
-            break
-        m = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", lines[i])
+    for line in frontmatter.splitlines():
+        m = re.match(r"^([A-Za-z0-9_-]+):[ \t]*(.*)$", line)
         if not m or not m.group(2):
             continue
         val = m.group(2)
@@ -246,7 +250,7 @@ def lint_skill(skill_dir, denylist):
         if fn != name:
             errors.append(f"{name}: `name` '{fn}' != directory '{name}'")
     # description
-    desc = fm.get("description", "")
+    desc = skill_description(raw) or ""
     if not desc:
         errors.append(f"{name}: frontmatter missing `description`")
     elif len(desc) > MAX_DESC:

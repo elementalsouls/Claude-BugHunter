@@ -25,10 +25,10 @@ def skill_description(raw: str) -> Optional[str]:
     frontmatter = frontmatter_text(raw)
     if frontmatter is None:
         return None
-    match = _DESCRIPTION.search(frontmatter)
-    if not match:
+    matches = list(_DESCRIPTION.finditer(frontmatter))
+    if len(matches) != 1:
         return None
-    value = match.group(1).strip()
+    value = matches[0].group(1).strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
         value = value[1:-1].strip()
     return value or None
