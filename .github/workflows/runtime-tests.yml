@@ -75,3 +75,32 @@ jobs:
               python -m unittest discover -s "$directory"
             fi
           done
+
+  portability:
+    name: Portability checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Keep the full Linux suite intact. These selected tests exercise actual
+      # platform behavior without requiring external tools or network access.
+      - name: CLI and MCP console encoding
+        run: python -m unittest discover -s tests -p "*encoding.py"
+      - name: Engine mock run and file encoding
+        run: python -m unittest discover -s engine -p "test_windows_encoding.py"
+      - name: Report BOM and CRLF parsing
+        run: python -m unittest discover -s tests -p "test_report_utf8_bom.py"
+      - name: Executable discovery
+        run: python -m unittest discover -s tests -p "test_tool_discovery.py"
+      - name: Symlinked CLI entry point (macOS)
+        if: runner.os == 'macOS'
+        run: python -m unittest discover -s tests -p "test_cbh_symlink.py"
