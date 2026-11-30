@@ -51,6 +51,11 @@ import urllib.request
 from pathlib import Path
 from typing import Iterable
 
+if __package__:
+    from .skill_metadata import skill_description
+else:  # support direct execution: python cbh/cli.py
+    from skill_metadata import skill_description
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = REPO_ROOT / "skills"
 REPORTS_DIR = REPO_ROOT / "docs" / "disclosed-reports"
@@ -528,10 +533,8 @@ def load_skill_descriptions() -> dict[str, str]:
             text = sm.read_text(encoding="utf-8")
         except Exception:
             continue
-        m = re.search(r"^description:\s*(.+?)(?=\n[a-z_]+:|^---|\Z)",
-                      text, re.M | re.S)
-        if m:
-            desc = m.group(1).strip().strip('"').strip("'").strip()
+        desc = skill_description(text)
+        if desc is not None:
             SKILL_DESC_CACHE[skill_dir.name] = desc[:2000]
     return SKILL_DESC_CACHE
 

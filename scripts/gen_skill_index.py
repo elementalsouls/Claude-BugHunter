@@ -13,16 +13,16 @@ Run after adding/editing skills:
 from __future__ import annotations
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+from cbh.skill_metadata import skill_description  # noqa: E402
+
 SKILLS = REPO / "skills"
 REPORTS = REPO / "docs" / "disclosed-reports"
 OUT = REPO / "cbh" / "data" / "skill_index.json"
-
-DESC_RE = re.compile(r"^description:\s*(.+?)(?=\n[a-z_]+:|^---|\Z)", re.M | re.S)
 
 
 def main() -> int:
@@ -34,9 +34,8 @@ def main() -> int:
         sm = d / "SKILL.md"
         if not d.is_dir() or not sm.exists():
             continue
-        m = DESC_RE.search(sm.read_text(encoding="utf-8"))
-        if m:
-            desc = m.group(1).strip().strip('"').strip("'").strip()
+        desc = skill_description(sm.read_text(encoding="utf-8"))
+        if desc is not None:
             skills[d.name] = desc[:2000]
 
     reports = sorted(p.name for p in REPORTS.glob("hunt-*.md")) if REPORTS.exists() else []

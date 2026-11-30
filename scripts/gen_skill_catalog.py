@@ -13,8 +13,12 @@ Stdlib only.
 """
 import os
 import re
+import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO)
+from cbh.skill_metadata import frontmatter_text, skill_description  # noqa: E402
+
 SKILLS_DIR = os.path.join(REPO, "skills")
 OUT = os.path.join(REPO, "docs", "skills.md")
 
@@ -40,21 +44,18 @@ def parse_frontmatter(path):
     report_count = None
     with open(path, encoding="utf-8") as fh:
         raw = fh.read()
-    if not raw.startswith("---"):
+    frontmatter = frontmatter_text(raw)
+    if frontmatter is None:
         return None
-    lines = raw.split("\n")
-    for i in range(1, len(lines)):
-        if lines[i].strip() == "---":
-            break
-        m = re.match(r"^(name|description|report_count):\s*(.*)$", lines[i])
+    desc = skill_description(raw) or ""
+    for line in frontmatter.splitlines():
+        m = re.match(r"^(name|report_count):\s*(.*)$", line)
         if m:
             k, v = m.group(1), m.group(2).strip()
             if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
                 v = v[1:-1].strip()
             if k == "name":
                 name = v
-            elif k == "description":
-                desc = v
             elif k == "report_count":
                 report_count = v
     return {"name": name, "description": desc, "report_count": report_count}
@@ -137,5 +138,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    import sys
     sys.exit(main())
