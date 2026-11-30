@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Normalize this bundle's Codex skill copies; never edit unrelated skills."""
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -26,8 +25,13 @@ def normalize(raw, strip_extra):
             match = re.match(r"^description:[ \t]*(.*)$", line)
             if match:
                 value = match.group(1)
-                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-                    value = value[1:-1]
+                if len(value) >= 2 and value[0] == value[-1] == '"':
+                    try:
+                        value = json.loads(value)
+                    except ValueError:
+                        value = value[1:-1]
+                elif len(value) >= 2 and value[0] == value[-1] == "'":
+                    value = value[1:-1].replace("''", "'")
                 if len(value) > LIMIT:
                     cut = value[:LIMIT - 1]
                     if len(value) > LIMIT and " " in cut:

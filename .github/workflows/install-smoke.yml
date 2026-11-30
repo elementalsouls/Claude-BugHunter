@@ -15,6 +15,7 @@ on:
       - "scripts/hunt.ps1"
       - "scripts/test_hunt_target.sh"
       - "scripts/test_uninstall_safety.sh"
+      - "tests/test_normalize_skill_copies.py"
       - ".github/workflows/install-smoke.yml"
   push:
     branches: [main]
@@ -27,6 +28,7 @@ on:
       - "scripts/hunt.ps1"
       - "scripts/test_hunt_target.sh"
       - "scripts/test_uninstall_safety.sh"
+      - "tests/test_normalize_skill_copies.py"
       - ".github/workflows/install-smoke.yml"
   workflow_dispatch:
 
@@ -52,6 +54,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Shared normalizer regressions
+        run: python -m unittest discover -s tests -p "test_normalize_skill_copies.py"
       - name: default install lands skills; flags behave; uninstall cleans
         run: |
           set -euo pipefail
@@ -103,6 +110,20 @@ jobs:
           printf '%s\n' '# Bug-bounty engagement scaffolding (bug-bounty-claude-skills)' 'source ~/.claude/scripts/hunt.sh' >> "$T/.bashrc"
           HOME="$T" ZDOTDIR="$T" bash scripts/install.sh --uninstall
           cmp "$T/expected" "$T/.bashrc"
+
+      - name: Reinstall preserves a modified hunt script and skips identical copies
+        run: |
+          set -euo pipefail
+          T="$(mktemp -d)"
+          trap 'rm -rf "$T"' EXIT
+          mkdir -p "$T/.claude/scripts"
+          printf 'local customization\n' > "$T/.claude/scripts/hunt.sh"
+          HOME="$T" bash scripts/install.sh --no-shell
+          cmp scripts/hunt.sh "$T/.claude/scripts/hunt.sh"
+          backup="$(find "$T/.claude/install-backups" -name hunt.sh -type f)"
+          grep -qxF 'local customization' "$backup"
+          HOME="$T" bash scripts/install.sh --no-shell
+          test "$(find "$T/.claude/install-backups" -name hunt.sh -type f | wc -l | tr -d ' ')" = 1
 
       - name: hunt rejects unsafe target names (#252)
         run: bash scripts/test_hunt_target.sh
@@ -159,6 +180,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Shared normalizer regressions on Windows
+        run: python -m unittest discover -s tests -p "test_normalize_skill_copies.py"
       - name: Run installer Python paths in a disposable profile
         shell: pwsh
         run: |
@@ -169,7 +192,18 @@ jobs:
           $env:TEMP = $tempProfile
           '{"mcpServers":{"burp":{"command":"synthetic-mcp","args":["argument with spaces"]}}}' |
             Set-Content -LiteralPath (Join-Path $HOME '.claude.json') -Encoding utf8
+          $scriptsDir = Join-Path $HOME '.claude/scripts'
+          New-Item -ItemType Directory -Path $scriptsDir -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $scriptsDir 'hunt.ps1') -Value 'local customization'
           & ./scripts/install.ps1 -Agents -NormalizeFrontmatter -BurpMcp -NoProfile
+          $backup = @(Get-ChildItem -LiteralPath (Join-Path $HOME '.claude/install-backups') -Recurse -Filter hunt.ps1 -File)
+          if ($backup.Count -ne 1 -or (Get-Content -LiteralPath $backup[0].FullName -Raw).Trim() -ne 'local customization') {
+            throw "Modified hunt.ps1 was not backed up"
+          }
+          & ./scripts/install.ps1 -NoProfile
+          if (@(Get-ChildItem -LiteralPath (Join-Path $HOME '.claude/install-backups') -Recurse -Filter hunt.ps1 -File).Count -ne 1) {
+            throw "Identical hunt.ps1 generated an unnecessary backup"
+          }
           $skill = Join-Path $HOME '.agents/skills/hunt-fintech-graphql/SKILL.md'
           if ((Get-Content -LiteralPath $skill | Select-Object -First 6) -match '^(sources|report_count|curation):') {
             throw "Codex copy still has non-standard frontmatter"
