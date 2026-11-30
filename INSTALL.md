@@ -65,7 +65,7 @@ This copies:
 - All 16 slash commands → `~/.claude/commands/`
 - The `hunt` scaffolder → `~/.claude/scripts/hunt.sh` (sourced from your `.zshrc`/`.bashrc`) on macOS/Linux, or `~\.claude\scripts\hunt.ps1` (dot-sourced from your PowerShell `$PROFILE`) on Windows
 
-Existing skills with the same name are backed up to `~/.claude/install-backups/<timestamp>/` — **outside** the skills/commands directories, so backups never load as duplicate skills. Re-runs are non-destructive.
+Changed same-name skills and commands, and a modified `hunt.sh` / `hunt.ps1`, are backed up to `~/.claude/install-backups/<timestamp>/` — **outside** the skill-loading directories. Identical hunt scripts are not backed up again. Keep these backups if you have local customizations.
 
 ### Run on other harnesses (OpenCode · Codex · Hermes · Google AntiGravity)
 
@@ -262,6 +262,8 @@ with an older installer, remove those copies manually. Skills you also installed
 and `osint-methodology` — are **kept** if Claude-OSINT's manifest still claims them,
 so uninstalling one bundle never breaks the other. (Install backups under
 `~/.claude/install-backups/` are left in place; delete them manually if you want.)
+
+If PowerShell cannot remove a tracked item (for example, a locked file), uninstall stops with an error instead of discarding the manifest. Close the application holding the file and retry uninstall. Previously removed entries can be retried safely.
 
 If you installed via the **plugin** instead of the script: `/plugin uninstall claude-bughunter@elementalsouls`.
 
