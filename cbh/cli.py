@@ -699,13 +699,42 @@ def _signal_hit(signal, text: str) -> bool:
     return signal.lower() in text
 
 
+_Q3_NEGATORS = ("not", "never", "no")
+
+
+def _strong_disavowal(norm: str) -> bool:
+    # A STRONG phrase disavows the asset unless it is itself negated:
+    # "not out of scope" means in scope. Phrases that already begin with a
+    # negator ("not in scope") are disavowals in their own right.
+    for phrase in _Q3_STRONG:
+        for m in re.finditer(r"\b" + re.escape(phrase) + r"\b", norm):
+            if phrase.startswith(_Q3_NEGATORS):
+                return True
+            prev_words = re.findall(r"[a-z']+", norm[: m.start()])
+            prev = prev_words[-1] if prev_words else ""
+            if prev in _Q3_NEGATORS or prev.endswith("n't"):
+                continue
+            return True
+    return False
+
+
+def _weak_disavowal(value: str) -> bool:
+    # A WEAK word disavows scope only as a standalone assessment of the asset,
+    # not when it is glued into a hostname or identifier
+    # ("Asset: unknown-service.example.com" is a real target, not "unknown").
+    for w in _Q3_WEAK:
+        if re.search(r"(?<![\w.-])" + re.escape(w) + r"(?![\w-])(?!\.\w)", value):
+            return True
+    return False
+
+
 def _q3_scope_negated(text: str) -> bool:
     for ln in text.splitlines():
         norm = ln.replace("-", " ").lower()
-        if any(phrase in norm for phrase in _Q3_STRONG):
+        if _strong_disavowal(norm):
             return True
         key = norm.split(":", 1)[0].strip("*`•# ").strip()
-        if key in _Q3_SCOPE_KEYS and any(w in norm for w in _Q3_WEAK):
+        if key in _Q3_SCOPE_KEYS and ":" in ln and _weak_disavowal(ln.split(":", 1)[1].lower()):
             return True
     return False
 
