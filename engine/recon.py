@@ -538,7 +538,11 @@ def _seed_origin(seed):
     host = u.hostname or ""
     if not host:
         return ""
-    netloc = host + (f":{u.port}" if u.port else "")
+    try:
+        port = u.port
+    except ValueError:
+        port = None
+    netloc = host + (f":{port}" if port else "")
     return f"{u.scheme or 'https'}://{netloc}"
 
 
