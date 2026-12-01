@@ -46,8 +46,11 @@ def run_agent(task, skills_on=False, model="claude-sonnet-4-6", max_turns=40, ti
     try:
         d = json.loads(p.stdout)
         res = d.get("result") or ""
-        # usage-limit / API errors come back as a short result with no real work
-        if "usage limit" in res.lower() or "session limit" in res.lower():
+        # usage-limit / API errors come back as a short result with no real work.
+        # An answer that carries a verdict is real work, even when it names a usage
+        # or session limit (a coupon usage-limit bypass is a finding, not a limit).
+        limited = "usage limit" in res.lower() or "session limit" in res.lower()
+        if limited and (d.get("is_error") or p.returncode or extract_json(res) is None):
             return {"result": res, "error": "rate-limited", "duration_s": round(time.time() - t0, 1)}
         error = None
         if d.get("is_error"):
