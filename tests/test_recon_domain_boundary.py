@@ -42,3 +42,15 @@ class ReconDomainBoundaryTests(unittest.TestCase):
                         self.assertEqual(cli.cmd_recon(args), 1)
                 lookup.assert_not_called()
                 self.assertEqual(list(Path(scratch).iterdir()), [])
+
+
+class ReconHostnameIdnaTests(unittest.TestCase):
+    def test_idna2008_names_keep_their_own_a_label(self):
+        self.assertEqual(cli._recon_hostname("straße.de"), "xn--strae-oqa.de")
+        self.assertEqual(cli._recon_hostname("STRAßE.de."), "xn--strae-oqa.de")
+        self.assertEqual(cli._recon_hostname("ὀδυσσεύς.gr"), "xn--pxac3bcak3d8526a.gr")
+
+    def test_ascii_and_invalid_names_are_unchanged(self):
+        self.assertEqual(cli._recon_hostname("Example.TEST."), "example.test")
+        self.assertIsNone(cli._recon_hostname("exa mple.test"))
+        self.assertIsNone(cli._recon_hostname("-bad.test"))
