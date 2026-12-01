@@ -63,8 +63,10 @@ curl -skI 'https://target/global-protect/login.esp' | head -10
 # Look for: Set-Cookie: PHPSESSID= (yes, GP uses PHP), Server: Apache (PA-VM internal)
 # Page contains: "GlobalProtect Portal", "PAN-OS"
 
-# Version banner via login page
-curl -sk 'https://target/global-protect/login.esp' | grep -oE 'GlobalProtect Portal[\s\S]{0,200}'
+# Version banner via login page. `[\s\S]` looks like a dotall/multiline hack but
+# grep splits input into lines BEFORE matching regardless of what the character
+# class allows — `tr` flattening first is what actually makes this span lines.
+curl -sk 'https://target/global-protect/login.esp' | tr '\n' ' ' | grep -oE 'GlobalProtect Portal.{0,200}'
 # Or check meta tag
 curl -sk 'https://target/global-protect/login.esp' | grep -oE 'panui-[0-9.]+'
 ```

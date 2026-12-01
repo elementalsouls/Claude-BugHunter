@@ -186,6 +186,7 @@ always-on (load first):
 ```
 redteam-mindset
 mid-engagement-ir-detection
+chain-discipline
 ```
 
 platform (load second, conditional on fingerprint matches from step 1):
@@ -228,6 +229,7 @@ always-on:
 bb-methodology
 security-arsenal
 triage-validation
+chain-discipline
 ```
 
 full hunt-* set (all OWASP-relevant):
@@ -251,6 +253,7 @@ hunt-jwt-crypto      hunt-forgot-password hunt-captcha-bypass
 hunt-shadow-api      hunt-spa-api         hunt-fintech-graphql
 hunt-clickjacking    hunt-html-injection
 hunt-rag-vector      hunt-exceptional-conditions
+hunt-param-discovery
 ```
 
 report format: `report-writing` (`bugcrowd-reporting` if the target is on bugcrowd).
@@ -301,7 +304,7 @@ emit a deterministic block. plain text, lowercase, colon-delimited, no decoratio
 
 ```
 loaded for red team: {N} skills
-  mindset:    redteam-mindset
+  mindset:    redteam-mindset, chain-discipline
   platform:   {fingerprint-matched skills (<=8, tier order), or "none detected"}
   deferred:   {platform skills past the 8-cap, or omit line if none}
   auth:       hunt-ato, hunt-auth-bypass, hunt-saml, hunt-oauth, hunt-mfa-bypass
@@ -327,6 +330,7 @@ loaded for wapt ({blackbox|greybox}): {N} skills
   stack:      hunt-aspnet, hunt-sharepoint, hunt-ntlm-info
   misc:       hunt-misc, hunt-csrf
   reporting:  bb-methodology, security-arsenal, triage-validation
+  chaining:   chain-discipline
 ```
 
 ## subagent scope inheritance

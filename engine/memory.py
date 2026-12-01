@@ -143,6 +143,10 @@ def record_finding(engagement, host, tech_stack, finding, verdict):
         "verdict_reason": (verdict or {}).get("reason", ""),
         "tech_stack": list(tech_stack or []),
         "evidence_ref": finding.get("evidence_ref", ""),
+        # HTTP status of the decisive request, so "every endpoint that returned 401/403"
+        # becomes a queryable fact for a future identity-aware re-scan (Track B).
+        "status_code": finding.get("status") or finding.get("last_status") or "",
+        "identity": finding.get("identity") or "anon",
     }
     if not _valid_finding(entry):
         print(f"memory: skipping invalid finding {entry.get('url')!r}", file=sys.stderr)
@@ -156,9 +160,12 @@ def record_finding(engagement, host, tech_stack, finding, verdict):
 
 
 def _parse_key(k):
-    """state 'url|param|class' -> (host, vuln_class)."""
-    url, _, rest = k.partition("|")
-    _param, _, cls = rest.partition("|")
+    """state 'url|param|class' (or identity-tagged 'url|param|class|identity')
+    -> (host, vuln_class). Takes the 3rd field as the class and ignores any
+    trailing identity segment, so re-scan keys parse correctly too."""
+    parts = k.split("|")
+    url = parts[0] if parts else ""
+    cls = parts[2] if len(parts) > 2 else ""
     return _host(url), cls
 
 

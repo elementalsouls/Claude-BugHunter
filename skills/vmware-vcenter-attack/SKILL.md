@@ -29,9 +29,11 @@ TARGET="vcenter.target.com"
 # Build info endpoint (often public; revealing exact patch level)
 curl -sk "https://$TARGET/sdk/vimServiceVersions.xml"
 
-# UI build (visible in page source)
-curl -sk "https://$TARGET/ui/login" | grep -oE 'build[^"]{0,40}'
-curl -sk "https://$TARGET/ui/" | grep -oE 'vsphere[^"]{0,40}'
+# UI build (visible in page source). tr flattens newlines FIRST — grep is
+# line-bound, so an un-flattened pipe silently truncates this window at the
+# first line break even though [^"]{0,40} would otherwise allow it.
+curl -sk "https://$TARGET/ui/login" | tr '\n' ' ' | grep -oE 'build[^"]{0,40}'
+curl -sk "https://$TARGET/ui/" | tr '\n' ' ' | grep -oE 'vsphere[^"]{0,40}'
 
 # REST API version (vSphere 7+)
 curl -sk "https://$TARGET/api/appliance/system/version"

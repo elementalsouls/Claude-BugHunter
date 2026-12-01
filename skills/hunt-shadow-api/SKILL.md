@@ -151,3 +151,6 @@ are the finding.
   older API version; every mobile-sourced endpoint is a version-diff candidate.
 - **`hunt-brute-force`** — a rate-limit regression found here is only a complete finding once
   chained to actual brute-forceable impact (login, OTP, enumeration).
+- **`scripts/endpointshunter_gui.py`** (bundled, stdlib-only) — runs Stage 1/2's wordlists plus
+  Wayback/CommonCrawl/JS-mining in one pass; use it to pre-populate the version/spec candidate
+  list before doing the Stage 3 behavioral diff by hand.

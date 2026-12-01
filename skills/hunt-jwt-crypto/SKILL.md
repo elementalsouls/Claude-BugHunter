@@ -175,3 +175,10 @@ A 200 that returns only your own data, or a 401, is not proof.
   user data (e.g. other users' emails) in the response.
 - `alg:none` rejected (401) just means that flaw is patched — try key confusion
   before concluding the app is safe.
+
+## Related Skills & Chains
+
+- **`chain-discipline`** — A forged/escalated token is a capability change. Log it in the
+  Capability Ledger and re-scan the full surface under it (every prior 401/403, plus an
+  admin/internal wordlist) before declaring the forge done — don't stop at the one endpoint
+  you set out to prove.

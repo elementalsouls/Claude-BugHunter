@@ -44,6 +44,11 @@ Hunt sequence:
 
 1. **Find an object-update endpoint.** Prefer endpoints that accept many named fields or JSON objects.
    Try both JSON and form encodings when the app accepts forms. Include CSRF/session fields when needed.
+   Build this from the FULL discovered surface (every endpoint accepting a body), not a hand-picked
+   shortlist of names that "sound likely" (profile/settings/preferences) — a real miss this exact
+   shortlist approach caused: the vulnerable endpoint was named nothing like the usual suspects, and
+   got reported "not found" because it was never on the list tested. See `chain-discipline`
+   Mechanic 3 for the tested/untested checklist discipline.
 2. **Pollute harmless marker properties.** Send variants such as:
 
 ```
@@ -266,3 +271,4 @@ Tools: `kiterunner` natively eats OpenAPI; `sj` (Swagger Jacker), `apidetector`,
 - **`hunt-subdomain`** — CORS regex with wildcard subdomain trusts a takeoverable host. Chain primitive: CORS allowlist `*.target.com` + subdomain takeover → attacker-controlled origin reads credentialed API responses.
 - **`security-arsenal`** — Load the JWT Attack Payloads section (alg=none, kid path traversal, JWK injection, embedded JWK) and the Mass-Assignment Field Wordlist (`is_admin`, `role`, `verified`, `permissions`, `org_id`, `tenant_id`).
 - **`triage-validation`** — Apply the Server-Policy-vs-State gate: a permissive CORS header alone is informational; demonstrate actual cross-origin credentialed read of sensitive data before reporting.
+- **`chain-discipline`** — Mass assignment into a role, or polluted state that bypasses a check elsewhere, is a capability change. Log it in the Capability Ledger and re-scan under it (including a fresh pass over previously-tested cross-cutting-technique endpoints — pollution can flip results you already recorded as negative) before declaring done.

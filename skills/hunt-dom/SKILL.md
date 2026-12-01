@@ -216,8 +216,9 @@ print("\n".join(
 
 ```bash
 grep -rnE "dangerouslySetInnerHTML|v-html=|\[innerHTML\]=|\.html\(" recon/$TARGET/ --include="*.js" 2>/dev/null
-# In minified Next/React bundles:
-curl -s "https://$TARGET/_next/static/chunks/pages/index.js" | grep -oP 'dangerouslySetInnerHTML.{0,120}'
+# In minified Next/React bundles — tr flattens first in case the chunk isn't
+# fully minified onto one line (grep is line-bound regardless of the pattern):
+curl -s "https://$TARGET/_next/static/chunks/pages/index.js" | tr '\n' ' ' | grep -oP 'dangerouslySetInnerHTML.{0,120}'
 # Trace whether user data reaches it WITHOUT a sanitizer (DOMPurify/sanitize-html).
 # If DOMPurify IS present, check for clobbering/mXSS bypass (Bentkowski research) and version.
 ```

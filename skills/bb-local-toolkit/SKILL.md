@@ -191,6 +191,7 @@ Client -> CDN -> Load Balancer -> App Server -> Database
 | Tool | Use | Install |
 |------|-----|---------|
 | arjun | Hidden parameter discovery | `pip3 install arjun` |
+| `scripts/endpointshunter_gui.py` | Bundled endpoint/param discovery GUI — Wayback/CommonCrawl/OTX/VirusTotal/URLScan/GitHub-code-search/robots/sitemap/JS-mining + a 900+-path active fuzz wordlist | none (stdlib Tkinter); optional API keys via `.env`, see `.env.example` |
 | paramspider | URL parameter mining | `pip3 install paramspider` |
 | kiterunner | API endpoint brute | `go install github.com/assetnote/kiterunner/cmd/kr@latest` |
 | cloudenum | Cloud asset enumeration | `pip3 install cloud_enum` |

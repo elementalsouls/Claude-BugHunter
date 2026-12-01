@@ -47,8 +47,13 @@ CLASS_WEIGHT = {"rce": 100, "sqli": 90, "deserialization": 88, "ssti": 88,
 # OSINT (subdomain/asset enum) is a SEPARATE concern (Claude-OSINT) — not in the engine flow.
 # DEFAULT = recon -> rank -> map (deterministic, ~free): map the surface to the skill arsenal and
 # SHOW it. The operator focuses their effort from there. hunt/validate/report are OPT-IN (--hunt).
-ALL_PHASES = ["recon", "rank", "map", "hunt", "validate", "report"]
+ALL_PHASES = ["recon", "rank", "map", "hunt", "rescan", "validate", "report"]
 DEFAULT_PHASES = ["recon", "rank", "map"]
+# A finding can hand you a credential/token/role. These classes are the usual
+# sources — advisory only: the engine re-scans on an EXPLICIT verdict `capability`
+# field, never by guessing from the class (keeps the control flow deterministic).
+CAPABILITY_CLASSES = {"auth-bypass", "idor", "jwt-crypto", "ato", "mfa",
+                      "forgot-password", "shadow-api", "info-leak", "secret"}
 
 
 class Engine:
@@ -301,57 +306,162 @@ class Engine:
                     continue
             todo.append(it)
         self.eng.log(f"hunt: testing {len(todo)} item(s), {self.parallel} at a time")
+        caps = []
         for it, f in self._run_parallel(self._hunt_agent, todo):
-            if f and f.get("rate_limited"):
-                self.eng.log("hunt: ⚠ claude usage limit hit — remaining results may be partial")
-            if (not f) or f.get("errored"):
-                # Not actually tested (agent hard error / worker exception): do NOT mark
-                # tested, so the item stays on the worklist and is retried on the next run.
-                reason = (f or {}).get("error", "worker-exception")
-                self.eng.log(f"hunt: ⚠ NOT tested ({reason}) — left on worklist: "
-                             f"{it.get('vuln_class')}@{it.get('url')}")
-                # blocked is NOT covered — it ships as a caveat until it is retried
-                self.eng.record_coverage(it, "blocked", reason)
-                continue
-            if f.get("vulnerable"):
-                oos = self._scope_audit(f)
-                cand = {"url": it["url"], "param": it.get("param", ""), "vuln_class": it.get("vuln_class"),
-                        "severity": f.get("severity", "unknown"), "evidence": f.get("evidence", ""),
-                        "request": f.get("request", ""), "proof_note": f.get("proof_note", ""),
-                        "scope_warning": oos or None}
-                self.eng.mark_tested(it, candidate=cand, coverage="finding")
-                # Deterministic, read-only evidence capture (never gates promotion).
-                # Best-effort: a capture failure must never break the hunt.
-                if not getattr(self, "mock", True):
-                    try:
-                        verifier.capture_exchange(cand, verifier.default_fetch, self.scope)
-                        self.eng.save()
-                    except Exception as e:
-                        self.eng.log(f"verifier: capture skipped ({e})")
-                self.eng.log((f"hunt: ⚠ CANDIDATE {cand['vuln_class']} @ {it['url']} — PoC touched OUT-OF-SCOPE "
-                              f"host(s): {', '.join(oos)} (flagged)") if oos
-                             else f"hunt: CANDIDATE {cand['vuln_class']} @ {it['url']}")
-            else:
-                self.eng.mark_tested(it, coverage="clean")
-                self.eng.log(f"hunt: nothing on {it.get('vuln_class')}@{it['url']}")
+            cap = self._record_result(it, f, phase="hunt")
+            if cap:
+                caps.append((it, cap))
+        self._absorb_capabilities(caps)
+
+    # ---------------- per-result handling (shared by hunt + rescan) ----------------
+    def _record_result(self, it, f, phase="hunt"):
+        """Record one (item, verdict) outcome into state. Returns a captured-identity
+        dict {name, note} when the finding declares a new credential/token/role, else
+        None. Identical coverage semantics for hunt and rescan — a re-scan finding is
+        a finding like any other."""
+        if f and f.get("rate_limited"):
+            self.eng.log(f"{phase}: ⚠ claude usage limit hit — remaining results may be partial")
+        if (not f) or f.get("errored"):
+            # Not actually tested (agent hard error / worker exception): do NOT mark
+            # tested, so the item stays on the worklist and is retried on the next run.
+            reason = (f or {}).get("error", "worker-exception")
+            self.eng.log(f"{phase}: ⚠ NOT tested ({reason}) — left on worklist: "
+                         f"{it.get('vuln_class')}@{it.get('url')}")
+            # blocked is NOT covered — it ships as a caveat until it is retried
+            self.eng.record_coverage(it, "blocked", reason)
+            return None
+        if f.get("vulnerable"):
+            oos = self._scope_audit(f)
+            cand = {"url": it["url"], "param": it.get("param", ""), "vuln_class": it.get("vuln_class"),
+                    "identity": it.get("identity") or "anon",
+                    "severity": f.get("severity", "unknown"), "evidence": f.get("evidence", ""),
+                    "request": f.get("request", ""), "proof_note": f.get("proof_note", ""),
+                    "scope_warning": oos or None}
+            self.eng.mark_tested(it, candidate=cand, coverage="finding")
+            # Deterministic, read-only evidence capture (never gates promotion).
+            # Best-effort: a capture failure must never break the hunt.
+            if not getattr(self, "mock", True):
+                try:
+                    verifier.capture_exchange(cand, verifier.default_fetch, self.scope)
+                    self.eng.save()
+                except Exception as e:
+                    self.eng.log(f"verifier: capture skipped ({e})")
+            who = "" if (it.get("identity") or "anon") == "anon" else f" [as {it['identity']}]"
+            self.eng.log((f"{phase}: ⚠ CANDIDATE {cand['vuln_class']} @ {it['url']}{who} — PoC touched OUT-OF-SCOPE "
+                          f"host(s): {', '.join(oos)} (flagged)") if oos
+                         else f"{phase}: CANDIDATE {cand['vuln_class']} @ {it['url']}{who}")
+            return self._capability_from(f)
+        # not vulnerable: mark clean, and remember an auth-denial so re-scan can target it
+        self.eng.mark_tested(it, coverage="clean")
+        status = f.get("status")
+        if status in (401, 403) and (it.get("identity") or "anon") == "anon":
+            self.eng.mark_auth_gated(it, status)
+            self.eng.log(f"{phase}: {it.get('vuln_class')}@{it['url']} → {status} (auth-gated; a captured identity would re-scan it)")
+        else:
+            self.eng.log(f"{phase}: nothing on {it.get('vuln_class')}@{it['url']}")
+        return None
+
+    @staticmethod
+    def _capability_from(f):
+        """A finding yields a new identity ONLY when the agent explicitly declares one
+        in its verdict (`capability`). The engine does not re-guess 'is this a credential?'
+        from vuln_class — that semantic judgment lives with the hunting agent and the
+        chain-discipline skill, and arrives here as data."""
+        cap = f.get("capability")
+        if isinstance(cap, str) and cap.strip():
+            return {"name": cap.strip(), "note": ""}
+        if isinstance(cap, dict):
+            name = cap.get("identity") or cap.get("name") or cap.get("role")
+            if name:
+                return {"name": name, "note": cap.get("note", "")}
+        return None
+
+    def _absorb_capabilities(self, caps):
+        """Log each newly-captured identity, then (re-)queue every auth-gated baseline
+        item under every known identity. Requeue runs AFTER all results are recorded so
+        every 401/403 seen this pass is visible to it."""
+        for it, cap in caps:
+            src = f"{it.get('vuln_class','')}@{it['url']}"
+            if self.eng.add_identity(cap["name"], source=src, note=cap.get("note", "")):
+                self.eng.log(f"hunt: ★ captured identity '{cap['name']}' from {src} — "
+                             f"chain-discipline: re-scanning the gated surface under it")
+        for name in self.eng.identity_names():
+            n = self.eng.requeue_under_identity(name)
+            if n:
+                self.eng.log(f"rescan: queued {n} previously auth-gated item(s) under '{name}'")
+
+    # ---------------- rescan (chain-discipline Mechanic 2 as a phase) ----------------
+    def rescan(self):
+        """Once an identity is captured, re-test the previously auth-gated surface under
+        it — the step an agent 'means to do' but forgets. Loops so a credential found
+        DURING a re-scan (a deeper hop) drives its own re-scan: real multi-hop chaining,
+        bounded so it always terminates."""
+        self.eng.set_phase("rescan")
+        if not self.eng.identity_names():
+            self.eng.log("rescan: no captured identities this run — nothing to re-scan")
+            return
+        MAX_ROUNDS = 6   # chain-depth bound: each round tests one wave of re-queued items
+        for rnd in range(1, MAX_ROUNDS + 1):
+            wl = [it for it in self.eng.worklist()
+                  if (it.get("identity") or "anon") != "anon"][: self.max_hunts]
+            if not wl:
+                break
+            self.eng.log(f"rescan: round {rnd} — {len(wl)} item(s) under identit(ies) "
+                         f"{self.eng.identity_names()}")
+            todo = []
+            for it in wl:
+                if self.scope.in_scope_host(it["url"]):
+                    todo.append(it)
+                else:
+                    self.eng.mark_tested(it, coverage="out_of_scope",
+                                         note=self.scope.reject_reason(it["url"]))
+            caps = []
+            for it, f in self._run_parallel(self._hunt_agent, todo):
+                cap = self._record_result(it, f, phase="rescan")
+                if cap:
+                    caps.append((it, cap))
+            self._absorb_capabilities(caps)
+        else:
+            self.eng.log(f"rescan: reached depth cap ({MAX_ROUNDS} rounds) — stopping")
 
     def _hunt_agent(self, it):
         if self.mock:
-            return MOCK_HUNT.get((it["url"], it.get("vuln_class")), {"vulnerable": False})
+            ident = it.get("identity") or "anon"
+            # identity-specific fixture wins; fall back to the anon (2-tuple) result
+            return (MOCK_HUNT.get((it["url"], it.get("vuln_class"), ident))
+                    or MOCK_HUNT.get((it["url"], it.get("vuln_class")), {"vulnerable": False}))
         import skill_map as SM
         tech = sorted({t for tg in self.eng.state.get("targets", []) for t in tg.get("tech", [])})
         skills = SM.skills_for(it.get("vuln_class", "")) + SM.tech_skills(tech)
+        if it.get("identity") and it["identity"] != "anon":
+            skills = skills + ["chain-discipline"]
         probe = SM.probe_for(it.get("vuln_class", ""), it["url"], it.get("param"))
+        # Re-scan context: a previous finding handed us this identity. Tell the agent to
+        # authenticate AS it (using the credential/token that finding produced) before re-testing.
+        ident_note = ""
+        if it.get("identity") and it["identity"] != "anon":
+            src = next((i.get("source", "") for i in self.eng.state.get("identities", [])
+                        if i.get("name") == it["identity"]), "")
+            ident_note = (f"RE-SCAN under the captured identity `{it['identity']}` (obtained earlier from "
+                          f"{src or 'a prior finding'}). First authenticate as that identity using the "
+                          f"credential/token/cookie that finding produced, THEN re-test this endpoint — it "
+                          f"was denied (401/403) anonymously, so the question is whether it opens up now. ")
         task = (self._roe() + "\n"
                 f"TASK: Test {it['url']} (parameter `{it.get('param','')}`) for {it.get('vuln_class')}, strictly "
-                f"within the rules of engagement above. Apply the methodology of: {', '.join(skills)}. "
+                f"within the rules of engagement above. {ident_note}Apply the methodology of: {', '.join(skills)}. "
                 f"curl-FIRST: use curl for your requests; use the Burp MCP tools ONLY if you genuinely need "
                 f"OOB/blind/fuzzing (e.g. Collaborator for blind SSRF/XXE). Starter probe: {probe} . "
                 f"Only claim a vulnerability if you can DEMONSTRATE real, exploitable impact (not mere reflection, "
                 f"an error, or a permissive header) using ONLY in-scope, read-only actions. "
+                f"If your request was denied, report the HTTP status. If this finding hands you a NEW "
+                f"credential/token/session/role (a capability the engagement did not already hold), declare it "
+                f"so the engine re-scans the gated surface under it (chain-discipline). "
                 f"End with a fenced ```json``` object: "
                 f'{{"vulnerable":true|false,"severity":"low|medium|high|critical","evidence":"<what proves it>",'
                 f'"request":"<the winning request>","hosts_contacted":["every host you sent a request to"],'
+                f'"status":<http status of your decisive request, or null>,'
+                f'"capability":{{"identity":"<short name if this yields a new credential/token/role, else omit>",'
+                f'"note":"<what it is / how to re-auth>"}},'
                 f'"proof_note":"<empty, or why proof was limited by scope/read-only>"}}.')
         r = A.run_agent(task, model=self.model, max_turns=self.max_turns, timeout=self.timeout)
         if r.get("error"):
@@ -518,6 +628,43 @@ MOCK_VALIDATE = {
     ("http://localhost:3002/api/account?id=5", "idor"): {"real": True, "severity": "high", "reason": "confirmed PII exposure for arbitrary id"},
     ("http://localhost:3002/redirect?next=x", "open-redirect"): {"real": False, "reason": "only redirects to relative paths on re-test (false positive)"},
 }
+
+# --- capability-chain fixture: exercises identity capture + multi-hop rescan ---
+# Models a real pattern: an unauth IDOR leaks admin creds; logging in opens an
+# admin-only token minter; the token opens the crown-jewel export. The engine must
+# drive anon → admin → svc-token → export-all on its own via the rescan phase.
+_CAP = "http://localhost:3778"
+MOCK_RECON[_CAP] = [
+    {"url": f"{_CAP}/api/internal/backup?id=3", "param": "id", "vuln_class": "idor", "note": "unauth backup leak"},
+    {"url": f"{_CAP}/admin/service-token", "param": "", "vuln_class": "auth-bypass", "note": "admin-only token minter"},
+    {"url": f"{_CAP}/api/admin/export-all", "param": "", "vuln_class": "shadow-api", "note": "full dump"},
+]
+MOCK_HUNT.update({
+    # hop 1 (anon): IDOR leaks the admin credential -> capability "admin"
+    (f"{_CAP}/api/internal/backup?id=3", "idor"):
+        {"vulnerable": True, "severity": "high", "evidence": "id=3 returns omega-admin row incl. password",
+         "request": "GET /api/internal/backup?id=3", "status": 200,
+         "capability": {"identity": "admin", "note": "omega-admin creds from the leaked backup row"}},
+    # the two gated doors as ANON: both 403
+    (f"{_CAP}/admin/service-token", "auth-bypass"): {"vulnerable": False, "status": 403},
+    (f"{_CAP}/api/admin/export-all", "shadow-api"): {"vulnerable": False, "status": 403},
+    # hop 2 (as admin): the token minter opens -> capability "svc-token"
+    (f"{_CAP}/admin/service-token", "auth-bypass", "admin"):
+        {"vulnerable": True, "severity": "high", "evidence": "admin session mints a service token",
+         "request": "GET /admin/service-token", "status": 200,
+         "capability": {"identity": "svc-token", "note": "X-Service-Token header value"}},
+    # admin session ALONE still can't read the export (needs the token) — stays 403
+    (f"{_CAP}/api/admin/export-all", "shadow-api", "admin"): {"vulnerable": False, "status": 403},
+    # hop 3 (as svc-token): crown-jewel export opens — the depth an unaided agent missed
+    (f"{_CAP}/api/admin/export-all", "shadow-api", "svc-token"):
+        {"vulnerable": True, "severity": "critical", "status": 200,
+         "evidence": "X-Service-Token dumps users+orders+tickets", "request": "GET /api/admin/export-all"},
+})
+MOCK_VALIDATE.update({
+    (f"{_CAP}/api/internal/backup?id=3", "idor"): {"real": True, "severity": "high", "reason": "unauth row disclosure incl. creds"},
+    (f"{_CAP}/admin/service-token", "auth-bypass"): {"real": True, "severity": "high", "reason": "admin mints a usable service token"},
+    (f"{_CAP}/api/admin/export-all", "shadow-api"): {"real": True, "severity": "critical", "reason": "full data export via chained token"},
+})
 
 
 def main():

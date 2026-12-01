@@ -62,6 +62,50 @@ grep -oE '[0-9]+:"[a-f0-9]+"' bundles/*main*.js        # {chunkId:"hash"} pairs
 # asset-manifest.json (if present) lists them all -> hunt-source-leak
 ```
 
+**Routes built by `+` concatenation, not one literal — don't stop at the single-string case.**
+Non-minified SPA code and mobile WebView bundles routinely build a path across several pieces
+joined with `+` (`API_BASE + '/admin/' + id + '/backup'`), or as a template literal
+(`` `${API_BASE}/admin/${id}/backup` ``). A grep that only matches ONE quoted literal misses the
+fact that the pieces chain into a deeper, more specific path than any single literal shows —
+treat each `+ variable` / `${...}` gap as a wildcard segment (an id/param) and read the fixed
+literal pieces as the real route shape:
+```bash
+# `tr` FIRST, every time — grep is line-bound, so a concatenation or template literal
+# wrapped across lines (common once code isn't fully minified) loses everything past
+# the first line otherwise. Flatten, THEN match.
+FLAT() { for f in $B; do tr '\n' ' ' < "$f"; echo; done; }
+
+# + concatenation near a call site — read left-to-right, "+ identifier" = a variable segment
+FLAT | grep -ohoE '(fetch|axios\.[a-z]+|\.open)\([^;]{0,250}' \
+  | grep -oE '"[a-zA-Z0-9_/-]*"(\s*\+\s*[a-zA-Z0-9_.]+)*(\s*\+\s*"[a-zA-Z0-9_/-]*")*' | sort -u
+# e.g. "/admin/" + id + "/backup"  ->  route shape /admin/{id}/backup
+
+# template-literal interpolation — same idea, ${...} marks the variable segment
+FLAT | grep -ohoE '`[^`]*/[a-zA-Z0-9_/-]*\$\{[^}]+\}[^`]*`' | sort -u
+```
+A route that only appears this way (never as one complete literal) is often the ones nobody
+greps for — prioritize it.
+
+**Candidate parameter names from call-site object literals.** The keys of the object passed to
+`fetch`'s second argument, `axios.post(url, body)`, or a `params:`/`query:` field are the
+*names* a tester would otherwise have to guess blind — this is the handoff into
+`hunt-param-discovery` Stage 2. A key that's hardcoded `false`/`null`, only set inside a
+feature-flag branch, or never reachable from the current UI is the best hidden-parameter
+candidate: the name exists in shipped code, but nothing in the live UI ever flips it.
+```bash
+# Object-literal keys inside a fetch/axios/XHR call's argument window (reuses the
+# FLAT() flatten helper above — same multi-line risk applies here).
+FLAT | grep -ohoE '(fetch|axios\.(get|post|put|patch|delete)|XMLHttpRequest)\([^;]{0,300}' \
+  | grep -oE '[a-zA-Z_$][a-zA-Z0-9_$]{1,30}\s*:\s*(true|false|null|[0-9]+|"[^"]{0,40}"|'"'"'[^'"'"']{0,40}'"'"')' \
+  | sed -E 's/\s*:.*$//' | sort -u
+
+# Query-string builders: URLSearchParams and template-literal "?key=" construction
+grep -ohoE 'URLSearchParams\([^)]*\)|\.(append|set)\(["'"'"'][a-zA-Z0-9_]+["'"'"']' $B | sort -u
+grep -ohoE '`[^`]*\?[a-zA-Z0-9_]+=' $B | grep -oE '\?[a-zA-Z0-9_]+=' | tr -d '?=' | sort -u
+```
+Feed every name this surfaces into `hunt-param-discovery` Stage 2 against the route it was found
+next to — confirm behaviorally before reporting; a key existing in the bundle is a lead, not proof.
+
 ### 3. Establish a CONTROL — find an endpoint that IS gated
 Before declaring anything vulnerable, send an unauthenticated request to an endpoint you expect to be protected, and capture what *correct* rejection looks like:
 ```bash
