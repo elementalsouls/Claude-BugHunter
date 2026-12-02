@@ -95,6 +95,8 @@ Or do it manually (replace the jar path / port with yours):
 ```
 For a stdio proxy instead, use `"type": "local"` with `"command": ["java", "-jar", "~/.BurpSuite/mcp-proxy/mcp-proxy-all.jar", "--sse-url", "http://127.0.0.1:9876"]` inside the same `mcp.servers.burp` object. OpenCode V2 does **not** accept server names directly under `mcp`, and uses `disabled` rather than `enabled`. Check with `opencode mcp list`.
 
+Upgrading from an older bundle? The installer removes any legacy `mcp.burp` / `mcp.hackerone` keys it finds while writing the V2 entry, so a stale duplicate is left behind no longer. Other `mcp` settings (such as `timeout`) are preserved.
+
 **Codex** — `~/.codex/config.toml`
 ```toml
 [mcp_servers.burp]
