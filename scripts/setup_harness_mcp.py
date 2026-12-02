@@ -277,6 +277,10 @@ def main():
     a = ap.parse_args()
 
     want_burp, want_hackerone = a.burp, a.hackerone
+    # --burp-url / --command are explicit requests to wire Burp; don't also
+    # require the --burp flag (which was silently ignored alongside --hackerone).
+    if a.burp_url or a.command:
+        want_burp = True
     if not (want_burp or want_hackerone):
         want_burp = True  # backward-compatible default
 
