@@ -15,11 +15,21 @@ name: Publish to PyPI
 #
 # RELEASE: bump the version in pyproject.toml AND cbh/__init__.py, commit, then
 #   git tag v2.1.0 && git push origin v2.1.0
-# The build job fails closed if the tag and pyproject version disagree.
+# The build job fails closed if the tag, metadata and module versions disagree.
+# Pull requests exercise the build and wheel checks without publishing.
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - "cbh/**"
+      - "pyproject.toml"
+      - "README.md"
+      - "skills/**"
+      - "docs/disclosed-reports/**"
+      - "scripts/gen_skill_index.py"
+      - ".github/workflows/publish.yml"
 
 permissions:
   contents: read
@@ -32,17 +42,28 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          python-version: "3.12"
 
-      - name: Guard — tag must match pyproject version
+      - name: Guard — source versions and release tag must agree
+        id: versions
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
           PKG="$(python -c 'import tomllib,pathlib; print(tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"])')"
-          if [ "$TAG" != "$PKG" ]; then
-            echo "::error::tag v$TAG does not match pyproject version $PKG — bump the version or fix the tag"
+          MODULE="$(python -c 'from cbh import __version__; print(__version__)')"
+          if [ "$PKG" != "$MODULE" ]; then
+            echo "::error::pyproject version $PKG does not match cbh version $MODULE"
             exit 1
           fi
-          echo "publishing version $PKG"
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            TAG="${GITHUB_REF_NAME#v}"
+            if [ "$TAG" != "$PKG" ]; then
+              echo "::error::tag v$TAG does not match package version $PKG"
+              exit 1
+            fi
+          fi
+          echo "version=$PKG" >> "$GITHUB_OUTPUT"
+
+      - name: Verify bundled skill index
+        run: python scripts/gen_skill_index.py --check
 
       - name: Build
         run: |
@@ -54,6 +75,31 @@ jobs:
           python -m pip install --upgrade twine
           twine check dist/*
 
+      - name: Smoke-test installed wheel outside the checkout
+        env:
+          EXPECTED_VERSION: ${{ steps.versions.outputs.version }}
+        run: |
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          python -m venv "$scratch/venv"
+          "$scratch/venv/bin/python" -m pip install --no-index --no-deps dist/*.whl
+          cd "$scratch"
+          "$scratch/venv/bin/python" -I - "$EXPECTED_VERSION" "$GITHUB_WORKSPACE/cbh/data/skill_index.json" <<'PY'
+          import sys
+          from importlib.metadata import version
+          from importlib.resources import files
+          from pathlib import Path
+          from cbh import __version__
+
+          expected, source_index = sys.argv[1:]
+          if version("claude-bughunter") != expected or __version__ != expected:
+              raise SystemExit("Installed wheel version does not match source version")
+          index = files("cbh").joinpath("data", "skill_index.json")
+          if index.read_bytes() != Path(source_index).read_bytes():
+              raise SystemExit("Installed skill index does not match the verified source index")
+          PY
+          "$scratch/venv/bin/cbh" --help
+
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -61,6 +107,7 @@ jobs:
 
   publish:
     name: Publish to PyPI
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     environment: pypi

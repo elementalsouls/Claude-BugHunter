@@ -31,9 +31,14 @@ Publisher automatically on the first successful upload.
    git tag v2.1.1
    git push origin v2.1.1
    ```
-4. The workflow builds the sdist + wheel, **fails closed if the tag and the
-   `pyproject` version disagree**, runs `twine check`, and publishes to PyPI via
-   OIDC. Watch it under the repo's Actions tab.
+4. The workflow **fails closed if the Git tag, `pyproject.toml` version or
+   `cbh.__version__` disagree**, verifies the bundled skill index, builds the
+   sdist + wheel, runs `twine check`, and smoke-tests the installed wheel in an
+   isolated environment outside the checkout before publishing via OIDC. Watch
+   it under the repo's Actions tab.
+
+Pull requests affecting package inputs run the same build and smoke checks,
+without the tag comparison or PyPI publishing.
 
 ## After the first successful publish
 
