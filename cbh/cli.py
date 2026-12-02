@@ -300,8 +300,9 @@ def configure_proxy_from_args(args: argparse.Namespace) -> None:
 
 
 def _recon_hostname(value: str) -> str | None:
+    from cbh.scope_import import _idna  # IDNA 2008 for ß/ς, not the 2003 codec
     try:
-        hostname = value.encode("idna").decode("ascii").lower().removesuffix(".")
+        hostname = _idna(value).lower().removesuffix(".")
     except UnicodeError:
         return None
     label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
