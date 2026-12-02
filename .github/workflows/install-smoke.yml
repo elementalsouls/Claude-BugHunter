@@ -174,7 +174,7 @@ jobs:
           }
           $config = Get-Content -LiteralPath (Join-Path $HOME '.config/opencode/opencode.json') -Raw |
             ConvertFrom-Json
-          if ($config.mcp.burp.command[0] -ne 'synthetic-mcp' -or
-              $config.mcp.burp.command[1] -ne 'argument with spaces') {
+          if ($config.mcp.servers.burp.command[0] -ne 'synthetic-mcp' -or
+              $config.mcp.servers.burp.command[1] -ne 'argument with spaces') {
             throw "Burp MCP command was not copied"
           }
