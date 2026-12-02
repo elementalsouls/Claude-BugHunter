@@ -568,7 +568,10 @@ def classify_url(url: str) -> dict:
 
     # Prefix // for schemeless input so the host lands in netloc, not path —
     # otherwise `api.php.net/x` puts the host in parsed.path and `.php` fires.
-    parsed = urllib.parse.urlparse(url if "://" in url else "//" + url)
+    # Anchor on a real leading scheme, not a bare "://" substring: an embedded
+    # URL in the query (`api.php.net/x?next=https://e.com`) must still be prefixed.
+    has_scheme = re.match(r"(?i)^[a-z][a-z0-9+.-]*://", url)
+    parsed = urllib.parse.urlparse(url if has_scheme else "//" + url)
     raw = url
     # Match path patterns against the request target (path+query), never the host:
     # `//verify.example.com` otherwise supplies a leading `/verify` and false-triggers.
