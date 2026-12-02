@@ -6,7 +6,7 @@ Claude-BugHunter is **the author's bug-hunting stack**, with a vendored foundati
 
 ## What this repo redistributes
 
-This is a **bundle**: skills and commands are vendored directly into `skills/` and `commands/` so install is a single step. Vendored content retains its original license; the original work in this repo (the majority — see breakdown below) is MIT-licensed by the author.
+This is a **bundle**: skills and commands are vendored directly into `skills/` and `commands/` so install is a single step. Vendored content retains its original license; the original work in this repo (the majority — see breakdown below) is dual-licensed by the author: code under MIT, content under CC BY 4.0.
 
 | Category | Count | Source |
 |---|---|---|
@@ -219,6 +219,6 @@ Engagement-specific identifiers (target names, domains, account UIDs, IPs, endpo
 
 ## License notes
 
-- Original work in this repo: MIT (see [LICENSE](../LICENSE))
+- Original work in this repo is dual-licensed: code (`*.py`, `*.sh`) under [MIT](https://github.com/elementalsouls/Claude-BugHunter/blob/main/LICENSE), content (skill methodology, wordlists, regex catalogs, rubrics, docs) under [CC BY 4.0](https://github.com/elementalsouls/Claude-BugHunter/blob/main/LICENSE-CONTENT)
 - Vendored upstream skills retain their original licenses — typically MIT but verify each upstream source above
 - If you're an upstream author and want attribution adjusted, removed, or expanded, open an issue
