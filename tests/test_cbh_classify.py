@@ -37,6 +37,13 @@ class ClassifyUrlTargetTests(unittest.TestCase):
     def test_schemeless_path_extension_still_matches(self):
         self.assertIn("hunt-rce", _pattern_hits("example.com/upload.php"))
 
+    def test_schemeless_host_with_embedded_url_is_not_a_path_target(self):
+        # A schemeless target whose query carries a full URL must still isolate
+        # the host: the "://" belongs to the embedded URL, not a real scheme.
+        hits = _pattern_hits("api.php.net/x?next=https://evil.com")
+        self.assertNotIn("hunt-rce", hits)
+        self.assertNotIn("hunt-aspnet", hits)
+
 
 if __name__ == "__main__":
     unittest.main()

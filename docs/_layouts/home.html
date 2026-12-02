@@ -219,7 +219,7 @@ footer .right{margin-left:auto;display:flex;gap:18px}
   <div class="stat"><div class="n" data-to="85">85</div><div class="l">Skills</div></div>
   <div class="stat"><div class="n" data-to="58">58</div><div class="l">Hunt modules</div></div>
   <div class="stat"><div class="n" data-to="681">681</div><div class="l">H1 report patterns</div></div>
-  <div class="stat"><div class="n" data-to="15">15</div><div class="l">Slash commands</div></div>
+  <div class="stat"><div class="n" data-to="16">16</div><div class="l">Slash commands</div></div>
   <div class="stat alt"><div class="n" data-to="5">5</div><div class="l">Agent harnesses</div></div>
   <div class="stat"><div class="n">MIT</div><div class="l">License</div></div>
 </div></div>
@@ -250,7 +250,7 @@ footer .right{margin-left:auto;display:flex;gap:18px}
 <section id="what"><div class="wrap">
   <div class="reveal"><div class="eyebrow">// what you get</div>
   <h2 class="h2">An operator's toolkit, not a prompt pack.</h2>
-  <p class="sub">85 skills auto-loading by topic, grounded in 681 disclosed-report patterns — 608 individually cited and auditable.</p></div>
+  <p class="sub">85 skills auto-loading by topic, grounded in 681 disclosed-report patterns — 633 individually cited and auditable.</p></div>
   <div class="cards">
     <div class="card reveal"><div class="ix">01 / recon</div><h3>Map before you touch</h3><p>Deterministic recon, parameter discovery, JS-secret scanning and attack-surface categorization — $0, no agents, before a single payload fires.</p><span class="tag">offensive-osint</span></div>
     <div class="card reveal"><div class="ix">02 / web</div><h3>58 vuln-class skills</h3><p>IDOR, SSRF, SQLi, XSS, SSTI, XXE, auth-bypass, GraphQL, deserialization, request-smuggling — each built from real disclosed reports.</p><span class="tag">hunt-*</span></div>
@@ -281,16 +281,20 @@ footer .right{margin-left:auto;display:flex;gap:18px}
   <div class="eyebrow">// quickstart</div>
   <h2 class="h2">Install into <span style="color:var(--red)">~/.claude/</span> in one step.</h2>
   <p class="sub">Clone, run the installer, open Claude Code, and describe what you're testing.</p>
-  <div class="tabs" role="tablist">
-    <button class="tab" role="tab" aria-selected="true" data-p="nix">macOS / Linux</button>
-    <button class="tab" role="tab" aria-selected="false" data-p="win">Windows</button>
+  <div class="tabs" role="tablist" aria-label="Operating system">
+    <button class="tab" type="button" role="tab" id="install-tab-nix" aria-controls="install-panel-nix" aria-selected="true">macOS / Linux</button>
+    <button class="tab" type="button" role="tab" id="install-tab-win" aria-controls="install-panel-win" aria-selected="false" tabindex="-1">Windows</button>
   </div>
-  <div class="panel ph"><button class="copy">copy</button>
-    <pre data-p="nix"><span class="cm"># clone and install into ~/.claude/</span>
+  <div class="panel ph" role="tabpanel" id="install-panel-nix" aria-labelledby="install-tab-nix">
+    <button class="copy" type="button">copy</button>
+    <pre><span class="cm"># clone and install into ~/.claude/</span>
 git clone https://github.com/elementalsouls/Claude-BugHunter.git
 cd Claude-BugHunter
 bash scripts/install.sh</pre>
-    <pre data-p="win" hidden><span class="cm"># Windows (PowerShell)</span>
+  </div>
+  <div class="panel ph" role="tabpanel" id="install-panel-win" aria-labelledby="install-tab-win" hidden>
+    <button class="copy" type="button">copy</button>
+    <pre><span class="cm"># Windows (PowerShell)</span>
 git clone https://github.com/elementalsouls/Claude-BugHunter.git
 cd Claude-BugHunter
 pwsh ./scripts/install.ps1</pre>
@@ -348,13 +352,44 @@ if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
 // stagger terminal rows
 document.querySelectorAll('#tt .row').forEach((r,i)=>r.style.animationDelay=(.25+i*.42)+'s');
 // install tabs
-const tabs=document.querySelectorAll('.tab');
-tabs.forEach(t=>t.addEventListener('click',()=>{tabs.forEach(x=>x.setAttribute('aria-selected',x===t));
-  document.querySelectorAll('.panel pre').forEach(p=>p.hidden=p.dataset.p!==t.dataset.p);}));
+const tabs = Array.from(document.querySelectorAll('#quickstart [role="tab"]'));
+
+function selectInstallTab(selectedTab) {
+  tabs.forEach(tab => {
+    const selected = tab === selectedTab;
+    tab.setAttribute('aria-selected', selected);
+    tab.tabIndex = selected ? 0 : -1;
+    document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
+  });
+}
+
+tabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => selectInstallTab(tab));
+  tab.addEventListener('keydown', event => {
+    let nextIndex;
+    switch (event.key) {
+      case 'ArrowLeft': nextIndex = (index + tabs.length - 1) % tabs.length; break;
+      case 'ArrowRight': nextIndex = (index + 1) % tabs.length; break;
+      case 'Home': nextIndex = 0; break;
+      case 'End': nextIndex = tabs.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    selectInstallTab(nextTab);
+    nextTab.focus();
+  });
+});
+
 // copy
-document.querySelector('.copy').addEventListener('click',function(){
-  const pre=document.querySelector('.panel pre:not([hidden])');
-  navigator.clipboard.writeText(pre.innerText).then(()=>{this.textContent='copied ✓';setTimeout(()=>this.textContent='copy',1600);});
+document.querySelectorAll('#quickstart .copy').forEach(button => {
+  button.addEventListener('click', () => {
+    const pre = button.nextElementSibling;
+    navigator.clipboard.writeText(pre.innerText).then(() => {
+      button.textContent = 'copied ✓';
+      setTimeout(() => { button.textContent = 'copy'; }, 1600);
+    });
+  });
 });
 </script>
 </body>

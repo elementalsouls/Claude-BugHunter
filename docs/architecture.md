@@ -99,7 +99,7 @@ hunt-html-injection                     hunt-fintech-graphql
 
 Plus alternates: `hunt-cache-poison`, `hunt-race-condition`, `hunt-subdomain`. Plus the meta-router `hunt-dispatch` (used internally by the `/hunt` slash command — not user-invoked).
 
-**Total disclosed reports curated**: 681 — 608 now individually cited & auditable across 45 pattern-library files (plus enterprise CVE catalogues that aren't measured in H1-report counts)
+**Total disclosed reports curated**: 681 — 633 now individually cited & auditable across 48 pattern-library files (plus enterprise CVE catalogues that aren't measured in H1-report counts)
 
 **How auto-triggering works**: just describe what you're testing — e.g., *"I see a `?url=` parameter on this endpoint"* — and Claude loads only `hunt-ssrf`. You don't invoke them by name.
 
@@ -250,7 +250,7 @@ Tools the skills call into during the workflow.
 
 ## Further reading
 
-- [USAGE.md](../USAGE.md) — full usage walkthrough with worked example
-- [INSTALL.md](../INSTALL.md) — step-by-step setup
+- [USAGE.md](https://github.com/elementalsouls/Claude-BugHunter/blob/main/USAGE.md) — full usage walkthrough with worked example
+- [INSTALL.md](https://github.com/elementalsouls/Claude-BugHunter/blob/main/INSTALL.md) — step-by-step setup
 - [docs/credits.md](credits.md) — full attribution to upstream sources
 - [shuvonsec/claude-bug-bounty](https://github.com/shuvonsec/claude-bug-bounty) — vendored foundation

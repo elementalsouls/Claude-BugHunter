@@ -300,8 +300,9 @@ def configure_proxy_from_args(args: argparse.Namespace) -> None:
 
 
 def _recon_hostname(value: str) -> str | None:
+    from cbh.scope_import import _idna  # IDNA 2008 for ß/ς, not the 2003 codec
     try:
-        hostname = value.encode("idna").decode("ascii").lower().removesuffix(".")
+        hostname = _idna(value).lower().removesuffix(".")
     except UnicodeError:
         return None
     label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -568,7 +569,10 @@ def classify_url(url: str) -> dict:
 
     # Prefix // for schemeless input so the host lands in netloc, not path —
     # otherwise `api.php.net/x` puts the host in parsed.path and `.php` fires.
-    parsed = urllib.parse.urlparse(url if "://" in url else "//" + url)
+    # Anchor on a real leading scheme, not a bare "://" substring: an embedded
+    # URL in the query (`api.php.net/x?next=https://e.com`) must still be prefixed.
+    has_scheme = re.match(r"(?i)^[a-z][a-z0-9+.-]*://", url)
+    parsed = urllib.parse.urlparse(url if has_scheme else "//" + url)
     raw = url
     # Match path patterns against the request target (path+query), never the host:
     # `//verify.example.com` otherwise supplies a leading `/verify` and false-triggers.
