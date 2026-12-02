@@ -1,0 +1,4 @@
+.watcher-state.json
+watchlist.json
+node_modules/
+__pycache__/

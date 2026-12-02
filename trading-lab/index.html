@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trading Lab</title>
+  <meta name="description" content="Backtesting de stratégies et suivi des portefeuilles smart money (Hyperliquid, Polymarket) avec alertes.">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23146c5c'/><path d='M6 22l6-7 5 4 9-10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M6 22l6-7 5 4 9-10"/></svg>
+    <span>Trading Lab</span>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="backtest" aria-selected="true">Backtest</button>
+    <button role="tab" data-tab="smart" aria-selected="false">Smart money</button>
+    <button role="tab" data-tab="watch" aria-selected="false">Surveillance <span id="watch-badge" class="badge" hidden></span></button>
+  </nav>
+</header>
+
+<main>
+<!-- ================================================================ BACKTEST -->
+<section id="tab-backtest" class="tab" role="tabpanel">
+  <div class="layout">
+    <aside class="side">
+      <div class="card">
+        <h2>Données</h2>
+        <label>Source
+          <select id="bt-source">
+            <option value="hyperliquid">Hyperliquid (perps)</option>
+            <option value="binance">Binance (spot)</option>
+            <option value="csv">Fichier CSV</option>
+            <option value="demo">Démo hors ligne</option>
+          </select>
+        </label>
+        <div class="row2" id="bt-remote">
+          <label>Symbole <input id="bt-symbol" value="BTC" autocomplete="off" spellcheck="false"></label>
+          <label>Intervalle
+            <select id="bt-interval"><option>15m</option><option>1h</option><option selected>4h</option><option>1d</option></select>
+          </label>
+          <label>Historique (jours) <input id="bt-days" type="number" value="365" min="7" max="3650"></label>
+        </div>
+        <label id="bt-csv-wrap" hidden>Fichier CSV <input id="bt-csv" type="file" accept=".csv,text/csv"></label>
+        <button id="bt-load" class="secondary">Charger les données</button>
+        <p id="bt-data-status" class="status"></p>
+      </div>
+
+      <div class="card">
+        <h2>Stratégie</h2>
+        <label>Modèle <select id="bt-strategy"></select></label>
+        <div id="bt-params" class="row2"></div>
+        <label class="check"><input type="checkbox" id="bt-short"> Autoriser la vente à découvert</label>
+      </div>
+
+      <div class="card">
+        <h2>Exécution</h2>
+        <div class="row2">
+          <label>Capital ($) <input id="bt-capital" type="number" value="10000" min="1"></label>
+          <label>Taille position (%) <input id="bt-size" type="number" value="100" min="1" max="1000"></label>
+          <label>Frais (bps / ordre) <input id="bt-fee" type="number" value="4.5" step="0.5" min="0"></label>
+          <label>Slippage (bps) <input id="bt-slip" type="number" value="2" step="0.5" min="0"></label>
+          <label>Stop-loss (%) <input id="bt-sl" type="number" value="0" step="0.5" min="0"></label>
+          <label>Take-profit (%) <input id="bt-tp" type="number" value="0" step="0.5" min="0"></label>
+        </div>
+        <p class="hint">0 = désactivé. Signal à la clôture, exécution à l'ouverture suivante.</p>
+      </div>
+      <button id="bt-run" class="primary">Lancer le backtest</button>
+    </aside>
+
+    <div class="main-col">
+      <div id="bt-empty" class="card empty">
+        <p>Charge des données puis lance un backtest.<br>Astuce : la source « Démo hors ligne » fonctionne sans réseau.</p>
+      </div>
+      <div id="bt-results" hidden>
+        <div id="bt-kpis" class="kpis"></div>
+        <div class="card">
+          <div class="card-head"><h2 id="bt-chart-title">Prix et transactions</h2></div>
+          <div id="chart-price" class="chart tall"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Courbe de capital</h2>
+            <div class="legend"><span class="sw s1"></span>Stratégie <span class="sw s2"></span>Achat-conservation</div>
+          </div>
+          <div id="chart-equity" class="chart"></div>
+          <h3>Drawdown (%)</h3>
+          <div id="chart-dd" class="chart short"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Optimisation avec validation hors échantillon</h2>
+          </div>
+          <p class="hint">Les paramètres sont choisis sur le début de l'historique (in-sample) puis testés sur la fin, jamais vue.
+            Si le Sharpe hors échantillon s'effondre, la stratégie est sur-optimisée : ne la tradez pas.</p>
+          <div class="row4">
+            <label>Paramètre 1 <select id="opt-p1"></select></label>
+            <label>Paramètre 2 <select id="opt-p2"></select></label>
+            <label>Pas par paramètre <input id="opt-steps" type="number" value="8" min="2" max="20"></label>
+            <label>Part in-sample (%) <input id="opt-train" type="number" value="70" min="40" max="90"></label>
+          </div>
+          <button id="opt-run" class="secondary">Optimiser</button>
+          <div id="opt-out"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Transactions <span id="bt-trade-count" class="muted"></span></h2>
+            <button id="bt-export" class="ghost">Exporter CSV</button>
+          </div>
+          <div class="table-wrap"><table id="bt-trades"></table></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ SMART MONEY -->
+<section id="tab-smart" class="tab" role="tabpanel" hidden>
+  <div class="card">
+    <div class="seg" role="radiogroup">
+      <button data-plat="hyperliquid" aria-pressed="true">Hyperliquid · perps</button>
+      <button data-plat="polymarket" aria-pressed="false">Polymarket · prédictions</button>
+    </div>
+
+    <div id="sm-hl-filters" class="row6">
+      <label>Fenêtre
+        <select id="sm-window"><option value="day">Jour</option><option value="week">Semaine</option><option value="month" selected>Mois</option><option value="allTime">Depuis le début</option></select>
+      </label>
+      <label>Compte min. ($) <input id="sm-minacc" type="number" value="100000" step="10000"></label>
+      <label>ROI min. (%) <input id="sm-minroi" type="number" value="10" step="1"></label>
+      <label>Volume min. ($) <input id="sm-minvol" type="number" value="1000000" step="100000"></label>
+      <label>Trier par
+        <select id="sm-sort"><option value="pnl">PnL</option><option value="roi">ROI</option><option value="vlm">Volume</option><option value="account">Taille du compte</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="sm-consistent" checked> Rentable semaine, mois et depuis le début</label>
+    </div>
+    <div id="sm-pm-filters" class="row6" hidden>
+      <label>Période
+        <select id="sm-pm-period"><option value="DAY">Jour</option><option value="WEEK">Semaine</option><option value="MONTH" selected>Mois</option><option value="ALL">Tout</option></select>
+      </label>
+    </div>
+    <div class="actions">
+      <button id="sm-load" class="primary">Charger le classement</button>
+      <span class="or">ou</span>
+      <input id="sm-addr" placeholder="Adresse 0x… à analyser" spellcheck="false" autocomplete="off">
+      <button id="sm-analyze" class="secondary">Analyser</button>
+    </div>
+    <p id="sm-status" class="status"></p>
+  </div>
+
+  <div class="sm-grid">
+    <div class="card">
+      <div class="card-head"><h2>Classement filtré <span id="sm-count" class="muted"></span></h2></div>
+      <div class="table-wrap"><table id="sm-table"><tbody><tr><td class="muted">Aucun classement chargé.</td></tr></tbody></table></div>
+    </div>
+    <div class="card" id="sm-detail">
+      <div class="card-head"><h2>Analyse du portefeuille</h2></div>
+      <p class="muted">Clique sur « Analyser » pour voir les positions, l'historique et le taux de réussite d'un portefeuille.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ SURVEILLANCE -->
+<section id="tab-watch" class="tab" role="tabpanel" hidden>
+  <div class="layout">
+    <aside class="side">
+      <div class="card">
+        <h2>Alertes</h2>
+        <div class="row2">
+          <label>Fréquence (s) <input id="w-interval" type="number" value="60" min="15"></label>
+          <label>Montant min. ($) <input id="w-min" type="number" value="10000" min="0"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="w-notif"> Notifications du navigateur</label>
+        <h3>Telegram (facultatif)</h3>
+        <label>Jeton du bot <input id="w-tg-token" type="password" placeholder="123456:ABC…" autocomplete="off"></label>
+        <label>Chat ID <input id="w-tg-chat" placeholder="ex. 123456789" autocomplete="off"></label>
+        <button id="w-tg-test" class="ghost">Envoyer un message test</button>
+        <p class="hint">Le jeton reste dans ce navigateur (localStorage). Crée un bot avec @BotFather, puis récupère ton chat ID avec @userinfobot.</p>
+      </div>
+      <button id="w-toggle" class="primary">Démarrer la surveillance</button>
+      <p id="w-status" class="status"></p>
+      <div class="card">
+        <h2>Surveillance 24h/24</h2>
+        <p class="hint">Les alertes de cette page s'arrêtent quand l'onglet est fermé. Pour un suivi permanent,
+          exporte la liste et lance <code>watcher.py</code> sur un serveur (voir README).</p>
+        <div class="actions">
+          <button id="w-export" class="ghost">Exporter la liste</button>
+          <label class="ghost file-btn">Importer<input id="w-import" type="file" accept=".json" hidden></label>
+        </div>
+      </div>
+    </aside>
+    <div class="main-col">
+      <div class="card">
+        <div class="card-head"><h2>Portefeuilles suivis <span id="w-count" class="muted"></span></h2></div>
+        <div class="table-wrap"><table id="w-table"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Flux des mouvements</h2><button id="w-clear" class="ghost">Vider</button></div>
+        <ul id="w-feed" class="feed"><li class="muted">Aucun mouvement pour l'instant.</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  Outil d'analyse, pas un conseil en investissement. Les performances passées, y compris celles d'un backtest
+  ou d'un portefeuille suivi, ne préjugent pas des performances futures.
+</footer>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
