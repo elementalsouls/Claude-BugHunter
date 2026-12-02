@@ -106,7 +106,7 @@ That's it. Open Claude Code and describe what you're testing in plain English â€
 
 ## Install as an agent plugin
 
-This repo ships an [agent-plugins](https://github.com/meta/astryx)-style marketplace at `.agents/plugins/marketplace.json` so any compatible harness can discover the bundle without a copy install. The marketplace lists plugin `claude-bughunter` with local source `./` (skills under `./skills/`, HackerOne MCP via root `.mcp.json`).
+This repo ships an [agent-plugins](https://github.com/meta/astryx)-style marketplace at `.agents/plugins/marketplace.json` so any compatible harness can discover the bundle without a copy install. The marketplace lists plugin `claude-bughunter` with local source `./` (skills under `./skills/`, HackerOne MCP via root `.mcp.json`). The root `.mcp.json` is the Codex-format MCP config: `"cwd": "."` resolves to the installed plugin root so `./mcp/hackerone/server.py` is found, and `env_vars` forwards `HACKERONE_API_USERNAME` / `HACKERONE_API_TOKEN` from your environment. Claude Code keeps using the inline `mcpServers` in `.claude-plugin/plugin.json` with `${CLAUDE_PLUGIN_ROOT}`.
 
 Add the marketplace from a clone (or your fork), then enable `claude-bughunter@claude-bughunter`.
 
