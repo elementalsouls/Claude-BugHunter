@@ -296,6 +296,70 @@ class OtherPlatformTests(unittest.TestCase):
             si.program_from_json({"hello": "world"})
 
 
+class TruncationTests(unittest.TestCase):
+    """A HackerOne export that says it returned fewer assets than the program has
+    must not become a complete-looking scope.md: the dropped tail is often
+    out-of-scope deny rules, and an in-scope wildcard then admits those hosts."""
+
+    PAYLOAD = {
+        "program": "acme", "name": "Acme",
+        "scope_total": 3, "scope_returned": 2,
+        "in_scope": [
+            {"asset_type": "WILDCARD", "asset_identifier": "*.example.com",
+             "eligible_for_submission": True},
+            {"asset_type": "URL", "asset_identifier": "app.example.com",
+             "eligible_for_submission": True},
+        ],
+        "out_of_scope": [
+            # The program's dropped deny rule would have been the third asset.
+            {"asset_type": "URL", "asset_identifier": "legacy.example.com",
+             "eligible_for_submission": False},
+        ],
+    }
+
+    def test_truncated_export_is_refused_by_default(self):
+        with self.assertRaises(ValueError) as ctx:
+            si.program_from_json(self.PAYLOAD)
+        msg = str(ctx.exception)
+        self.assertIn("truncated", msg)
+        self.assertIn("2 of 3", msg)
+        self.assertIn("--allow-partial", msg)
+
+    def test_missing_total_is_not_assumed_truncated(self):
+        # bounty-targets-data and hand-written JSON carry no totals.
+        payload = {k: v for k, v in self.PAYLOAD.items()
+                   if k not in ("scope_total", "scope_returned")}
+        p = si.program_from_json(payload)
+        self.assertFalse(p.partial)
+
+    def test_explicit_truncated_flag_without_totals_is_refused(self):
+        payload = {k: v for k, v in self.PAYLOAD.items()
+                   if k not in ("scope_total", "scope_returned")}
+        payload["scope_truncated"] = True
+        with self.assertRaises(ValueError):
+            si.program_from_json(payload)
+
+    def test_allow_partial_marks_the_rendered_scope(self):
+        p = si.program_from_json(self.PAYLOAD, allow_partial=True)
+        self.assertTrue(p.partial)
+        md = si.render(p)
+        self.assertIn(si.PARTIAL_MARKER, md)
+        self.assertIn("2 of 3", md)
+        # The imported rules still reflect what was returned; the warning is the guard.
+        sc = _scope_of(md)
+        self.assertEqual(sorted(sc.in_scope), sorted(["*.example.com", r"re:^app\.example\.com$"]))
+        self.assertEqual(sc.out_of_scope, [r"re:^legacy\.example\.com$"])
+
+    def test_reimport_removes_a_stale_partial_warning(self):
+        full = {k: v for k, v in self.PAYLOAD.items() if k not in ("scope_total", "scope_returned")}
+        with tempfile.TemporaryDirectory() as d:
+            target = Path(d) / "scope.md"
+            target.write_text(si.render(si.program_from_json(self.PAYLOAD, allow_partial=True)),
+                              encoding="utf-8")
+            merged = si.merge(target.read_text(encoding="utf-8"), si.program_from_json(full))
+            self.assertNotIn(si.PARTIAL_MARKER, merged)
+
+
 class TextModeTests(unittest.TestCase):
     TEXT = """Acme program
 
@@ -488,6 +552,20 @@ class CliTests(unittest.TestCase):
             code, out, _ = self.run_cli("scope", "import", "--text", "-", "--name", "acme")
         self.assertEqual(code, 0)
         self.assertIn(r"`re:^api\.example\.com$`", out)
+
+    def test_truncated_json_is_refused_unless_allowed(self):
+        with tempfile.TemporaryDirectory() as d:
+            dump = Path(d) / "scope.json"
+            dump.write_text(json.dumps(TruncationTests.PAYLOAD), encoding="utf-8")
+            code, _, err = self.run_cli("scope", "import", "--json", str(dump))
+            self.assertEqual(code, 1)
+            self.assertIn("truncated", err)
+            self.assertIn("--allow-partial", err)
+
+            code, out, err = self.run_cli("scope", "import", "--json", str(dump), "--allow-partial")
+            self.assertEqual(code, 0, err)
+            self.assertIn("PARTIAL SCOPE", out)
+            self.assertIn("PARTIAL scope import", err)
 
 
 if __name__ == "__main__":

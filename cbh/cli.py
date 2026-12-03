@@ -1174,7 +1174,9 @@ def cmd_scope_import(args: argparse.Namespace) -> int:
                 warn(f"program submission state is {rec.get('submission_state')!r}")
             warn(f"{program.platform}/{program.handle} from {where}")
         elif args.json:
-            program = si.program_from_json(json.loads(Path(args.json).read_text(encoding="utf-8")))
+            program = si.program_from_json(
+                json.loads(Path(args.json).read_text(encoding="utf-8")),
+                allow_partial=getattr(args, "allow_partial", False))
             program.source = "HackerOne MCP / JSON"
         else:
             raw = sys.stdin.read() if args.text == "-" else Path(args.text).read_text(encoding="utf-8")
@@ -1206,6 +1208,10 @@ def cmd_scope_import(args: argparse.Namespace) -> int:
         warn("entries under '## Needs manual review' are NOT rules until you move them")
     if s["in_rules"] == 0:
         warn("no in-scope host rules: default deny will reject every target")
+    if getattr(program, "partial", False):
+        warn("PARTIAL scope import (--allow-partial): the export was truncated, so missing "
+             "out-of-scope rules may leave excluded hosts testable — re-import a complete "
+             "export before running the engine")
     return 0
 
 
@@ -1313,6 +1319,9 @@ def main() -> int:
                           help="use a local bounty-targets-data dump instead of downloading it")
     p_import.add_argument("--refresh", action="store_true",
                           help="re-download the dump even if the cached copy is fresh (<6h)")
+    p_import.add_argument("--allow-partial", action="store_true",
+                          help="import a truncated HackerOne export anyway (dangerous: missing "
+                               "out-of-scope rules can leave excluded hosts testable)")
     p_import.set_defaults(func=cmd_scope_import)
 
     args = parser.parse_args()
