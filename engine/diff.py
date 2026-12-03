@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 
 def _asset_key(asset: dict) -> str:
@@ -25,7 +26,29 @@ def _asset_key(asset: dict) -> str:
 
 
 def _surface_key(row: dict) -> str:
-    return (row.get("url") or row.get("host") or "").lower()
+    url = row.get("url")
+    if not url:
+        return (row.get("host") or "").lower()
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # Preserve the existing fail-soft behavior for malformed URLs.
+        return url.lower()
+    if not parts.netloc:
+        # A bare hostname is case-insensitive; a relative path or query is not.
+        return url if any(c in url for c in "/?#") else url.lower()
+    userinfo, at, hostport = parts.netloc.rpartition("@")
+    if hostport.startswith("["):  # Bracketed IPv6 host; keep its port unchanged.
+        hostname, bracket, suffix = hostport.partition("]")
+        hostport = hostname.lower() + bracket + suffix
+    else:
+        hostname, colon, port = hostport.partition(":")
+        hostport = hostname.lower() + colon + port
+    # Rebuild from the original string so even empty ? and # markers survive.
+    netloc_start = len(parts.scheme) + 3 if parts.scheme else 2
+    prefix = url[:netloc_start]
+    if parts.scheme:
+        prefix = parts.scheme.lower() + prefix[len(parts.scheme):]
+    return prefix + userinfo + at + hostport + url[netloc_start + len(parts.netloc):]
 
 
 def _secret_key(secret: dict) -> str:

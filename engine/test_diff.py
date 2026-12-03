@@ -79,6 +79,62 @@ class DiffManifestsTests(unittest.TestCase):
         self.assertEqual(len(diff["new_ranked_surface"]), 1)
         self.assertEqual(diff["new_ranked_surface"][0]["url"], "https://api.acme.com/v2/users")
 
+    def test_path_case_change_is_a_new_and_removed_surface(self):
+        old_url = "https://api.example.test/API/Users"
+        new_url = "https://api.example.test/api/users"
+        old = _manifest(ranked_surface=[{"url": old_url, "host": "api.example.test"}])
+        new = _manifest(ranked_surface=[{"url": new_url, "host": "api.example.test"}])
+        diff = diff_manifests(old, new)
+        self.assertEqual(diff["new_ranked_surface"], new["ranked_surface"])
+        self.assertEqual(diff["removed_surface"], [old_url])
+        self.assertTrue(has_signal(diff))
+
+    def test_query_case_change_is_a_new_and_removed_surface(self):
+        old_url = "https://api.example.test/search?Token=AbC"
+        new_url = "https://api.example.test/search?Token=abc"
+        old = _manifest(ranked_surface=[{"url": old_url, "host": "api.example.test"}])
+        new = _manifest(ranked_surface=[{"url": new_url, "host": "api.example.test"}])
+        diff = diff_manifests(old, new)
+        self.assertEqual(diff["new_ranked_surface"], new["ranked_surface"])
+        self.assertEqual(diff["removed_surface"], [old_url])
+
+    def test_scheme_and_hostname_case_changes_match(self):
+        old = _manifest(ranked_surface=[{"url": "HTTPS://API.Example.Test/v1/Users?Token=AbC"}])
+        new = _manifest(ranked_surface=[{"url": "https://api.example.test/v1/Users?Token=AbC"}])
+        diff = diff_manifests(old, new)
+        self.assertEqual(diff["new_ranked_surface"], [])
+        self.assertEqual(diff["removed_surface"], [])
+
+    def test_port_and_other_url_components_are_preserved(self):
+        old_url = "https://User:Pass@API.Example.Test:8443/v1/Users?Token=AbC#Section"
+        same_url = "HTTPS://User:Pass@api.example.test:8443/v1/Users?Token=AbC#Section"
+        changed_port = "https://User:Pass@api.example.test:9443/v1/Users?Token=AbC#Section"
+        old = _manifest(ranked_surface=[{"url": old_url}])
+        same = _manifest(ranked_surface=[{"url": same_url}])
+        changed = _manifest(ranked_surface=[{"url": changed_port}])
+        self.assertEqual(diff_manifests(old, same)["new_ranked_surface"], [])
+        diff = diff_manifests(old, changed)
+        self.assertEqual(diff["new_ranked_surface"], changed["ranked_surface"])
+        self.assertEqual(diff["removed_surface"],
+                         ["https://User:Pass@api.example.test:8443/v1/Users?Token=AbC#Section"])
+
+    def test_host_fallback_is_case_insensitive(self):
+        old = _manifest(ranked_surface=[{"host": "API.Example.Test"}])
+        new = _manifest(ranked_surface=[{"url": None, "host": "api.example.test"}])
+        diff = diff_manifests(old, new)
+        self.assertEqual(diff["new_ranked_surface"], [])
+        self.assertEqual(diff["removed_surface"], [])
+
+    def test_empty_query_marker_and_relative_path_remain_distinct(self):
+        old = _manifest(ranked_surface=[{"url": "https://API.example.test/Users?"},
+                                        {"url": "/API/Users"}])
+        new = _manifest(ranked_surface=[{"url": "https://api.example.test/Users"},
+                                        {"url": "/api/users"}])
+        diff = diff_manifests(old, new)
+        self.assertEqual(diff["new_ranked_surface"],
+                         [new["ranked_surface"][1], new["ranked_surface"][0]])
+        self.assertEqual(diff["removed_surface"], ["/API/Users", "https://api.example.test/Users?"])
+
     def test_new_secret_detected_by_identity_not_just_count(self):
         old = _manifest(secrets=[{"pattern": "aws_key", "source": "a.js", "category": "cloud", "severity": "high"}])
         new = _manifest(secrets=old["secrets"] + [
