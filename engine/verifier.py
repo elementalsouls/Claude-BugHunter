@@ -8,6 +8,10 @@ Two helpers, both **behaviour-neutral to promotion**:
       and stores the real exchange (status, redacted headers, redacted+truncated
       body excerpt) in finding["exchange"]. No verdict, no severity, no confirm.
 
+      The oracle facts corroborate() needs are read off the FULL response here,
+      before redaction and truncation, and stored as exchange["oracle"]: booleans,
+      a fixed-vocabulary DB error signature and the Location host. Never body text.
+
   corroborate(finding)
       Pure function over the already-captured exchange. Sets
       finding["corroboration"] ∈ {confirmed, failed, n/a} and a short
@@ -63,6 +67,7 @@ _SENSITIVE_HEADERS = {"set-cookie", "cookie", "authorization",
                       "proxy-authorization", "x-auth-token", "x-api-key"}
 
 _REQ_RE = re.compile(r"^\s*(GET)\s+(\S+)", re.I)
+_ABSOLUTE_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://")
 
 
 def _redact(text):
@@ -96,11 +101,51 @@ def parse_get(request_str, base_url=None):
         return None
     target = m.group(2)
     request_line = f"GET {target}"
-    if "://" in target:
+    # Absolute only when the target STARTS with a scheme. `/go?next=https://evil/`
+    # is origin-form with a URL in its query; taking it as absolute left it with no
+    # host, so scope refused the replay and every such open-redirect tagged n/a.
+    if _ABSOLUTE_RE.match(target):
         return target, request_line
     if base_url:
         return urljoin(base_url, target), request_line
     return None  # relative path with no base → not reconstructable
+
+
+def _host(value):
+    if not value:
+        return ""
+    v = value if ("://" in value or value.startswith("//")) else "//" + value
+    try:
+        return (urlparse(v).hostname or "").lower()
+    except ValueError:      # e.g. a bracketed non-IP authority
+        return ""
+
+
+def _query_values(url):
+    try:
+        return [v for vals in parse_qs(urlparse(url).query).values() for v in vals]
+    except ValueError:
+        return []
+
+
+def _oracle(url, location, body):
+    """The facts corroborate() judges, read off one response.
+
+    capture_exchange() calls this on the response as received. The stored excerpt
+    is redacted and cut to max_body for the report, which makes it the wrong thing
+    to judge: a DB error, a reflected payload or a passwd line past the cut reads
+    as absent, and redaction rewrites text the checks compare against (a
+    `//in-scope@evil.example/` Location is email-shaped). Only booleans, a
+    signature from _SQL_ERR_RE's fixed vocabulary and a hostname are returned, so
+    nothing here can carry a secret into state."""
+    body = body or ""
+    m = _SQL_ERR_RE.search(body)
+    return {
+        "lfi": bool(_LFI_RE.search(body)),
+        "sqli": m.group(0) if m else "",
+        "reflected": any(("<" in v or '"' in v) and v in body for v in _query_values(url)),
+        "location_host": _host(location),
+    }
 
 
 def capture_exchange(finding, fetch_once, scope, max_body=MAX_BODY):
@@ -128,16 +173,10 @@ def capture_exchange(finding, fetch_once, scope, max_body=MAX_BODY):
         "response_headers": _redact_headers(headers),
         "body_excerpt": excerpt,
         "truncated": len(body) > max_body,
+        "oracle": _oracle(url, location, body),   # judged on the full response, not the excerpt
         "replayed": True,
     }
     return finding
-
-
-def _host(value):
-    if not value:
-        return ""
-    v = value if ("://" in value or value.startswith("//")) else "//" + value
-    return (urlparse(v).hostname or "").lower()
 
 
 def corroborate(finding):
@@ -156,39 +195,33 @@ def corroborate(finding):
     if not ex.get("replayed"):
         return tag("n/a", ex.get("skipped", "no idempotent-GET replay"))
 
-    body = ex.get("body_excerpt", "") or ""
+    facts = ex.get("oracle")
+    if not isinstance(facts, dict):
+        # An exchange saved before the facts were recorded (a resumed engagement):
+        # the excerpt is all that is left of that response.
+        facts = _oracle(ex.get("final_url", ""), ex.get("location"), ex.get("body_excerpt"))
 
     if vc == "lfi":
-        return tag("confirmed", "root:x: present in body") if _LFI_RE.search(body) \
+        return tag("confirmed", "root:x: present in body") if facts.get("lfi") \
             else tag("failed", "no /etc/passwd signature in body")
 
     if vc == "sqli":
-        m = _SQL_ERR_RE.search(body)
-        return tag("confirmed", f"DB error signature: {m.group(0)!r}") if m \
+        sig = facts.get("sqli")
+        return tag("confirmed", f"DB error signature: {sig!r}") if sig \
             else tag("failed", "no DB error signature in body")
 
     if vc == "open-redirect":
-        want = ""
-        for vals in parse_qs(urlparse(ex.get("final_url", "")).query).values():
-            for v in vals:
-                if v.startswith("//") or "://" in v:
-                    want = _host(v)
-                    break
-            if want:
-                break
-        got = _host(ex.get("location"))
+        want = next((_host(v) for v in _query_values(ex.get("final_url", ""))
+                     if (v.startswith("//") or "://" in v) and _host(v)), "")
+        got = facts.get("location_host") or ""
         return tag("confirmed", f"Location host == {got}") if want and got == want \
             else tag("failed", f"Location host {got!r} != payload host {want!r}")
 
     if vc == "xss":
         # the agent's OWN injected value, checked verbatim+unencoded in the body.
         # confirmed here means reflected-unencoded, NOT execution.
-        for vals in parse_qs(urlparse(ex.get("final_url", "")).query).values():
-            for v in vals:
-                if ("<" in v or '"' in v) and v in body:
-                    return tag("confirmed",
-                               "canary reflected-unencoded (reflection != execution)")
-        return tag("failed", "injected value not reflected unencoded")
+        return tag("confirmed", "canary reflected-unencoded (reflection != execution)") \
+            if facts.get("reflected") else tag("failed", "injected value not reflected unencoded")
 
     return tag("n/a", "class not fact-checkable")
 

@@ -161,5 +161,98 @@ class CorroborateTests(unittest.TestCase):
         self.assertIn("corroboration", f)
 
 
+class FullResponseOracleTests(unittest.TestCase):
+    """corroborate() must judge the response the target sent, not the redacted
+    1 KB excerpt kept for the report. A real page spends more than 1 KB on <head>
+    alone, so the proof usually sits past the cut."""
+    # ~1.6 KB of markup ahead of the interesting part, like any real page
+    HEAD = "<html><head>" + "<meta name='x' content='y'>" * 60 + "</head><body>"
+
+    def _cap(self, vuln_class, request, status, location, body):
+        f = {"vuln_class": vuln_class, "url": "http://target.test/x", "request": request}
+        url = verifier.parse_get(request, f["url"])[0]
+        verifier.capture_exchange(f, _Fetch({url: (status, {}, location, body)}), _Scope())
+        verifier.corroborate(f)
+        return f
+
+    def test_origin_form_target_with_url_in_query_is_resolved_against_base(self):
+        self.assertEqual(
+            verifier.parse_get("GET /go?next=https://evil.example/ HTTP/1.1", "http://target.test/x")[0],
+            "http://target.test/go?next=https://evil.example/")
+        self.assertEqual(
+            verifier.parse_get("GET https://target.test/go?next=https://evil.example/")[0],
+            "https://target.test/go?next=https://evil.example/")
+        f = self._cap("open-redirect", "GET /go?next=https://evil.example/", 302,
+                      "https://evil.example/", "")
+        self.assertEqual(f["exchange"]["final_url"], "http://target.test/go?next=https://evil.example/")
+        self.assertEqual(f["corroboration"], "confirmed")
+
+    def test_sqli_error_past_the_excerpt_confirmed(self):
+        f = self._cap("sqli", "GET /x?id=1'", 500, None,
+                      self.HEAD + "You have an error in your SQL syntax near '1''")
+        self.assertTrue(f["exchange"]["truncated"])
+        self.assertNotIn("SQL syntax", f["exchange"]["body_excerpt"])
+        self.assertEqual(f["corroboration"], "confirmed")
+        self.assertIn("SQL syntax", f["corroboration_signal"])
+
+    def test_xss_reflection_past_the_excerpt_confirmed(self):
+        f = self._cap("xss", "GET /x?q=<script>cbh1</script>", 200, None,
+                      self.HEAD + "results for <script>cbh1</script>")
+        self.assertEqual(f["corroboration"], "confirmed")
+
+    def test_lfi_signature_past_the_excerpt_confirmed(self):
+        f = self._cap("lfi", "GET /x?f=../../etc/passwd", 200, None,
+                      self.HEAD + "root:x:0:0:root:/root:/bin/bash\n")
+        self.assertEqual(f["corroboration"], "confirmed")
+
+    def test_lookalikes_past_the_excerpt_still_fail(self):
+        f = self._cap("sqli", "GET /x?id=1'", 500, None, self.HEAD + "Internal Server Error")
+        self.assertEqual(f["corroboration"], "failed")
+        f = self._cap("xss", "GET /x?q=<script>cbh1</script>", 200, None,
+                      self.HEAD + "results for &lt;script&gt;cbh1&lt;/script&gt;")
+        self.assertEqual(f["corroboration"], "failed")
+
+    def test_open_redirect_userinfo_payload_confirmed(self):
+        # the classic allowlist bypass: the Location is email-shaped, so redaction
+        # rewrote it to https://[REDACTED-EMAIL]/ and the host check raised/failed
+        loc = "https://target.test@evil.example/"
+        f = self._cap("open-redirect", "GET /x?next=" + loc, 302, loc, "")
+        self.assertEqual(f["corroboration"], "confirmed")
+        self.assertIn("evil.example", f["corroboration_signal"])
+        self.assertNotIn("target.test@", f["exchange"]["location"])   # stored copy stays redacted
+
+    def test_xss_payload_that_redaction_rewrites_confirmed(self):
+        payload = '"><img/src=x/id=a@b.co>'
+        f = self._cap("xss", "GET /x?q=" + payload, 200, None, "hi " + payload + " bye")
+        self.assertNotIn("a@b.co", f["exchange"]["body_excerpt"])     # excerpt stays redacted
+        self.assertEqual(f["corroboration"], "confirmed")
+
+    def test_oracle_stores_facts_never_body_text(self):
+        import json
+        secret = "AKIAIOSFODNN7EXAMPLE"
+        f = self._cap("sqli", "GET /x?id=1'", 500, None,
+                      self.HEAD + "SQLSTATE[42000] key=" + secret + " mail=victim@acme.com")
+        self.assertEqual(f["corroboration"], "confirmed")
+        stored = json.dumps(f["exchange"])
+        self.assertNotIn(secret, stored)
+        self.assertNotIn("victim@acme.com", stored)
+        self.assertEqual(set(f["exchange"]["oracle"]), {"lfi", "sqli", "reflected", "location_host"})
+        self.assertTrue(all(isinstance(v, (bool, str)) and len(str(v)) < 64
+                            for v in f["exchange"]["oracle"].values()))
+
+    def test_exchange_saved_without_oracle_falls_back_to_excerpt(self):
+        # state written by an older engine, corroborated after an upgrade + resume
+        f = {"vuln_class": "lfi", "exchange": {
+            "replayed": True, "final_url": "http://target.test/x?f=../../etc/passwd",
+            "location": None, "body_excerpt": "root:x:0:0:root:/root:/bin/bash"}}
+        verifier.corroborate(f)
+        self.assertEqual(f["corroboration"], "confirmed")
+        g = {"vuln_class": "open-redirect", "exchange": {
+            "replayed": True, "final_url": "http://target.test/x?next=https://target.test@evil.example/",
+            "location": "https://[REDACTED-EMAIL]/", "body_excerpt": ""}}
+        verifier.corroborate(g)                                       # must not raise
+        self.assertEqual(g["corroboration"], "failed")
+
+
 if __name__ == "__main__":
     unittest.main()
