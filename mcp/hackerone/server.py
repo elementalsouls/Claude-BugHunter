@@ -296,7 +296,7 @@ def list_my_programs(args):
 
 def get_my_program(args):
     handle = _handle(args)
-    item = _hacker_api(f"/programs/{urllib.parse.quote(handle)}")
+    item = _hacker_api(f"/programs/{urllib.parse.quote(handle, safe='')}")
     a = item.get("attributes") or {}
     scopes = [s.get("attributes") or {} for s in
               ((item.get("relationships") or {}).get("structured_scopes") or {}).get("data") or []]

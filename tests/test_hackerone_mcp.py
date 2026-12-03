@@ -175,6 +175,26 @@ class AuthPathTests(unittest.TestCase):
             h1.list_my_programs({"limit": 10_000})
         self.assertLessEqual(calls["n"], h1._MAX_PAGES)
 
+    def test_program_handle_cannot_escape_programs_path(self):
+        # A handle with "/" or ".." must stay one URL path segment: quote() leaves
+        # "/" unescaped by default, which would let a crafted handle steer the
+        # authenticated request to another /v1/hackers endpoint.
+        seen = []
+
+        def fake(req, timeout=None):
+            seen.append(req.full_url)
+            return _Resp({"attributes": {}, "relationships": {}})
+
+        for handle in ("../me/reports", "a/b", "..", "x/../../y"):
+            with patch.dict(os.environ, CREDS, clear=True), \
+                 patch.object(h1.urllib.request, "urlopen", fake):
+                h1.get_my_program({"program": handle})
+        for url in seen:
+            tail = url[len(h1.HACKER_API + "/programs/"):]
+            self.assertNotIn("/", tail)
+            self.assertTrue(url.startswith(h1.HACKER_API + "/programs/"))
+        self.assertEqual(len(seen), 4)
+
 
 _FULL_REPORT = {
     "id": 826361, "url": "https://hackerone.com/reports/826361",
