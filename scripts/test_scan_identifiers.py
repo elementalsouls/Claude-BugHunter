@@ -110,6 +110,22 @@ def main():
         assert rc3 == 2, "a 3+ word .local entry must FAIL CLOSED (#267)"
         os.remove(local)
 
+        # 3d. concatenated/spaced symmetry (#340): a two-word name leaks both as
+        # "acme corp" and as a single token "acmecorp" (hostname/subdomain/package).
+        with open(deny, "w") as fh:
+            fh.write("# test denylist\n" + banned + "\n")   # hash of "acmecorp"
+        spaced = os.path.join(tmp, "spaced.md")
+        with open(spaced, "w") as fh:
+            fh.write("The acme corp staging box answered on 8080\n")
+        assert mod.main([spaced]) == 1, "spaced form of a concatenated name must be caught (#340)"
+        with open(local, "w", encoding="utf-8") as fh:
+            fh.write("Acme Corp\n")
+        concat = os.path.join(tmp, "concat.md")
+        with open(concat, "w") as fh:
+            fh.write("recon turned up acmecorp.example.com in the ASN\n")
+        assert mod.main([concat]) == 1, "concatenated two-word name must be caught (#340)"
+        os.remove(local)
+
         # 4. fail-closed on empty denylist
         with open(deny, "w") as fh:
             fh.write("# comments only, no hashes\n")

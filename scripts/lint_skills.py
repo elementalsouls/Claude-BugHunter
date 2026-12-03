@@ -111,16 +111,23 @@ def load_denylist():
                           file=sys.stderr)
                     raise SystemExit(2)
                 hashes.add(hashlib.sha256(" ".join(words).encode()).hexdigest())
+                if len(words) == 2:
+                    # Also match the concatenated form: a two-word name leaks as a
+                    # single token in a hostname / subdomain / package name
+                    # (acmecorp.example.com), which tokenizes to one word and never
+                    # equals the spaced shingle "acme corp" (#340).
+                    hashes.add(hashlib.sha256("".join(words).encode()).hexdigest())
     return hashes
 
 
 def shingles(text):
-    """Yield normalized 1- and 2-word shingles from text."""
+    """Yield normalized 1- and 2-word shingles from text (matches scan_identifiers)."""
     words = WORD_RE.findall(text.lower())
     for i, w in enumerate(words):
         yield w
         if i + 1 < len(words):
             yield w + " " + words[i + 1]
+            yield w + words[i + 1]
 
 
 def split_frontmatter(raw):
