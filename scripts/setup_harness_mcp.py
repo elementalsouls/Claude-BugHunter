@@ -126,14 +126,19 @@ def write_opencode(cmd, args, env, dry, name="burp", url=None):
         return False
     cfg.setdefault("$schema", "https://opencode.ai/config.json")
     # OpenCode V2 keeps server names under mcp.servers — not directly under mcp.
-    servers = cfg.setdefault("mcp", {}).setdefault("servers", {})
+    mcp_cfg = cfg.setdefault("mcp", {})
+    servers = mcp_cfg.setdefault("servers", {})
+    # Older installers wrote mcp.<name> directly. V2 ignores that key, but it
+    # lingers as a stale duplicate. Drop it even when the V2 entry is already
+    # correct, otherwise the idempotency check below would skip the cleanup.
+    legacy_removed = mcp_cfg.pop(name, None) is not None
     if url:
         entry = {"type": "remote", "url": url, "oauth": False}
     else:
         entry = {"type": "local", "command": [cmd] + args}
         if env:
             entry["environment"] = env
-    if servers.get(name) == entry:
+    if servers.get(name) == entry and not legacy_removed:
         print(f"  = OpenCode: {name} MCP already configured (no change).")
         return
     servers[name] = entry
@@ -277,6 +282,10 @@ def main():
     a = ap.parse_args()
 
     want_burp, want_hackerone = a.burp, a.hackerone
+    # --burp-url / --command are explicit requests to wire Burp; don't also
+    # require the --burp flag (which was silently ignored alongside --hackerone).
+    if a.burp_url or a.command:
+        want_burp = True
     if not (want_burp or want_hackerone):
         want_burp = True  # backward-compatible default
 
