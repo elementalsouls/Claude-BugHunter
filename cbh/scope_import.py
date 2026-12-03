@@ -77,6 +77,7 @@ NON_HOST_TYPES = {
 }
 
 START, END = "<!-- cbh-import:start -->", "<!-- cbh-import:end -->"
+PARTIAL_MARKER = "> ⚠️ **PARTIAL SCOPE**"
 REVIEW_HEADING = "## Needs manual review"
 OTHER_HEADING = "## Other assets"
 EXCLUDED_HEADING = "## Excluded findings"
@@ -124,6 +125,9 @@ class Program:
     entries: list = field(default_factory=list)
     conduct: list = field(default_factory=list)     # extracted researcher-conduct rules
     exclusions: list = field(default_factory=list)  # out-of-scope finding classes (text mode)
+    partial: bool = False          # source export was truncated; deny rules may be missing
+    scope_total: int | None = None
+    scope_returned: int | None = None
 
     def summary(self):
         ins = sum(len(e.rules) for e in self.entries if e.side == "in" and e.status == "rule")
@@ -431,17 +435,61 @@ def program_from_record(platform, rec):
     return p
 
 
-def program_from_json(obj, ref=""):
+def _scope_truncation(obj):
+    """(truncated, returned, total) for a HackerOne MCP scope payload.
+
+    `get_program_scope` reports how many assets the program has and how many it
+    returned. When fewer came back — an old server that stopped at first:100, the
+    5,000-asset pagination cap, or a cursor that stopped advancing — the tail is
+    missing, and dropped entries are often out-of-scope deny rules (#304). A
+    payload with no totals (bounty-targets-data, hand-written JSON) cannot be
+    checked and is not blocked.
+    """
+    def _int(key):
+        v = obj.get(key)
+        return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+    total = _int("scope_total")
+    returned = _int("scope_returned")
+    if returned is None:
+        inc, out = obj.get("in_scope"), obj.get("out_of_scope")
+        if isinstance(inc, list) or isinstance(out, list):
+            returned = (len(inc) if isinstance(inc, list) else 0) + \
+                       (len(out) if isinstance(out, list) else 0)
+    truncated = obj.get("scope_truncated") is True
+    if total is not None and returned is not None and returned < total:
+        truncated = True
+    return truncated, returned, total
+
+
+def program_from_json(obj, ref="", allow_partial=False):
     """HackerOne MCP output (`get_program_scope` / `get_my_program`) or a single
-    bounty-targets-data record."""
+    bounty-targets-data record.
+
+    Fails closed on a truncated HackerOne export: the importer builds the gate the
+    unattended engine trusts, and a missing out-of-scope rule is not a narrower
+    allow-list — it leaves a host the program excluded testable whenever an
+    in-scope wildcard covers it. Pass `allow_partial=True` only when the operator
+    accepts that risk; the rendered scope.md carries a loud warning.
+    """
     if isinstance(obj, dict) and "targets" in obj:
         platform = _guess_platform_of_record(obj)
         return program_from_record(platform, obj)
     if not isinstance(obj, dict) or not ("in_scope" in obj or "out_of_scope" in obj):
         raise ValueError("JSON is neither HackerOne MCP scope output nor a bounty-targets-data record")
+    truncated, returned, total = _scope_truncation(obj)
+    if truncated and not allow_partial:
+        got = f"{returned} of {total}" if total is not None and returned is not None \
+            else (f"{returned}" if returned is not None else "an unknown number")
+        raise ValueError(
+            f"program scope is truncated ({got} assets returned). Missing out-of-scope entries "
+            f"can leave excluded hosts testable; re-fetch the scope with a server that pages "
+            f"through every structured_scope (get_program_scope does). If you accept the risk, "
+            f"re-run with --allow-partial.")
     handle = str(obj.get("program") or obj.get("handle") or ref or "program")
     p = Program(platform="hackerone", handle=handle, name=_one_line(obj.get("name") or "", 120),
-                url=f"https://hackerone.com/{urllib.parse.quote(handle, safe='')}")
+                url=f"https://hackerone.com/{urllib.parse.quote(handle, safe='')}",
+                partial=truncated, scope_total=total, scope_returned=returned)
     for key, side in (("in_scope", "in"), ("out_of_scope", "out")):
         for t in obj.get(key) or []:
             s = "out" if t.get("eligible_for_submission") is False else side
@@ -837,8 +885,16 @@ def _block(lines, empty):
 def _source_line(p, today=None):
     today = today or datetime.date.today().isoformat()
     origin = f"{p.url} ({p.source})" if p.url and p.source else (p.url or p.source or p.handle)
-    return (f"> Imported from {origin} on {today} by `cbh scope import`. "
+    line = (f"> Imported from {origin} on {today} by `cbh scope import`. "
             f"Re-run it to refresh; bullets outside the cbh-import markers are yours and are kept.")
+    if not p.partial:
+        return line
+    got = f"{p.scope_returned} of {p.scope_total}" if p.scope_total is not None \
+        else f"{p.scope_returned}"
+    return (line + "\n" + PARTIAL_MARKER +
+            f" — only {got} assets were returned. Missing out-of-scope entries can leave "
+            f"excluded hosts testable under an in-scope wildcard; re-import a complete export "
+            f"before running the engine.")
 
 
 def render(p, title=None, today=None):
@@ -963,7 +1019,8 @@ def merge(existing, p, today=None):
 
     # 3. missing In / Out sections are appended after the preamble
     head = kept[0]
-    head["body"] = [ln for ln in head["body"] if not ln.startswith("> Imported from ")]
+    head["body"] = [ln for ln in head["body"]
+                    if not ln.startswith("> Imported from ") and not ln.startswith(PARTIAL_MARKER)]
     title_at = next((i for i, ln in enumerate(head["body"]) if ln.startswith("# ")), None)
     src = _source_line(p, today)
     if title_at is None:

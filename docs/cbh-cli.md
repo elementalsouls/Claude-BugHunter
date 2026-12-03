@@ -216,7 +216,9 @@ an hourly MIT-licensed dump of HackerOne, Bugcrowd, Intigriti and YesWeHack scop
 cached for 6 hours under `~/.cache/claude-bughunter/` (`--refresh` to force, `--data FILE` to use
 a local copy, `CBH_CACHE_DIR` to move the cache). No API key is needed. For a private HackerOne
 program, save the HackerOne MCP server's `get_my_program` (or `get_program_scope`) result to a
-file and pass it with `--json`.
+file and pass it with `--json`. `get_program_scope` reports `scope_total` / `scope_returned`
+(and `scope_truncated`); when fewer assets came back than the program has, the import is refused
+rather than silently dropping the missing deny rules.
 
 The importer **fails closed** — the scope gate is what the unattended engine trusts:
 
@@ -231,6 +233,7 @@ The importer **fails closed** — the scope gate is what the unattended engine t
 | out-of-scope `https://example.com/blog` | **review**: "do not test /blog" — a path-level exclusion the host check cannot enforce |
 | `<your-tenant>.example.com`, `app[.staging].example.com`, free text, `co.uk`, mid-label in-scope wildcards, redacted entries | **review** |
 | mobile app IDs, source code, hardware, executables | `## Other assets`, for reference |
+| a HackerOne export whose `scope_returned` is less than `scope_total` (or that sets `scope_truncated`) | **refused**: the dropped tail is often out-of-scope deny rules, so an in-scope wildcard would admit those hosts. Re-fetch a complete export; `--allow-partial` imports it anyway and stamps the `scope.md` with a warning. |
 
 Imported bullets sit between `<!-- cbh-import:start -->` / `<!-- cbh-import:end -->`. Running the
 import again against an existing `scope.md` replaces only those blocks: rules you added by hand,
