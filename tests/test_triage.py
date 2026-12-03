@@ -213,5 +213,33 @@ Impact: unclear
         self.assertIn("✓ Q3", out)
 
 
+    # ---- #339: Q3 scope check must be word/negation-aware, not substring ----
+    def test_negated_out_of_scope_does_not_disavow(self):
+        self.assertFalse(cli._q3_scope_negated(
+            "Note: this endpoint is NOT out of scope - it is explicitly in scope"))
+
+    def test_weak_word_inside_hostname_does_not_disavow(self):
+        self.assertFalse(cli._q3_scope_negated("Asset: unknown-service.example.com"))
+
+    def test_standalone_weak_scope_word_still_disavows(self):
+        self.assertTrue(cli._q3_scope_negated("Scope: unknown"))
+
+    def test_plain_out_of_scope_still_disavows(self):
+        self.assertTrue(cli._q3_scope_negated("This asset is out of scope"))
+
+    def test_in_scope_finding_with_negated_scope_phrase_passes_q3(self):
+        content = """# IDOR on report endpoint
+- Target: https://api.example.com/v1/reports/7 (NOT out of scope, explicitly in scope)
+- Severity: high (impact: critical data leak)
+- Attacker: low-priv session
+- Not duplicate: novel report
+- Proof: GET /api/v1/reports/7 HTTP/1.1
+- Evidence: leaked credential
+"""
+        res, out = _run_triage(content)
+        self.assertIn("✓ Q3", out)
+        self.assertEqual(res, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
