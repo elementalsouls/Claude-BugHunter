@@ -40,8 +40,33 @@ class HostAllowedTests(unittest.TestCase):
         self.assertFalse(dashboard._host_allowed("127.0.0.1:9999", self.SRV))
 
 
+class OriginAllowedTests(unittest.TestCase):
+    SRV = ("127.0.0.1", 8765)
+
+    def test_same_origin_allowed(self):
+        self.assertTrue(dashboard._origin_allowed("http://127.0.0.1:8765", "same-origin", self.SRV))
+        self.assertTrue(dashboard._origin_allowed("http://localhost:8765/", None, self.SRV))
+        self.assertTrue(dashboard._origin_allowed("http://[::1]:8765", "same-origin", self.SRV))
+        self.assertTrue(dashboard._origin_allowed(None, "same-origin", self.SRV))
+
+    def test_missing_both_origin_and_sec_fetch_site_fails_closed(self):
+        self.assertFalse(dashboard._origin_allowed(None, None, self.SRV))
+        self.assertFalse(dashboard._origin_allowed("", "", self.SRV))
+        self.assertFalse(dashboard._origin_allowed("   ", "   ", self.SRV))
+
+    def test_cross_origin_and_null_origin_rejected(self):
+        self.assertFalse(dashboard._origin_allowed("https://evil.attacker.com", "cross-site", self.SRV))
+        self.assertFalse(dashboard._origin_allowed("https://evil.attacker.com", None, self.SRV))
+        self.assertFalse(dashboard._origin_allowed("http://127.0.0.1:9999", "same-site", self.SRV))
+        self.assertFalse(dashboard._origin_allowed("null", "cross-site", self.SRV))
+        self.assertFalse(dashboard._origin_allowed("null", None, self.SRV))
+        self.assertFalse(dashboard._origin_allowed(None, "cross-site", self.SRV))
+        self.assertFalse(dashboard._origin_allowed(None, "same-site", self.SRV))
+        self.assertFalse(dashboard._origin_allowed(None, "none", self.SRV))
+
+
 class HostGuardIntegrationTests(unittest.TestCase):
-    """A live request with a spoofed Host must get 403, not a scan result."""
+    """A live request with a spoofed Host or cross-origin/headerless POST must get 403."""
 
     def setUp(self):
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), dashboard.Handler)
@@ -53,10 +78,13 @@ class HostGuardIntegrationTests(unittest.TestCase):
         self.httpd.shutdown()
         self.httpd.server_close()
 
-    def _post(self, host_header):
+    def _post(self, host_header, extra_headers=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        c.request("POST", "/api/scan", body='{"path":"/etc/hostname"}',
-                  headers={"Host": host_header, "Content-Type": "application/json"})
+        hdrs = {"Host": host_header, "Content-Type": "application/json"}
+        if extra_headers:
+            hdrs.update(extra_headers)
+        c.request("POST", "/api/scan-text", body='{"text":"AKIAIO...MPLE"}',
+                  headers=hdrs)
         r = c.getresponse()
         status = r.status
         r.read()
@@ -66,8 +94,33 @@ class HostGuardIntegrationTests(unittest.TestCase):
     def test_spoofed_host_is_forbidden(self):
         self.assertEqual(self._post("evil.attacker.com"), 403)
 
-    def test_correct_host_is_not_forbidden(self):
-        self.assertNotEqual(self._post(f"127.0.0.1:{self.port}"), 403)
+    def test_correct_host_with_same_origin_is_allowed(self):
+        self.assertEqual(
+            self._post(
+                f"127.0.0.1:{self.port}",
+                {"Origin": f"http://127.0.0.1:{self.port}", "Sec-Fetch-Site": "same-origin"},
+            ),
+            200,
+        )
+
+    def test_post_missing_both_origin_and_sec_fetch_site_is_forbidden(self):
+        self.assertEqual(self._post(f"127.0.0.1:{self.port}"), 403)
+
+    def test_cross_origin_post_is_forbidden(self):
+        self.assertEqual(
+            self._post(
+                f"127.0.0.1:{self.port}",
+                {"Origin": "https://evil.attacker.com", "Content-Type": "text/plain"},
+            ),
+            403,
+        )
+        self.assertEqual(
+            self._post(
+                f"127.0.0.1:{self.port}",
+                {"Sec-Fetch-Site": "cross-site", "Content-Type": "text/plain"},
+            ),
+            403,
+        )
 
 
 if __name__ == "__main__":

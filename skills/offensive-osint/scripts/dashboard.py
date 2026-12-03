@@ -218,6 +218,31 @@ def _host_allowed(host_header, server_address):
     return host_header.strip().lower() in {a.lower() for a in allowed}
 
 
+def _origin_allowed(origin_header, sec_fetch_site, server_address):
+    """Reject cross-origin or headerless POSTs (e.g. fetch(..., {mode: 'no-cors'})),
+    which send a valid loopback Host header while originating from an untrusted site.
+    Fails closed when both Origin and Sec-Fetch-Site are absent."""
+    sfs = (sec_fetch_site or "").strip().lower()
+    orig = (origin_header or "").strip().lower().rstrip("/")
+    if not orig and not sfs:
+        return False
+    if sfs and sfs not in ("same-origin", "none"):
+        return False
+    if not orig:
+        return sfs == "same-origin"
+    bind_host, port = server_address[0], server_address[1]
+    bh = bind_host.lower()
+    if ":" in bh and not bh.startswith("["):
+        bh = f"[{bh}]"
+    allowed_origins = {
+        f"http://127.0.0.1:{port}",
+        f"http://localhost:{port}",
+        f"http://[::1]:{port}",
+        f"http://{bh}:{port}",
+    }
+    return orig in allowed_origins
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "claude-osint-dashboard/1.0"
 
@@ -225,6 +250,16 @@ class Handler(BaseHTTPRequestHandler):
         if _host_allowed(self.headers.get("Host"), self.server.server_address):
             return True
         self._send_json({"ok": False, "error": "forbidden: Host header mismatch"}, status=403)
+        return False
+
+    def _origin_ok(self) -> bool:
+        if _origin_allowed(
+            self.headers.get("Origin"),
+            self.headers.get("Sec-Fetch-Site"),
+            self.server.server_address,
+        ):
+            return True
+        self._send_json({"ok": False, "error": "forbidden: cross-origin POST rejected"}, status=403)
         return False
 
     # Silence default per-request logging; keep stderr clean for warnings.
@@ -285,7 +320,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": "not found"}, status=404)
 
     def do_POST(self):  # noqa: N802
-        if not self._host_ok():
+        if not self._host_ok() or not self._origin_ok():
             return
         body = self._read_json_body()
         try:
