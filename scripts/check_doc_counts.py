@@ -98,9 +98,24 @@ CHECKS = [
     ("assets/banner-v2.svg", r'x="440"[^>]*class="red">(\d+)</text>', "commands", "banner COMMANDS stat"),
     ("assets/banner-v2.svg", r'x="733"[^>]*class="red">(\d+)</text>', "hunt", "banner HUNT MODULES stat"),
     ("assets/banner-v2.svg", r"# (\d+) skills across", "total", "banner terminal skill count"),
+    # The architecture diagrams (README/docs copies) sat at 82 skills / 57 hunt-* through
+    # two count bumps because nothing checked them.
+    *[(f"{d}/architecture-overview.svg", pattern, key, f"{d} architecture-overview {label}")
+      for d in ("assets", "docs/assets")
+      for pattern, key, label in (
+          (r"with (\d+) skills mapped to phases", "total", "desc skill count"),
+          (r"Claude-BugHunter — (\d+) skills, 6-phase workflow", "total", "title skill count"),
+          (r">(\d+) hunt-\* skills<", "hunt", "hunt column count"))],
+    *[(f"{d}/capability-map.svg", pattern, "total", f"{d} capability-map {label}")
+      for d in ("assets", "docs/assets")
+      for pattern, label in (
+          (r"3-layer architecture with (\d+) skills", "aria-label skill count"),
+          (r"· (\d+) SKILLS · 3 LAYERS", "header skill count"))],
     ("docs/_layouts/home.html", r"operator\. (\d+) skills,", "total", "home.html meta skill count"),
     ("docs/_layouts/home.html", r"Browse (\d+) skills", "total", "home.html browse-button skill count"),
-    ("docs/_layouts/home.html", r'data-to="(\d+)">(\d+)</div>', ("total", "total"), "home.html count-up stat"),
+    ("docs/_layouts/home.html", r'data-to="(\d+)">\d+</div><div class="l">Skills</div>', "total", "home.html count-up Skills tile"),
+    ("docs/_layouts/home.html", r'data-to="(\d+)">\d+</div><div class="l">Hunt modules</div>', "hunt", "home.html count-up Hunt-modules tile"),
+    ("docs/_layouts/home.html", r'data-to="(\d+)">\d+</div><div class="l">Slash commands</div>', "commands", "home.html count-up Slash-commands tile"),
     ("docs/_layouts/home.html", r'<p class="sub">(\d+) skills auto-loading', "total", "home.html closing skill count"),
 ]
 
