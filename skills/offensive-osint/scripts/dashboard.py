@@ -114,8 +114,31 @@ def run_scan_text(blob: str) -> dict:
     }
 
 
+def _flatten_h1_node(node: dict) -> dict:
+    """Flatten a raw h1_reference.py GraphQL node to the keys the dashboard JS reads."""
+    report = node.get("report") if isinstance(node.get("report"), dict) else {}
+    team = node.get("team") if isinstance(node.get("team"), dict) else {}
+    reporter = node.get("reporter") if isinstance(node.get("reporter"), dict) else {}
+
+    bounty = node.get("total_awarded_amount")
+    if bounty is None and "bounty" in node:
+        bounty = node.get("bounty")
+
+    votes = node.get("votes")
+    return {
+        "title": report.get("title") or node.get("title"),
+        "url": report.get("url") or node.get("url"),
+        "severity": node.get("severity_rating") or node.get("severity"),
+        "cwe": node.get("cwe"),
+        "program": team.get("handle") or node.get("program"),
+        "bounty": bounty,
+        "votes": 0 if votes is None else votes,
+        "reporter": reporter.get("username") or node.get("reporter"),
+    }
+
+
 def run_h1(params: dict) -> dict:
-    """Shell out to h1_reference.py --json and parse the array it prints."""
+    """Shell out to h1_reference.py --json and flatten the returned nodes."""
     if not os.path.exists(H1_SCRIPT):
         return {"ok": False, "error": "h1_reference.py not found alongside dashboard."}
 
@@ -149,7 +172,12 @@ def run_h1(params: dict) -> dict:
 
     try:
         proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=H1_TIMEOUT_SEC,
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=H1_TIMEOUT_SEC,
         )
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": f"HackerOne query timed out after {H1_TIMEOUT_SEC}s."}
@@ -161,10 +189,14 @@ def run_h1(params: dict) -> dict:
         return {"ok": False, "error": err[:1000]}
 
     try:
-        results = json.loads(proc.stdout or "[]")
+        raw_results = json.loads(proc.stdout or "[]")
     except json.JSONDecodeError:
         return {"ok": False, "error": "Could not parse h1_reference.py output as JSON."}
 
+    if not isinstance(raw_results, list):
+        return {"ok": False, "error": "Unexpected h1_reference.py JSON output format."}
+
+    results = [_flatten_h1_node(node) for node in raw_results if isinstance(node, dict)]
     return {"ok": True, "count": len(results), "results": results}
 
 
