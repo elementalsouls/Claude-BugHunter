@@ -27,7 +27,7 @@ import json
 import os
 import sys
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 SCHEMA_VERSION = 1
 MAX_BYTES = 10 * 1024 * 1024        # rotate a JSONL past 10 MB
@@ -54,6 +54,24 @@ def _host(url):
     if "://" not in u:
         u = "//" + u
     return (urlparse(u).hostname or "").lower().rstrip(".")
+
+
+def _rollup_path(root, host):
+    """targets/<host>.json, with the host made safe to use as a file name.
+
+    Ordinary hostnames map to themselves (a.com -> a.com.json), so existing
+    ledgers still resolve. Anything else is percent-encoded: an IPv6 literal
+    ('::1') cannot be a Windows file name, and a host given by hand (/pickup)
+    must not reach a separator or '..' that leaves the targets folder.
+    Returns None for a host that names no file.
+    """
+    h = (host or "").strip().lower()
+    if h.startswith("[") and h.endswith("]"):
+        h = h[1:-1]
+    h = h.rstrip(".")
+    if not h:
+        return None
+    return os.path.join(root, "targets", quote(h, safe="") + ".json")
 
 
 def _stack_sig(tech_stack):
@@ -164,7 +182,9 @@ def _parse_key(k):
 
 def _write_rollup(host, tech_stack, tested, confirmed):
     root = _paths()
-    p = os.path.join(root, "targets", f"{host}.json")
+    p = _rollup_path(root, host)
+    if p is None:
+        return
     prev = {}
     if os.path.exists(p):
         try:
@@ -237,8 +257,8 @@ def skip_decision(host, tech_stack, item):
 
 
 def rollup(host):
-    p = os.path.join(_root(), "targets", f"{host}.json")
-    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+    p = _rollup_path(_root(), host)
+    return json.load(open(p, encoding="utf-8")) if p and os.path.exists(p) else None
 
 
 def gc(action="report", max_mb=10, keep=KEEP, root=None):
