@@ -7,6 +7,42 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
 ## [Unreleased]
 
 ### Fixed
+- **`engine/scope.py`: `_host_of` now rejects bad schemes and curl URL-globbing (reported by
+  @mlubbad, #323).** `javascript://alert(1)` resolved to host `alert(1)` and
+  `http://a{b}.example.com` passed the `{}`/`[]` glob through, both dodging out-of-scope deny
+  matching. Only `http`/`https`/`ws`/`wss` are accepted; globbed authorities return `""`.
+  Test: `engine/test_scope_glob_and_scheme.py`.
+- **`cbh/scope_import.py`: refuse truncated HackerOne scope exports (reported by
+  @basanta-codexa, #359).** A truncated export silently dropped scope and failed open;
+  `program_from_json` now fails closed on a truncation marker and renders a `PARTIAL` warning,
+  and `mcp/hackerone/server.py` reports `scope_truncated` and dedupes the cursor.
+- **`mcp/hackerone`: encode `/` in the program handle (reported by @Vin509, #360).** The handle
+  went into `/programs/{handle}` unescaped, so a crafted handle could escape to other
+  authenticated endpoints; now `quote(handle, safe='')`.
+- **`scripts/scan_identifiers.py`: leak guard fails closed on read errors (reported by
+  @LifeByTechAI, #363).** A read error was swallowed and returned `[]` (fail-open); the swallow
+  is removed and `main()` exits 2 on a read error.
+- **`engine/verifier.py`: corroborate the full response, not the redacted 1 KB excerpt
+  (reported by @magrathean-uk, #362).** The oracle judged a redacted excerpt; it now judges the
+  full response and fixes absolute-vs-origin URL classification (`_ABSOLUTE_RE`), so a redirect
+  like `/go?next=https://evil/` is no longer read as absolute.
+- **`engine/diff.py`: case-sensitive URL paths/queries in surface diffs (reported by
+  @mschoi0411, #356).** The whole URL was lowercased, collapsing path/query case changes; host
+  stays case-insensitive, path/query are now case-sensitive via `urlsplit`.
+- **`scripts/setup_harness_mcp.py`: wire `--burp-url` with `--hackerone` and drop stale V1
+  config (reported by @SuDefRequests, #357).** `--burp-url`/`--command` were silently skipped
+  unless `--burp` was set; they now imply Burp, and stale OpenCode V1 keys are removed.
+- **`osint-dashboard`: reject cross-origin and headerless POSTs (reported by @mlubbad, #354).**
+- **`run_h1`: flatten `h1_reference` GraphQL nodes (reported by @dheerajc8073, #350).**
+- **`triage`: the Q3 scope check is word- and negation-aware (reported by @martian56, #348).**
+- **`scripts`: catch concatenated forms of multi-word denylisted names (reported by
+  @martian56, #349).**
+- **`h1_reference`: exit cleanly on an invalid `--query`/`--cwe` regex (reported by
+  @martian56, #346).**
+- **CI/docs: guard architecture-diagram skill counts and split the home.html count-up check
+  (reported by @martian56 #347 and @fairoz-539 #353; rebuilt in-house with credit).** Per-tile
+  count-up guards (Skills, Hunt modules, Slash commands) plus architecture-SVG count guards, and
+  the four architecture-SVG paths added to the `doc-count-check` path filters for both events.
 - **`exploit-completion`: redirect-reflection marker check could never report a landing
   (reported by @speto2).** The proof snippet put the marker in the URL `#fragment`, which
   curl never sends, so `grep -c` was always 0. The marker now goes in a reflectable query
@@ -23,6 +59,8 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   placeholder, so the file no longer ships a verbatim runnable RCE string.
 
 ### Added
+- **`plugin`: start the HackerOne MCP on an AntiGravity plugin install (contributed by
+  @goul4rt, #355).**
 - **`hunt-k8s`, `hunt-cicd` and `hunt-sharepoint` grounded with 25 cited disclosures
   (608 → 633 individually cited reports across 48 pattern-library files, reported by
   @fouadbehtaher).** The three enterprise/infrastructure classes carried a `report_count`
