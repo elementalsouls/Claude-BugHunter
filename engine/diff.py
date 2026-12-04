@@ -184,6 +184,11 @@ def format_diff_report(diff: dict[str, Any]) -> str:
             lines.append(f"- {s.get('severity', '?')} · {s.get('category', '?')} · {s.get('source', '?')}")
         lines.append("")
 
+    if diff["removed_surface"]:
+        lines.append(f"## Removed surface ({len(diff['removed_surface'])}) — no longer in the ranked list")
+        lines += [f"- `{k}`" for k in diff["removed_surface"]]
+        lines.append("")
+
     if diff["removed_hosts"]:
         lines.append(f"## Removed assets ({len(diff['removed_hosts'])}) — decommissioned or no longer resolving")
         lines += [f"- `{h}`" for h in diff["removed_hosts"]]

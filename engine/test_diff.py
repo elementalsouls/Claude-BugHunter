@@ -23,6 +23,13 @@ def _manifest(**overrides):
 
 
 class DiffManifestsTests(unittest.TestCase):
+    def test_report_lists_removed_surface_when_it_is_the_only_change(self):
+        old = _manifest()
+        new = _manifest(ranked_surface=[])
+        rep = format_diff_report(diff_manifests(old, new))
+        self.assertIn("Removed surface (1)", rep)
+        self.assertIn("https://api.acme.com/v1/users", rep)
+
     def test_first_run_is_flagged_and_report_says_so(self):
         diff = diff_manifests(None, _manifest())
         self.assertTrue(diff["first_run"])
