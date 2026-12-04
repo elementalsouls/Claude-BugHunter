@@ -56,7 +56,7 @@ def read(path):
 # (file, regex with one capture group per checked number, key or tuple of keys
 # into the `actual` dict, human label for error messages)
 CHECKS = [
-    ("README.md", r"\*\*(\d+) skills\*\* · 15 slash commands", "total", "hero line skill count"),
+    ("README.md", r"\*\*(\d+) skills\*\* · \d+ slash commands", "total", "hero line skill count"),
     ("README.md", r"skills\*\* · (\d+) slash commands ·", "commands", "hero line command count"),
     ("README.md", r"\| (\d+) skills \+ (\d+) slash commands \|", ("total", "commands"), "install-path comparison table"),
     ("README.md", r"\*\*(\d+) skills\*\*, auto-loaded", "total", "'What's inside' intro"),
@@ -77,6 +77,46 @@ CHECKS = [
     ("docs/architecture.md", r"a (\d+)-skill `hunt-\*` sub-stack", "hunt", "doc intro"),
     ("docs/architecture.md", r"Of (\d+) skills: \d+ original", "total", "source-breakdown sentence"),
     ("docs/architecture.md", r"\*\*(\d+) `hunt-\*` skills\*\* \| original \+ community", "hunt", "phase-3 detail table"),
+    # --- plugin manifests, banner, and the Pages site: these assert the counts too,
+    #     and used to drift silently because nothing checked them (banner COMMANDS
+    #     stat was stale at 15 while the rest said 16). Added so a count bump that
+    #     misses any of them fails CI instead of becoming a bug report. ---
+    (".claude-plugin/marketplace.json", r'"(\d+)-skill bug-hunting', "total", "marketplace.json description skill count"),
+    (".claude-plugin/marketplace.json", r"(\d+) hunt-\* web/vuln-class", "hunt", "marketplace.json hunt count"),
+    (".claude-plugin/marketplace.json", r"(\d+) slash commands", "commands", "marketplace.json command count"),
+    (".claude-plugin/plugin.json", r'"(\d+)-skill bug-hunting', "total", "plugin.json description skill count"),
+    (".claude-plugin/plugin.json", r"(\d+) hunt-\* web/vuln-class", "hunt", "plugin.json hunt count"),
+    (".claude-plugin/plugin.json", r"(\d+) slash commands included", "commands", "plugin.json command count"),
+    ("docs/_config.yml", r"operator\. (\d+) skills,", "total", "_config.yml site-description skill count"),
+    ("docs/index.md", r"\*\*(\d+) skills\*\* across recon", "total", "docs/index.md intro skill count"),
+    ("docs/index.md", r"across recon, (\d+) web-app vuln-class", "hunt", "docs/index.md hunt count"),
+    ("docs/multi-harness.md", r"The (\d+) skills are plain", "total", "multi-harness.md intro skill count"),
+    ("docs/multi-harness.md", r"The \*\*(\d+) skills\*\* \(payloads", "total", "multi-harness.md port-note skill count"),
+    ("docs/multi-harness.md", r"all (\d+) skills still work", "total", "multi-harness.md caveat skill count"),
+    ("assets/banner-v2.svg", r">(\d+) Agent Skills for bug hunting", "total", "banner subtitle skill count"),
+    ("assets/banner-v2.svg", r'x="147"[^>]*class="red">(\d+)</text>', "total", "banner SKILLS stat"),
+    ("assets/banner-v2.svg", r'x="440"[^>]*class="red">(\d+)</text>', "commands", "banner COMMANDS stat"),
+    ("assets/banner-v2.svg", r'x="733"[^>]*class="red">(\d+)</text>', "hunt", "banner HUNT MODULES stat"),
+    ("assets/banner-v2.svg", r"# (\d+) skills across", "total", "banner terminal skill count"),
+    # The architecture diagrams (README/docs copies) sat at 82 skills / 57 hunt-* through
+    # two count bumps because nothing checked them.
+    *[(f"{d}/architecture-overview.svg", pattern, key, f"{d} architecture-overview {label}")
+      for d in ("assets", "docs/assets")
+      for pattern, key, label in (
+          (r"with (\d+) skills mapped to phases", "total", "desc skill count"),
+          (r"Claude-BugHunter — (\d+) skills, 6-phase workflow", "total", "title skill count"),
+          (r">(\d+) hunt-\* skills<", "hunt", "hunt column count"))],
+    *[(f"{d}/capability-map.svg", pattern, "total", f"{d} capability-map {label}")
+      for d in ("assets", "docs/assets")
+      for pattern, label in (
+          (r"3-layer architecture with (\d+) skills", "aria-label skill count"),
+          (r"· (\d+) SKILLS · 3 LAYERS", "header skill count"))],
+    ("docs/_layouts/home.html", r"operator\. (\d+) skills,", "total", "home.html meta skill count"),
+    ("docs/_layouts/home.html", r"Browse (\d+) skills", "total", "home.html browse-button skill count"),
+    ("docs/_layouts/home.html", r'data-to="(\d+)">\d+</div><div class="l">Skills</div>', "total", "home.html count-up Skills tile"),
+    ("docs/_layouts/home.html", r'data-to="(\d+)">\d+</div><div class="l">Hunt modules</div>', "hunt", "home.html count-up Hunt-modules tile"),
+    ("docs/_layouts/home.html", r'data-to="(\d+)">\d+</div><div class="l">Slash commands</div>', "commands", "home.html count-up Slash-commands tile"),
+    ("docs/_layouts/home.html", r'<p class="sub">(\d+) skills auto-loading', "total", "home.html closing skill count"),
 ]
 
 

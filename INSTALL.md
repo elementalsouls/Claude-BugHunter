@@ -53,13 +53,16 @@ pwsh ./scripts/install.ps1
 > The repo ships a `.gitattributes` that forces LF line endings on shell and
 > PowerShell scripts, so a **fresh clone installs cleanly** on every platform. If you
 > have an **existing** checkout that already picked up CRLF (cloned before this
-> `.gitattributes`), normalize it once with
-> `git add --renormalize . && git checkout .` (or just re-clone) — a CRLF-corrupted
-> script aborts with a `syntax error` and cannot fix itself.
+> `.gitattributes`), a CRLF-corrupted script aborts with a `syntax error` before it
+> can run and cannot fix itself. The safe fix is to **clone into a new directory** and
+> keep the old checkout until you've backed up or migrated any local changes. Avoid
+> `git add --renormalize . && git checkout .` as a repair here: `git checkout .`
+> discards uncommitted working-tree changes, and `--renormalize` stages every tracked
+> file — only use it on a clean working tree you've committed or stashed first.
 
 This copies:
-- All 83 skills → `~/.claude/skills/` (macOS/Linux) or `%USERPROFILE%\.claude\skills\` (Windows)
-- All 15 slash commands → `~/.claude/commands/`
+- All 85 skills → `~/.claude/skills/` (macOS/Linux) or `%USERPROFILE%\.claude\skills\` (Windows)
+- All 16 slash commands → `~/.claude/commands/`
 - The `hunt` scaffolder → `~/.claude/scripts/hunt.sh` (sourced from your `.zshrc`/`.bashrc`) on macOS/Linux, or `~\.claude\scripts\hunt.ps1` (dot-sourced from your PowerShell `$PROFILE`) on Windows
 
 Existing skills with the same name are backed up to `~/.claude/install-backups/<timestamp>/` — **outside** the skills/commands directories, so backups never load as duplicate skills. Re-runs are non-destructive.
@@ -252,7 +255,9 @@ pwsh ./scripts/install.ps1 -Uninstall
 ```
 
 This removes the bundle's skills, slash commands, the `hunt.sh`/`hunt.ps1` script, and its
-shell-rc source line. Skills you also installed from the **sister bundle**
+shell-rc source line. Extra harness copies are removed only when the installer
+recorded that it installed to the harness. If you installed extra harness copies
+with an older installer, remove those copies manually. Skills you also installed from the **sister bundle**
 [Claude-OSINT](https://github.com/elementalsouls/Claude-OSINT) — `offensive-osint`
 and `osint-methodology` — are **kept** if Claude-OSINT's manifest still claims them,
 so uninstalling one bundle never breaks the other. (Install backups under

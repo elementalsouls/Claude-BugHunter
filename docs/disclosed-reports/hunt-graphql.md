@@ -168,7 +168,7 @@ Additional high-signal public disclosures exemplifying the patterns above; read 
 - **Pay-grade rationale:** Critical when chained to brute-force (e.g. 6-digit OTP across 1000 aliases in one request = 1000 attempts at one rate-limit hit).
 
 ### Alias batching for race-condition amplification (limited)
-- **When to suspect:** A resolver mutates state with a uniqueness or quota check (coupon redeem, balance debit, account-create). Cross-reference `hunt-race`.
+- **When to suspect:** A resolver mutates state with a uniqueness or quota check (coupon redeem, balance debit, account-create). Cross-reference `hunt-race-condition`.
 - **Test:** Send many aliases of the same mutation in one request:
   ```graphql
   mutation {
@@ -312,7 +312,7 @@ Additional high-signal public disclosures exemplifying the patterns above; read 
 ### Alias batching that "works" but operations are sequential
 - **Looks like:** You send 100 aliases of `redeemCoupon` in one request, all 100 return `success: true`. Reported as race condition double-spend.
 - **Actually is:** Most GraphQL implementations resolve aliases sequentially within a single request, holding the request open until all 100 complete. The first alias's mutation commits, the second alias's mutation hits the uniqueness constraint, and either fails or succeeds depending on whether the constraint is enforced per-transaction or per-row. If the response shows 100 successes, either there's no constraint (and the bug is "no quota enforcement," not "race condition") or the constraint is row-level and the database happily inserted 100 rows.
-- **How to disprove:** Check the *server state* after the test — does the user actually have 100 coupons applied to their balance? If yes, it's a quota bug regardless of "race." If only one coupon applied and 99 of the "success" responses were ignored downstream, the race didn't win. For a true GraphQL race, use parallel HTTP (Burp Turbo Intruder single-packet) with separate TCP connections — see `hunt-race`.
+- **How to disprove:** Check the *server state* after the test — does the user actually have 100 coupons applied to their balance? If yes, it's a quota bug regardless of "race." If only one coupon applied and 99 of the "success" responses were ignored downstream, the race didn't win. For a true GraphQL race, use parallel HTTP (Burp Turbo Intruder single-packet) with separate TCP connections — see `hunt-race-condition`.
 
 ### Schema disclosure claimed as critical without consequence
 - **Looks like:** Introspection enabled in production reveals the full schema. Reported as critical because "an attacker has the entire API map."

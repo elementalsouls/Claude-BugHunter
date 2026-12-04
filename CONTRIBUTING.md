@@ -44,9 +44,31 @@ PRs and issues welcome.
 - **Cross-reference complementary skills**: mention which skills compose with this one
 - **Real examples**: prefer worked examples over abstract descriptions
 
+## Bundled CLI index
+
+If you add a skill, change a skill description, or add or rename a disclosed report,
+run `python3 scripts/gen_skill_index.py` and include the updated
+`cbh/data/skill_index.json`. Standalone `cbh` installations use this file for
+classification and report pointers.
+
 ## Testing changes
 
-There's no automated test suite. Manual smoke tests:
+CI runs automated checks on every push and PR (see `.github/workflows/`). Run the same checks locally before opening a PR. They use only the standard library, so there's nothing to pip install (Python 3.9+):
+
+```bash
+# Unit / regression tests (what runtime-tests.yml runs)
+PYTHONPATH=".:engine" python3 -m unittest discover -s engine
+PYTHONPATH=".:engine" python3 -m unittest discover -s tests
+
+# Skill structure, secrets and identifier denylist (skill-lint.yml)
+python3 scripts/lint_skills.py
+python3 scripts/gen_skill_index.py --check
+
+# Leak guard over every tracked file (leak-guard.yml)
+python3 scripts/scan_identifiers.py
+```
+
+For skill changes, also do a manual smoke test:
 
 1. Install the skill locally (copy to `~/.claude/skills/`)
 2. Open a fresh `claude` session
@@ -70,10 +92,14 @@ git config core.hooksPath .githooks
 To ban a **new** identifier without committing the plaintext name, either add its hash to `scripts/.identifier-denylist.sha256`:
 
 ```bash
-printf '%s' "the name" | tr '[:upper:]' '[:lower:]' | shasum -a 256   # paste the hash
+# Tokenize the same way the scanner shingles text: lowercase, keep [a-z0-9] runs
+# as words joined by single spaces (so `Example-Corp` → `example corp`). At most
+# two words — the scanner only emits 1- and 2-word shingles.
+printf '%s' "the name" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' ' ' \
+  | sed 's/^ *//;s/ *$//' | shasum -a 256   # paste the hash
 ```
 
-or drop the plaintext (one per line) in `scripts/.identifier-denylist.local` — it's gitignored and hashed at runtime, so the name never enters the repo.
+or drop the plaintext (one per line) in `scripts/.identifier-denylist.local` — it's gitignored and tokenized the same way at runtime, so the name never enters the repo. A name longer than two words (after tokenizing) can't be matched and fails the guard closed; split it or hash its 2-word parts.
 
 ## Code of conduct
 

@@ -114,8 +114,31 @@ def run_scan_text(blob: str) -> dict:
     }
 
 
+def _flatten_h1_node(node: dict) -> dict:
+    """Flatten a raw h1_reference.py GraphQL node to the keys the dashboard JS reads."""
+    report = node.get("report") if isinstance(node.get("report"), dict) else {}
+    team = node.get("team") if isinstance(node.get("team"), dict) else {}
+    reporter = node.get("reporter") if isinstance(node.get("reporter"), dict) else {}
+
+    bounty = node.get("total_awarded_amount")
+    if bounty is None and "bounty" in node:
+        bounty = node.get("bounty")
+
+    votes = node.get("votes")
+    return {
+        "title": report.get("title") or node.get("title"),
+        "url": report.get("url") or node.get("url"),
+        "severity": node.get("severity_rating") or node.get("severity"),
+        "cwe": node.get("cwe"),
+        "program": team.get("handle") or node.get("program"),
+        "bounty": bounty,
+        "votes": 0 if votes is None else votes,
+        "reporter": reporter.get("username") or node.get("reporter"),
+    }
+
+
 def run_h1(params: dict) -> dict:
-    """Shell out to h1_reference.py --json and parse the array it prints."""
+    """Shell out to h1_reference.py --json and flatten the returned nodes."""
     if not os.path.exists(H1_SCRIPT):
         return {"ok": False, "error": "h1_reference.py not found alongside dashboard."}
 
@@ -149,7 +172,12 @@ def run_h1(params: dict) -> dict:
 
     try:
         proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=H1_TIMEOUT_SEC,
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=H1_TIMEOUT_SEC,
         )
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": f"HackerOne query timed out after {H1_TIMEOUT_SEC}s."}
@@ -161,10 +189,14 @@ def run_h1(params: dict) -> dict:
         return {"ok": False, "error": err[:1000]}
 
     try:
-        results = json.loads(proc.stdout or "[]")
+        raw_results = json.loads(proc.stdout or "[]")
     except json.JSONDecodeError:
         return {"ok": False, "error": "Could not parse h1_reference.py output as JSON."}
 
+    if not isinstance(raw_results, list):
+        return {"ok": False, "error": "Unexpected h1_reference.py JSON output format."}
+
+    results = [_flatten_h1_node(node) for node in raw_results if isinstance(node, dict)]
     return {"ok": True, "count": len(results), "results": results}
 
 
@@ -172,8 +204,63 @@ def run_h1(params: dict) -> dict:
 # HTTP layer
 # --------------------------------------------------------------------------
 
+def _host_allowed(host_header, server_address):
+    """True only when the request's Host names the loopback address the dashboard
+    is bound to. The dashboard binds to 127.0.0.1, but a DNS-rebinding page a
+    browser opens still reaches it while sending its own Host; rejecting a
+    mismatched Host closes the rebinding read of local secrets. The bind-time
+    guard warns about a non-loopback bind but never inspects request Hosts, which
+    is exactly what rebinding abuses. GHSA-4wf7-g5hc-fwv5 / GHSA-vf2h-gj32-wqpj."""
+    if not host_header:
+        return False
+    bind_host, port = server_address[0], server_address[1]
+    allowed = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}", f"{bind_host}:{port}"}
+    return host_header.strip().lower() in {a.lower() for a in allowed}
+
+
+def _origin_allowed(origin_header, sec_fetch_site, server_address):
+    """Reject cross-origin or headerless POSTs (e.g. fetch(..., {mode: 'no-cors'})),
+    which send a valid loopback Host header while originating from an untrusted site.
+    Fails closed when both Origin and Sec-Fetch-Site are absent."""
+    sfs = (sec_fetch_site or "").strip().lower()
+    orig = (origin_header or "").strip().lower().rstrip("/")
+    if not orig and not sfs:
+        return False
+    if sfs and sfs not in ("same-origin", "none"):
+        return False
+    if not orig:
+        return sfs == "same-origin"
+    bind_host, port = server_address[0], server_address[1]
+    bh = bind_host.lower()
+    if ":" in bh and not bh.startswith("["):
+        bh = f"[{bh}]"
+    allowed_origins = {
+        f"http://127.0.0.1:{port}",
+        f"http://localhost:{port}",
+        f"http://[::1]:{port}",
+        f"http://{bh}:{port}",
+    }
+    return orig in allowed_origins
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "claude-osint-dashboard/1.0"
+
+    def _host_ok(self) -> bool:
+        if _host_allowed(self.headers.get("Host"), self.server.server_address):
+            return True
+        self._send_json({"ok": False, "error": "forbidden: Host header mismatch"}, status=403)
+        return False
+
+    def _origin_ok(self) -> bool:
+        if _origin_allowed(
+            self.headers.get("Origin"),
+            self.headers.get("Sec-Fetch-Site"),
+            self.server.server_address,
+        ):
+            return True
+        self._send_json({"ok": False, "error": "forbidden: cross-origin POST rejected"}, status=403)
+        return False
 
     # Silence default per-request logging; keep stderr clean for warnings.
     def log_message(self, *args):  # noqa: D401
@@ -221,6 +308,8 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def do_GET(self):  # noqa: N802
+        if not self._host_ok():
+            return
         if self.path in ("/", "/index.html"):
             self._send_html(PAGE_HTML)
         elif self.path == "/api/health":
@@ -231,6 +320,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": "not found"}, status=404)
 
     def do_POST(self):  # noqa: N802
+        if not self._host_ok() or not self._origin_ok():
+            return
         body = self._read_json_body()
         try:
             if self.path == "/api/scan":
