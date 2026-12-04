@@ -58,9 +58,13 @@ def _to_alabel(host):
         return None
 
 
+_ALLOWED_SCHEMES = ("http", "https", "ws", "wss")
+
+
 def _host_of(target):
     t = target.strip()
-    if "://" not in t:
+    has_scheme = "://" in t
+    if not has_scheme:
         # Handle unbracketed IPv6 literals (`2001:0db8::1`, `::1`, `2001:db8::1%eth0`)
         # before urlparse, which otherwise treats the first `:` as a port separator
         # and truncates `2001:db8::1` to `2001`. Still fail closed on any ambiguous
@@ -73,6 +77,8 @@ def _host_of(target):
         t = "//" + t
     try:
         parsed = urlparse(t)
+        if has_scheme and parsed.scheme.lower() not in _ALLOWED_SCHEMES:
+            return ""
         # Fail closed on an ambiguous authority: urlparse treats a backslash as a
         # normal character, but requests/urllib3 (and browsers) treat it as `/` in
         # the authority, so `admin.example.com\@www.example.com` parses here as
@@ -84,6 +90,23 @@ def _host_of(target):
         # netloc.
         if any(c == "\\" or ord(c) <= 0x20 or ord(c) == 0x7f for c in parsed.netloc):
             return ""
+        # Reject curl URL-globbing (`{prod,staging}`, `[1-9]`) and non-IPv6 brackets
+        # in the authority. On Python 3.9 urlparse extracts the bracketed slice from
+        # `evil[example.com].attacker.com` as hostname `example.com`, so validate any
+        # bracketed hostport as a real `[IPv6](:port)` literal before trusting hostname.
+        hostport = parsed.netloc.rsplit("@", 1)[-1]
+        if "{" in hostport or "}" in hostport:
+            return ""
+        if "[" in hostport or "]" in hostport:
+            if not hostport.startswith("[") or hostport.count("[") != 1 or hostport.count("]") != 1:
+                return ""
+            v6, _, tail = hostport[1:].partition("]")
+            if tail and not (tail.startswith(":") and tail[1:].isdigit()):
+                return ""
+            try:
+                ipaddress.IPv6Address(v6.split("%")[0])
+            except ValueError:
+                return ""
         host = (parsed.hostname or "").lower().rstrip(".")
     except ValueError:
         return ""
