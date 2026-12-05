@@ -17,7 +17,10 @@ Usage:
   python3 dashboard.py                 # http://127.0.0.1:8765
   python3 dashboard.py --port 9000
   python3 dashboard.py --open          # also open a browser tab
-  python3 dashboard.py --host 0.0.0.0  # EXPOSE to LAN (prints a warning)
+  python3 dashboard.py --host 0.0.0.0 --allow-host 192.168.1.5:8765
+                                       # EXPOSE to LAN (prints a warning); the
+                                       # Host/Origin guards only accept loopback,
+                                       # the bind address and --allow-host entries
 
 Exit codes:
   0 — clean shutdown (Ctrl-C)
@@ -26,6 +29,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import subprocess
@@ -204,9 +208,55 @@ def run_h1(params: dict) -> dict:
 # HTTP layer
 # --------------------------------------------------------------------------
 
-def _host_allowed(host_header, server_address):
+def _extra_host_entries(extra_hosts, port):
+    """Normalise --allow-host entries to lowercase `host:port` (bare entries get the
+    bind port; a bare IPv6 literal is bracketed)."""
+    out = set()
+    for entry in extra_hosts or ():
+        e = entry.strip().lower()
+        if not e:
+            continue
+        if e.startswith("["):
+            has_port = "]:" in e
+        elif e.count(":") > 1:
+            e, has_port = f"[{e}]", False
+        else:
+            has_port = ":" in e
+        out.add(e if has_port else f"{e}:{port}")
+    return out
+
+
+def _allow_host_arg(value):
+    """argparse type for --allow-host HOST[:PORT]: one concrete host, no wildcards."""
+    v = value.strip().lower()
+    port = None
+    if v.startswith("["):
+        host, close, rest = v.partition("]")
+        host += "]"
+        if not close or (rest and not rest.startswith(":")):
+            host = ""
+        elif rest:
+            port = rest[1:]
+    elif v.count(":") == 1:
+        host, port = v.split(":")
+    else:
+        host = v  # bare name or bare IPv6 literal
+    if not host.strip("[]") or any(c in host for c in "*/@") or any(c.isspace() for c in v):
+        raise argparse.ArgumentTypeError(f"expected HOST[:PORT], got {value!r}")
+    if host.startswith("[") or ":" in host:
+        try:
+            ipaddress.IPv6Address(host.strip("[]"))
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"invalid IPv6 literal in {value!r}") from None
+    if port is not None and not (port.isascii() and port.isdigit() and 0 < int(port) < 65536):
+        raise argparse.ArgumentTypeError(f"invalid port in {value!r}")
+    return v
+
+
+def _host_allowed(host_header, server_address, extra_hosts=()):
     """True only when the request's Host names the loopback address the dashboard
-    is bound to. The dashboard binds to 127.0.0.1, but a DNS-rebinding page a
+    is bound to (or an explicit --allow-host entry; a wildcard bind never means
+    "any Host"). The dashboard binds to 127.0.0.1, but a DNS-rebinding page a
     browser opens still reaches it while sending its own Host; rejecting a
     mismatched Host closes the rebinding read of local secrets. The bind-time
     guard warns about a non-loopback bind but never inspects request Hosts, which
@@ -215,10 +265,11 @@ def _host_allowed(host_header, server_address):
         return False
     bind_host, port = server_address[0], server_address[1]
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}", f"{bind_host}:{port}"}
+    allowed |= _extra_host_entries(extra_hosts, port)
     return host_header.strip().lower() in {a.lower() for a in allowed}
 
 
-def _origin_allowed(origin_header, sec_fetch_site, server_address):
+def _origin_allowed(origin_header, sec_fetch_site, server_address, extra_hosts=()):
     """Reject cross-origin or headerless POSTs (e.g. fetch(..., {mode: 'no-cors'})),
     which send a valid loopback Host header while originating from an untrusted site.
     Fails closed when both Origin and Sec-Fetch-Site are absent."""
@@ -240,6 +291,7 @@ def _origin_allowed(origin_header, sec_fetch_site, server_address):
         f"http://[::1]:{port}",
         f"http://{bh}:{port}",
     }
+    allowed_origins |= {f"http://{h}" for h in _extra_host_entries(extra_hosts, port)}
     return orig in allowed_origins
 
 
@@ -247,7 +299,11 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "claude-osint-dashboard/1.0"
 
     def _host_ok(self) -> bool:
-        if _host_allowed(self.headers.get("Host"), self.server.server_address):
+        if _host_allowed(
+            self.headers.get("Host"),
+            self.server.server_address,
+            getattr(self.server, "allow_hosts", ()),
+        ):
             return True
         self._send_json({"ok": False, "error": "forbidden: Host header mismatch"}, status=403)
         return False
@@ -257,6 +313,7 @@ class Handler(BaseHTTPRequestHandler):
             self.headers.get("Origin"),
             self.headers.get("Sec-Fetch-Site"),
             self.server.server_address,
+            getattr(self.server, "allow_hosts", ()),
         ):
             return True
         self._send_json({"ok": False, "error": "forbidden: cross-origin POST rejected"}, status=403)
@@ -297,8 +354,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _read_json_body(self) -> dict:
-        length = int(self.headers.get("Content-Length", 0) or 0)
+    def _read_json_body(self) -> dict | None:
+        """Parsed JSON body, or None after answering 400 for a bad Content-Length."""
+        raw_len = (self.headers.get("Content-Length") or "0").strip()
+        if not (raw_len.isascii() and raw_len.isdigit() and len(raw_len) <= 18):
+            self._send_json({"ok": False, "error": "bad request: invalid Content-Length"}, status=400)
+            return None
+        length = int(raw_len)
         if length <= 0:
             return {}
         raw = self.rfile.read(length)
@@ -323,6 +385,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok() or not self._origin_ok():
             return
         body = self._read_json_body()
+        if body is None:
+            return
         try:
             if self.path == "/api/scan":
                 self._send_json(run_scan(body.get("path", "")))
@@ -1025,12 +1089,18 @@ def main() -> int:
     ap.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1).")
     ap.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765).")
     ap.add_argument("--open", action="store_true", help="Open a browser tab on startup.")
+    ap.add_argument(
+        "--allow-host", action="append", default=[], metavar="HOST[:PORT]", type=_allow_host_arg,
+        help="Also accept this Host/Origin (repeatable; default port is --port). "
+             "Needed for a LAN bind, e.g. --host 0.0.0.0 --allow-host 192.168.1.5:8765.",
+    )
     args = ap.parse_args()
 
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print(
             f"[!] WARNING: binding to {args.host} exposes a file-reading scan API to the "
-            "network. Only do this on a trusted, isolated host.",
+            "network. Only do this on a trusted, isolated host. LAN clients also need "
+            "--allow-host <address>:<port>.",
             file=sys.stderr,
         )
 
@@ -1039,6 +1109,7 @@ def main() -> int:
     except OSError as exc:
         print(f"[!] Could not bind {args.host}:{args.port} — {exc}", file=sys.stderr)
         return 2
+    httpd.allow_hosts = list(args.allow_host)
 
     url = f"http://{args.host}:{args.port}"
     print(f"==> claude-osint recon console: {url}")
