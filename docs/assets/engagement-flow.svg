@@ -152,7 +152,7 @@
     <text x="20" y="140" font-family="ui-monospace, monospace" font-size="10" fill="#5a5a6a" letter-spacing="2">▸ ACTIVE SKILLS</text>
     <line x1="20" y1="148" x2="260" y2="148" stroke="#2a2a35" stroke-dasharray="2 2"/>
     <g font-family="ui-monospace, monospace" font-size="11" fill="#fed7aa">
-      <text x="20" y="170">▪ 24× hunt-* skills</text>
+      <text x="20" y="170">▪ 58× hunt-* skills</text>
       <text x="20" y="190">▪ security-arsenal</text>
       <text x="20" y="210">▪ web3-audit · meme-coin</text>
     </g>

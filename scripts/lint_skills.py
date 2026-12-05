@@ -36,8 +36,10 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS_DIR = os.path.join(REPO, "skills")
 SCRIPTS_DIR = os.path.join(REPO, "scripts")
+DOCS_DIR = os.path.join(REPO, "docs", "disclosed-reports")
 
 NAME_RE = re.compile(r"^[a-z0-9-]+$")
+REPORT_URL_RE = re.compile(r"hackerone\.com/reports/(\d+)")
 MAX_DESC = 1024
 MAX_BODY_LINES = 500
 
@@ -229,6 +231,33 @@ def grounding_errors(name, fm):
     return errs
 
 
+def citation_count_errors(name, fm):
+    """`report_count` must equal the report URLs its library file actually cites.
+
+    `docs/disclosed-reports/README.md` states the count is grep-auditable: the
+    number always equals what a reader can count in the file. This check keeps
+    that promise for every skill that ships a library file, so a count cannot
+    describe a corpus the file does not carry.
+    """
+    rc = fm.get("report_count")
+    path = os.path.join(DOCS_DIR, f"{name}.md")
+    if rc is None or not os.path.exists(path):
+        return []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            cited = set(REPORT_URL_RE.findall(f.read()))
+    except OSError:
+        return []
+    if not cited or not re.fullmatch(r"\d+", rc.strip()):
+        return []
+    if int(rc.strip()) != len(cited):
+        return [
+            f"{name}: `report_count: {rc}` but docs/disclosed-reports/{name}.md "
+            f"cites {len(cited)} distinct report URLs"
+        ]
+    return []
+
+
 def lint_skill(skill_dir, denylist):
     errors, warnings = [], []
     name = os.path.basename(skill_dir.rstrip("/"))
@@ -271,6 +300,7 @@ def lint_skill(skill_dir, denylist):
     # unless the class is explicitly marked as having no citable disclosures.
     grounding = errors if GROUNDING_STRICT else warnings
     grounding += grounding_errors(name, fm)
+    grounding += citation_count_errors(name, fm)
 
     # client-identifier denylist
     if denylist:

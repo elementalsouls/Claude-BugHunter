@@ -84,7 +84,7 @@
     <text x="660" y="336" class="white"><tspan class="red">+ </tspan>RED TEAM PIPELINE</text>
     <text x="1000" y="336" class="white"><tspan class="red">+ </tspan>CROSS-HARNESS AGENT SKILLS</text>
   </g>
-  <text x="290" y="384" class="mono muted" font-size="19" letter-spacing="0.2">85 Agent Skills for bug hunting and external red-team work - Claude Code, OpenCode, Codex CLI, and Hermes Agent.</text>
+  <text x="290" y="384" class="mono muted" font-size="19" letter-spacing="0.2">85 Agent Skills for bug hunting and external red-team work - Claude Code, OpenCode, Codex CLI, Hermes Agent, and Google AntiGravity.</text>
 
   <!-- spec card -->
   <g class="mono">
