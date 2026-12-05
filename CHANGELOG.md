@@ -7,6 +7,40 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
 ## [Unreleased]
 
 ### Fixed
+- **`engine/memory.py`: take the vuln class from the last key field and sanitize the rollup
+  host.** `_parse_key` split on the first `|`, so a `|` in the URL shifted the fields and a
+  negatives row got a wrong `vuln_class`; it now reads the class from the last field. `_write_rollup`/`rollup`
+  used the raw host as a file name, so an IPv6 literal or a hand-given host could name no file or
+  escape the `targets/` folder; the host is now percent-encoded and ordinary hostnames still map
+  to themselves. Tests: `engine/test_memory_parse_key_pipe.py`, `engine/test_ledger_rollup_filename.py`.
+- **`engine/recon.py`, `engine/osint.py`: run curl probes with `-g`/`--` and keep katana in
+  scope.** Without `-g` and `--`, URL brackets/braces glob-expanded or failed with `rc=3`, so the
+  URL was never probed; both are now passed in the recon and osint probes (host still scope-checked
+  first). katana defaulted to `-fs rdn` and followed links to excluded hosts before any scope
+  filter ran; a hostname `-fs` regex is now built from the in-scope rules (deny rules become
+  `-cos`), falling back to exact-host scope when a rule can't be reproduced faithfully. Tests:
+  `engine/test_curl_globoff.py`, `engine/test_recon_katana_scope.py`.
+- **`engine/agent.py`: keep the verdict past a stray bracket.** `extract_json` jumped to the next
+  close bracket on a stray `{`/`[` in prose — which could be the verdict's own brace — and lost the
+  verdict; it now skips a bracket that doesn't open a JSON container. Test:
+  `engine/test_extract_json_unclosed_brace.py`.
+- **`engine/diff.py`: list removed surface in the regression report.** A run that only dropped
+  ranked surface reported no change; a `Removed surface` section is now emitted. Test:
+  `engine/test_diff.py`.
+- **`engine/scope.py`: strip a note glued to a rule with no leading whitespace.**
+  `host(internal)` or `10.0.0.0/16,corp` stayed glued to the rule, so the deny rule matched
+  nothing and the excluded host stayed testable (fail open); a note glued with `(` `)` `,` or `;`
+  is now stripped while a leading IPv6 `[` is kept. Test: `engine/test_scope_rule_notes.py`.
+- **`osint-dashboard`: make the documented LAN mode work.** `--host 0.0.0.0` was documented for
+  LAN exposure but the Host/Origin guard only accepted loopback, so every LAN request was
+  rejected; the bind address is now accepted and `--allow-host HOST[:PORT]` adds explicit extra
+  hosts, with everything else still rejected. Test: `tests/test_dashboard_lan_allow_host.py`.
+- **docs/lint: fix stale counts and dead links; check home.html fallbacks and `report_count`.**
+  Refreshed stale skill/command/hunt/regex counts and dead links across README, banner,
+  engagement-flow SVGs, cbh-cli, credits, and the issue template. `check_doc_counts` now validates
+  the home.html count-up `data-to` and fallback values and the web-capability card's hunt count;
+  `lint_skills` enforces `report_count` against the HackerOne report URLs a disclosed-reports file
+  actually cites. Tests: `scripts/test_doc_counts.py`, `tests/test_lint_report_count.py`.
 - **`engine/scope.py`: `_host_of` now rejects bad schemes and curl URL-globbing (reported by
   @mlubbad, #323).** `javascript://alert(1)` resolved to host `alert(1)` and
   `http://a{b}.example.com` passed the `{}`/`[]` glob through, both dodging out-of-scope deny
