@@ -397,20 +397,85 @@ def _gau_urls(scope, log):
     return urls
 
 
+def _katana_host_rule(rule):
+    """(wildcard, body) for a plain host rule, or None if it isn't one.
+
+    Scope has already normalized these values: `re:` and CIDR rules are kept
+    verbatim, in-scope mid-label wildcards stay as-written (and match nothing),
+    and every other rule is a lowercase host. Only a plain host / leading `*.`
+    wildcard can be reproduced faithfully as one RE2 hostname pattern; anything
+    else makes the caller fall back to katana's exact-host field scope.
+    """
+    if rule[:3].lower() == "re:" or "/" in rule:
+        return None
+    wild = rule.startswith("*.")
+    body = rule[2:] if wild else rule
+    if not body or "*" in body:
+        return None
+    # re.escape() neutralizes regex syntax, but a rule carrying `(`, `|`, etc. is
+    # not a hostname we can reproduce — fall back instead of silently widening it.
+    if any(c not in "abcdefghijklmnopqrstuvwxyz0123456789.-_" for c in body.lower()):
+        return None
+    return wild, body
+
+
+def _katana_scope(scope):
+    """Return (field_scope, out_of_scope_url_regex) that enforce `scope` in katana.
+
+    katana defaults to `-fs rdn`: from `https://app.example.com` it follows links
+    to every host under the same registered domain — including an explicitly
+    excluded `https://internal.example.com` — and only afterwards does
+    _katana_urls filter the output. That is an active request to an out-of-scope
+    host before any check runs.
+
+    Prefer a hostname regex for `-fs` built from the in-scope rules, so in-scope
+    subdomains stay crawlable and out-of-scope hosts are never requested. Deny
+    rules become a `-cos` URL regex; a literal host substring over-excludes
+    rather than under-excludes (deny wins). If any rule can't be expressed
+    faithfully (a `re:`, a CIDR, an odd wildcard), return "fqdn" — katana then
+    follows only the exact (already scope-checked) seed host, which can never be
+    wider than the engagement scope.
+    """
+    allow = [_katana_host_rule(r) for r in scope.in_scope]
+    if not allow or any(r is None for r in allow):
+        return "fqdn", None
+    allow_pat = "(?i)(?:" + "|".join(
+        (r".+\." if wild else r"(?:^|\.)") + re.escape(body) + r"\.?$"
+        for wild, body in allow) + ")"
+    if len(allow_pat) > 8000:            # stay under the OS command-line limit
+        return "fqdn", None
+    deny = []
+    for rule in scope.out_of_scope:
+        got = _katana_host_rule(rule)
+        if got is None:
+            return "fqdn", None          # can't prove deny wins -> exact host only
+        _, body = got
+        deny.append(re.escape(body))
+    deny_pat = "(?i)(?:" + "|".join(deny) + ")" if deny else None
+    return allow_pat, deny_pat
+
+
 def _katana_urls(scope, log, depth=2, timeout=150):
     """Active live crawl (katana, GET-only) -> in-scope URLs. Independent of gau's flakiness."""
     import subprocess
     if not which("katana"):
         log("params: katana not installed — skipping live crawl")
         return {}
+    field_scope, out_scope = _katana_scope(scope)
+    if field_scope == "fqdn":
+        log("params: katana crawl limited to each exact seed host "
+            "(scope rules can't be expressed as one crawl regex)")
     urls, crawled = {}, 0
     for seed in scope.seeds:
         if not scope.in_scope_host(seed):           # never crawl an out-of-scope seed (#274)
             continue
+        cmd = ["katana", "-u", seed, "-silent", "-jc", "-d", str(depth),
+               "-kf", "all", "-c", "10", "-timeout", "10", "-rl", "100",
+               "-fs", field_scope]
+        if out_scope:
+            cmd += ["-cos", out_scope]
         try:
-            out = subprocess.run(["katana", "-u", seed, "-silent", "-jc", "-d", str(depth),
-                                  "-kf", "all", "-c", "10", "-timeout", "10", "-rl", "100"],
-                                 capture_output=True, text=True, timeout=timeout).stdout
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
         except Exception:
             out = ""
         for u in out.splitlines():
@@ -431,7 +496,7 @@ def _probe(url, timeout=12, allow=None):
     def one(u):
         try:
             out = subprocess.run(
-                ["curl", "-s", "-m", str(timeout), "-w", "\\n__ST__%{http_code}__LOC__%{redirect_url}", u],
+                ["curl", "-s", "-g", "-m", str(timeout), "-w", "\\n__ST__%{http_code}__LOC__%{redirect_url}", "--", u],
                 capture_output=True, text=True, timeout=timeout + 5).stdout
             if "__ST__" in out:
                 body, meta = out.rsplit("__ST__", 1)
