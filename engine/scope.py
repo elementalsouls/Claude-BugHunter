@@ -171,6 +171,30 @@ def _wildcard_to_regex(host):
     return "re:^" + "[a-z0-9.-]*".join(re.escape(p) for p in host.split("*")) + "$"
 
 
+def _strip_rule_note(rule):
+    """Drop an annotation glued to the rule with no whitespace before it.
+
+    Exports and hand-written notes write exclusions as
+    `admin.example.com(internal)` or `10.0.0.0/16,corp`. None of `(`, `)`, `,`
+    or `;` is valid in a host or CIDR, so text from the first one is a note, not
+    part of the rule. Leaving it attached made the deny rule match nothing and
+    the excluded host stayed testable (fail open). A leading `[` is the opening
+    bracket of an IPv6 literal and is kept; a `[` after a host starts a note.
+    """
+    low = rule.strip()
+    while low:
+        before = low
+        low = low.rstrip(".,; ").rstrip()
+        for opener in ("(", "["):
+            pos = low.find(opener)
+            if pos > 0:                            # a leading '[' is an IPv6 literal
+                low = low[:pos].rstrip()
+        low = re.split(r"[,;]", low, maxsplit=1)[0].rstrip()
+        if low == before:
+            break
+    return low
+
+
 def _normalize_rule(rule, side="in"):
     """Reduce any rule-source form to a host (or keep re:/wildcard/CIDR as-is).
 
@@ -193,10 +217,10 @@ def _normalize_rule(rule, side="in"):
     # Drop userinfo only from the authority (before the first / ? #), never an '@'
     # that sits in a path or query (#277): `.../@internal`, `?u=a@evil.org` are not
     # userinfo and must not re-point the rule at the text after the '@'.
-    authority = re.split(r"[/?#]", low, 1)[0]
+    authority = re.split(r"[/?#]", low, maxsplit=1)[0]
     low = authority.split("@")[-1] + low[len(authority):]
     tok = low.split()[0] if low.split() else low   # a trailing note ('(corp range)') is not the rule
-    low = tok                                       # the note is dropped for every rule form (#277), not just CIDR
+    low = _strip_rule_note(tok)                     # ... even when no space precedes it (`host(corp)`)
     if _is_cidr(low):
         return low
     wild = low.startswith("*.")
@@ -317,7 +341,8 @@ class Scope:
 def _selftest():
     s = Scope(in_scope=["example.com", "*.test.example.com", "10.0.0.0/8",
                         "re:^lab[0-9]+\\.acme\\.io$"],
-              out_of_scope=["admin.example.com", "internal.example.com"])
+              out_of_scope=["admin.example.com", "internal.example.com",
+                            "partner.example.com(lab)", "10.9.0.0/16(corp)"])
     ok = lambda t: s.in_scope_host(t)
     assert ok("https://example.com/login")           # apex
     assert ok("http://api.example.com/x")            # subdomain of bare domain
@@ -326,6 +351,8 @@ def _selftest():
     assert ok("https://lab42.acme.io")               # regex
     assert not ok("https://admin.example.com")       # out-of-scope (deny wins)
     assert not ok("https://internal.example.com/x")  # out-of-scope
+    assert not ok("https://partner.example.com")     # tight trailing note is a note
+    assert not ok("https://10.9.1.1/")               # tight note on a CIDR deny rule
     assert ok("https://test.example.com")            # in scope via bare example.com rule
     assert not ok("https://evil.com")                # default deny
     assert not ok("https://notexample.com")          # suffix-confusion guard
@@ -355,6 +382,27 @@ def _section_of(heading):
         if label.startswith(phrase) or label.endswith(phrase):
             return "in"
     return None
+
+
+def _bracketed_ipv6(token):
+    """True when a scope bullet is a bracketed IPv6 literal, not a placeholder.
+
+    `[2001:db8::1]` and `[2001:db8::1]:443` start with '[' but name a real host,
+    so they must not be skipped as template text — skipping dropped the deny
+    rule and left the address testable.
+    """
+    if not token.startswith("["):
+        return False
+    end = token.find("]")
+    if end < 0:
+        return False
+    if "://" in token[end + 1:]:
+        return False          # a markdown link target, not the asset label
+    try:
+        ipaddress.IPv6Address(token[1:end].split("%")[0])
+        return True
+    except ValueError:
+        return False
 
 
 def _scope_from_md(path):
@@ -401,7 +449,8 @@ def _scope_from_md(path):
             pat = tok[0].strip("`\"'")
             if pat.startswith("**") and pat.endswith("**") and len(pat) > 4:
                 pat = pat[2:-2]   # bullet written in bold, e.g. '**api.example.com**'
-            if not pat or pat.startswith("(") or pat.startswith("["):
+            if not pat or pat.startswith("(") \
+                    or (pat.startswith("[") and not _bracketed_ipv6(pat)):
                 continue          # placeholder text, not a real pattern
             (in_scope if section == "in" else out_scope).append(pat)
     if recon_label and recon_count:

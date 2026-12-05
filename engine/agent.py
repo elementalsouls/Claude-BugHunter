@@ -64,6 +64,11 @@ def run_agent(task, skills_on=False, model="claude-sonnet-4-6", max_turns=40, ti
         return {"result": p.stdout[:300], "error": f"parse:{e}", "duration_s": round(time.time() - t0, 1)}
 
 
+# What a JSON container looks like right after its opening bracket. A bracket
+# not followed by one of these is prose (e.g. "payload {x"), not a container.
+_OPENS_JSON = re.compile(r'\{\s*["}]|\[\s*(?:[\]\[{"0-9-]|true|false|null|NaN|Infinity)')
+
+
 def extract_json(text):
     """Pull the last valid JSON array/object out of an agent reply."""
     if not text:
@@ -84,6 +89,12 @@ def extract_json(text):
     n = len(text)
     while i < n:
         if text[i] in "[{":
+            if not _OPENS_JSON.match(text, i):
+                # Skip a stray bracket in the prose. Treating it as a garbled
+                # container would jump to the next close bracket, which can be
+                # the verdict's own "}", and lose the verdict.
+                i += 1
+                continue
             try:
                 value, end = dec.raw_decode(text, i)
             except (ValueError, RecursionError):
