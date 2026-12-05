@@ -152,7 +152,7 @@ cbh classify "https://api.target.com/v1/users/42?next=https://evil.com"
 
 Two-stage matcher:
 
-1. **URL-pattern triggers** (high confidence) — 18 hand-curated regexes mapping URL shapes to `hunt-*` skill names. Examples:
+1. **URL-pattern triggers** (high confidence) — 19 hand-curated regexes mapping URL shapes to `hunt-*` skill names. Examples:
    - `[?&](url|next|redirect|return)=` → `hunt-ssrf`
    - `/api/users/{id}` → `hunt-idor` + `hunt-api-misconfig`
    - `/graphql` → `hunt-graphql`
@@ -173,8 +173,8 @@ cbh triage findings/idor-2026-05-15.md
 Runs all 7 questions from the `triage-validation` skill against the finding text. Returns:
 
 - **PASS** — all 7 answered with evidence. Eligible for `cbh report`.
-- **DOWNGRADE** — failed Q2 (severity) or Q5 (duplication) only. Continue with tempered severity claim.
-- **KILL** — failed multiple questions OR Q7 matched the never-submit list (self-XSS, missing security headers, etc.). Per `triage-validation` discipline: do not draft the report.
+- **DOWNGRADE** — exactly one question failed, and it was Q2 (severity) or Q5 (duplication). Continue with tempered severity claim.
+- **KILL** — any other failure: a single failed question other than Q2 or Q5 (including Q7 matching the never-submit list: self-XSS, missing security headers, etc.), or two or more failed questions. Per `triage-validation` discipline: do not draft the report.
 
 The gate matches keyword signals per question; absence-of-evidence is treated as "not answered". This catches the most common Phase 2D-verified FP shapes:
 

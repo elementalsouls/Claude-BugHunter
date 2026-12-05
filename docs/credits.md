@@ -10,7 +10,7 @@ This is a **bundle**: skills and commands are vendored directly into `skills/` a
 
 | Category | Count | Source |
 |---|---|---|
-| **Original / personally-curated skills** | 56 | This repo |
+| **Original / personally-curated skills** | 57 | This repo |
 | Community-contributed skills (v3) | 20 | community PRs (e.g. #7) |
 | Vendored foundation skills | 8 | shuvonsec/claude-bug-bounty (MIT) |
 | Vendored slash commands | 12 | shuvonsec/claude-bug-bounty (MIT) |
