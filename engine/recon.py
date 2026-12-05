@@ -431,7 +431,7 @@ def _probe(url, timeout=12, allow=None):
     def one(u):
         try:
             out = subprocess.run(
-                ["curl", "-s", "-m", str(timeout), "-w", "\\n__ST__%{http_code}__LOC__%{redirect_url}", u],
+                ["curl", "-s", "-g", "-m", str(timeout), "-w", "\\n__ST__%{http_code}__LOC__%{redirect_url}", "--", u],
                 capture_output=True, text=True, timeout=timeout + 5).stdout
             if "__ST__" in out:
                 body, meta = out.rsplit("__ST__", 1)

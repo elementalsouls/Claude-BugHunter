@@ -42,7 +42,7 @@ def enumerate_subdomains(apex, log=print):
         names = [x.strip().lower() for x in out.splitlines() if x.strip()]
         subs.update(names)
         log(f"osint: assetfinder -> +{len(names)} name(s)")
-    crt = _run(["curl", "-s", "-m", "25", f"https://crt.sh/?q=%25.{apex}&output=json"], 30)
+    crt = _run(["curl", "-s", "-g", "-m", "25", "--", f"https://crt.sh/?q=%25.{apex}&output=json"], 30)
     try:
         rows = json.loads(crt)
     except (ValueError, TypeError):
@@ -94,7 +94,7 @@ def probe(host, timeout=12, allow=None):
             url = f"{scheme}://{host}/"
             body_path = Path(scratch) / scheme
             for _ in range(MAX_REDIRECTS + 1):
-                out = _run(["curl", "-s", "-m", str(timeout), "-D", "-", "-o", str(body_path), url], timeout + 6)
+                out = _run(["curl", "-s", "-g", "-m", str(timeout), "-D", "-", "-o", str(body_path), "--", url], timeout + 6)
                 codes = re.findall(r'^HTTP/\S+\s+(\d{3})', out, re.M)
                 if not codes:
                     break                               # dead on this scheme — try the next
