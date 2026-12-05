@@ -157,9 +157,10 @@ def record_finding(engagement, host, tech_stack, finding, verdict):
 
 def _parse_key(k):
     """state 'url|param|class' -> (host, vuln_class)."""
-    url, _, rest = k.partition("|")
-    _param, _, cls = rest.partition("|")
-    return _host(url), cls
+    head, _, cls = k.rpartition("|")   # class is the last field, so a '|' in the url can't shift it
+    if "|" not in head:                # fewer than 3 fields: no class
+        head, cls = k, ""
+    return _host(head.partition("|")[0]), cls
 
 
 def _write_rollup(host, tech_stack, tested, confirmed):
