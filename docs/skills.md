@@ -17,7 +17,7 @@ All **85 skills** in the bundle, grouped by domain. Each auto-loads when your pr
 | `hunt-api-misconfig` | Hunt API security misconfiguration — mass assignment, prototype pollution, HTTP verb tampering. | 0 |
 | `hunt-aspnet` | Hunt ASP.NET-specific surface — ViewState deserialization (signed-only vs encrypted), machineKey recovery, dual-parser MAC-bypass anti-pattern, request-validator bypass, trace.axd/elmah.axd disclosure, load-balanced ViewState cross-node… | 5 |
 | `hunt-ato` | Hunt account takeover taxonomy — 9 distinct paths to ATO, plus chains. | 7 |
-| `hunt-auth-bypass` | Hunting skill for auth bypass vulnerabilities. | 12 |
+| `hunt-auth-bypass` | Hunting skill for auth bypass vulnerabilities. | 5 |
 | `hunt-brute-force` | Hunt Missing/Weak Rate Limiting — login brute force, OTP/2FA brute force (10^6 keyspace), password-reset-token brute, credential stuffing, username/email enumeration via error-string / status-code / timing differences, weak password… | 6 |
 | `hunt-business-logic` | Hunting skill for business logic vulnerabilities. | 25 |
 | `hunt-cache-poison` | Hunting skill for cache poison vulnerabilities. | 8 |
