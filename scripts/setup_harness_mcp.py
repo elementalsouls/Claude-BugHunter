@@ -341,25 +341,38 @@ def write_antigravity(cmd, args, env, dry, name="burp"):
     print(f"  ✓ AntiGravity {name} MCP written.")
 
 
+def _safe_write(label, fn, *args, **kwargs):
+    """Run one harness writer; a failure here must not abort the remaining ones."""
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:
+        print(f"  ✗ {label}: {exc.__class__.__name__}: {exc}")
+        return False
+
+
 def _wire(name, cmd, args, env, a, url=None):
     """Write one server into every selected harness. Returns True on a hard failure."""
     source = url if url else f"{cmd} {' '.join(args)}"
     print(f"{name} MCP source: {source}{'  (dry-run)' if a.dry_run else ''}")
     failed = False
     if a.opencode:
-        failed = (write_opencode(cmd, args, env, a.dry_run, name, url) is False) or failed
+        result = _safe_write("OpenCode", write_opencode, cmd, args, env, a.dry_run, name, url)
+        failed = (result is False) or failed
     if a.codex:
-        write_codex(cmd, args, env, a.dry_run, name, url)
+        result = _safe_write("Codex", write_codex, cmd, args, env, a.dry_run, name, url)
+        failed = (result is False) or failed
     if a.hermes:
         if url:
             print(f"  ℹ Hermes: configure the remote URL manually: {url}")
         else:
-            write_hermes(cmd, args, env, a.dry_run, name)
+            result = _safe_write("Hermes", write_hermes, cmd, args, env, a.dry_run, name)
+            failed = (result is False) or failed
     if a.antigravity:
         if url:
             print(f"  ℹ AntiGravity: configure the remote URL manually: {url}")
         else:
-            failed = (write_antigravity(cmd, args, env, a.dry_run, name) is False) or failed
+            result = _safe_write("AntiGravity", write_antigravity, cmd, args, env, a.dry_run, name)
+            failed = (result is False) or failed
     return failed
 
 
