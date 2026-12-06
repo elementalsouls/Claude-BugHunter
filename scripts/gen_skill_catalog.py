@@ -28,7 +28,7 @@ GROUPS = [
     ("Recon & OSINT", lambda n: "osint" in n or "recon" in n or n == "security-arsenal"),
     ("Methodology & mindset", lambda n: n in {
         "bb-methodology", "bug-bounty", "bb-local-toolkit", "redteam-mindset",
-        "regression-hunting"}),
+        "regression-hunting", "exploit-research"}),
     ("Reporting & validation", lambda n: n in {
         "report-writing", "triage-validation", "bugcrowd-reporting", "evidence-hygiene",
         "redteam-report-template", "mid-engagement-ir-detection", "exploit-completion"}),
