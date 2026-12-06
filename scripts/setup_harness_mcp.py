@@ -27,7 +27,7 @@ Schema notes (verified against each tool's docs, mid-2026):
                  command + the Hermes MCP guide instead of blind-writing YAML.
   - AntiGravity  ~/.gemini/config/mcp_config.json  →  mcpServers.<name> = {command: "...", args: [...]}         (JSON — written here)
 """
-import argparse, json, os, re, shutil, sys, time
+import argparse, itertools, json, os, re, shutil, sys, time
 
 CLAUDE_JSON = os.path.expanduser("~/.claude.json")
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -92,9 +92,15 @@ def hackerone_source():
     return "python3", [server], env
 
 
+_BACKUP_SEQ = itertools.count(1)
+
+
 def backup(path):
     if os.path.exists(path):
-        b = f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}"
+        # Timestamp alone collides when two servers are wired in the same
+        # second, overwriting the first (pre-install) backup with a mid-run
+        # snapshot. Add a per-run sequence so every write keeps its own copy.
+        b = f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}-{next(_BACKUP_SEQ):03d}"
         shutil.copy2(path, b)
         print(f"    ↺ backed up {path} → {b}")
 
