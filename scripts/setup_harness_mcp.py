@@ -27,7 +27,7 @@ Schema notes (verified against each tool's docs, mid-2026):
                  command + the Hermes MCP guide instead of blind-writing YAML.
   - AntiGravity  ~/.gemini/config/mcp_config.json  →  mcpServers.<name> = {command: "...", args: [...]}         (JSON — written here)
 """
-import argparse, json, os, shutil, sys, time
+import argparse, json, os, re, shutil, sys, time
 
 CLAUDE_JSON = os.path.expanduser("~/.claude.json")
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -183,6 +183,42 @@ def write_codex(cmd, args, env, dry, name="burp", url=None):
     print(f"  ✓ Codex {name} MCP appended.  (alt: `codex mcp add {name} -- " + " ".join([cmd] + args) + "`)")
 
 
+def _hermes_mcp_server_state(existing, name):
+    """Return (has_mcp_servers, has_named_server) for a Hermes config.yaml string."""
+    in_mcp = False
+    has_mcp = False
+    server_indent = None
+    for raw_line in existing.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        if not in_mcp:
+            m = re.match(r"^mcp_servers\s*:(.*)$", raw_line)
+            if m:
+                has_mcp = True
+                in_mcp = True
+                rest = m.group(1).strip()
+                if rest and not rest.startswith("#"):
+                    if re.search(rf"(?<![\w-])(['\"]?){re.escape(name)}\1\s*:", rest):
+                        return True, True
+                    in_mcp = False
+            continue
+        if indent == 0:
+            break
+        if server_indent is None:
+            server_indent = indent
+        if indent == server_indent:
+            m = re.match(r"^([^:#\s][^:]*?)\s*:(?:\s|$)", stripped)
+            if m:
+                key = m.group(1).strip()
+                if len(key) >= 2 and key[0] == key[-1] and key[0] in ("'", '"'):
+                    key = key[1:-1]
+                if key == name:
+                    return True, True
+    return has_mcp, False
+
+
 def write_hermes(cmd, args, env, dry, name="burp"):
     # Hermes schema (verified): top-level `mcp_servers: <name>: {command, args, env}`.
     # No PyYAML dependency, so we only WRITE when we can do it safely (append a new
@@ -197,8 +233,8 @@ def write_hermes(cmd, args, env, dry, name="burp"):
             body.append(f"      {k}: {json.dumps(str(v))}")
     block = "\n" + "\n".join(body) + "\n"
     existing = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
-    has_mcp = existing.startswith("mcp_servers:") or "\nmcp_servers:" in existing
-    if has_mcp and f"{name}:" in existing:
+    has_mcp, has_server = _hermes_mcp_server_state(existing, name)
+    if has_server:
         print(f"  = Hermes: {name} already in mcp_servers (no change).")
         return
     if has_mcp:
