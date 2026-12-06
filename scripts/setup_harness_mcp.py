@@ -159,34 +159,91 @@ def write_opencode(cmd, args, env, dry, name="burp", url=None):
     print(f"  ✓ OpenCode {name} MCP written.")
 
 
+def _codex_existing_span(text, name):
+    """Find an existing mcp_servers.<name> definition in a Codex TOML string.
+
+    Returns (start, end) line indices for either a [mcp_servers.<name>] section
+    (including its sub-tables) or an inline ``name = {...}`` entry under
+    [mcp_servers], or None when the server is not defined.
+    """
+    lines = text.splitlines()
+    section = f"mcp_servers.{name}"
+    sub_prefix = section + "."
+    in_root = False
+    for i, raw in enumerate(lines):
+        s = raw.strip()
+        if s.startswith("[") and "]" in s:
+            header = s[1:s.index("]")].strip()
+            if header == "mcp_servers":
+                in_root = True
+                continue
+            if header == section or header.startswith(sub_prefix):
+                j = i + 1
+                while j < len(lines):
+                    t = lines[j].strip()
+                    if t.startswith("[") and "]" in t:
+                        h = t[1:t.index("]")].strip()
+                        if h == section or h.startswith(sub_prefix):
+                            j += 1
+                            continue
+                        break
+                    j += 1
+                return i, j
+            in_root = False
+            continue
+        if in_root and re.match(rf"(['\"]?){re.escape(name)}\1\s*=", s):
+            return i, i + 1
+    return None
+
+
 def write_codex(cmd, args, env, dry, name="burp", url=None):
     path = os.path.expanduser("~/.codex/config.toml")
     existing = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
-    if f"[mcp_servers.{name}]" in existing:
-        print(f"  = Codex: [mcp_servers.{name}] already present (no change).")
-        return
+    lines = []
     if url:
-        lines = ["", f"[mcp_servers.{name}]", f"url = {toml_str(url)}"]
+        lines = [f"[mcp_servers.{name}]", f"url = {toml_str(url)}"]
     else:
-        lines = ["", f"[mcp_servers.{name}]", f"command = {toml_str(cmd)}",
+        lines = [f"[mcp_servers.{name}]", f"command = {toml_str(cmd)}",
                  "args = [" + ", ".join(toml_str(a) for a in args) + "]"]
     if env:
-        lines.append("")
-        lines.append(f"[mcp_servers.{name}.env]")
+        lines.extend(["", f"[mcp_servers.{name}.env]"])
         for k, v in env.items():
             lines.append(f"{toml_str(k)} = {toml_str(str(v))}")
-    block = "\n".join(lines) + "\n"
-    print(f"  → Codex: append [mcp_servers.{name}] to {path}")
+    block = "\n".join(lines)
+
+    span = _codex_existing_span(existing, name)
+    if span is not None:
+        old = [l.strip() for l in existing.splitlines()[span[0]:span[1]] if l.strip()]
+        new = [l.strip() for l in lines if l.strip()]
+        if old == new:
+            print(f"  = Codex: [mcp_servers.{name}] already configured (no change).")
+            return
+        print(f"  → Codex: update [mcp_servers.{name}] in {path}")
+    else:
+        print(f"  → Codex: append [mcp_servers.{name}] to {path}")
     if dry:
         print("      [dry-run]\n" + "\n".join("        " + l for l in block.splitlines()))
         return
+
     os.makedirs(os.path.dirname(path), exist_ok=True)
     backup(path)
-    with open(path, "a", encoding="utf-8") as f:
-        if existing and not existing.endswith("\n"):
-            f.write("\n")
-        f.write(block)
-    print(f"  ✓ Codex {name} MCP appended.  (alt: `codex mcp add {name} -- " + " ".join([cmd] + args) + "`)")
+    current = existing.splitlines()
+    if span is not None:
+        start, end = span
+        current[start:end] = lines
+        text = "\n".join(current)
+        if text:
+            text += "\n"
+    else:
+        text = existing
+        if text and not text.endswith("\n"):
+            text += "\n"
+        if text:
+            text += "\n"
+        text += block + "\n"
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    print(f"  ✓ Codex {name} MCP written.  (alt: `codex mcp add {name} -- " + " ".join([cmd] + args) + "`)")
 
 
 def _hermes_mcp_server_state(existing, name):
