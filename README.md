@@ -332,6 +332,7 @@ Operational tradecraft accumulated across bug-bounty engagements and authorized 
 - [PortSwigger Burp Suite + MCP Server extension](https://portswigger.net/burp)
 - [ProjectDiscovery](https://github.com/projectdiscovery) — subfinder · dnsx · httpx · katana · nuclei
 - [SecLists](https://github.com/danielmiessler/SecLists) · [Assetnote Wordlists](https://wordlists.assetnote.io/)
+- [CISA KEV and NVD CVE Vulnerability MCP](https://www.mcpstamp.com/free-servers/cisa-kev-nvd-cve-vulnerability-mcp/) - Free MCP server for CISA KEV and NVD CVE lookups with no API key
 
 ## License
 
