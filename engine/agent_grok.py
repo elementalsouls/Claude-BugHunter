@@ -64,7 +64,7 @@ TOOLS = [{
     "function": {
         "name": "run_shell",
         "description": (
-            "Run ONE read-only shell command and get its stdout/stderr. Allowed programs: "
+            "Run ONE read-only command (argv list, no shell) and get its stdout/stderr. Allowed programs: "
             "curl, python3, jq, openssl, base64. Use curl for HTTP requests. No other "
             "programs, no shell pipelines to disallowed programs, no state-changing actions."
         ),
@@ -108,10 +108,17 @@ def _run_shell(command, deadline):
         return "REFUSED: engagement time budget exhausted."
     timeout = min(SHELL_CMD_TIMEOUT, int(remaining))
     try:
-        p = subprocess.run(command, shell=True, capture_output=True, text=True,
+        # shell=False: pass argv list so attacker-controlled content cannot inject
+        # shell metacharacters (closes the GHSA-pmmw class reintroduced by shell=True).
+        argv = shlex.split(command, posix=True)
+        if not argv or os.path.basename(argv[0]) not in ALLOWED_PROGRAMS:
+            return "REFUSED: invalid or disallowed command."
+        p = subprocess.run(argv, shell=False, capture_output=True, text=True,
                            timeout=timeout)
     except subprocess.TimeoutExpired:
         return f"ERROR: command timed out after {timeout}s."
+    except ValueError as e:
+        return f"REFUSED: could not parse command: {e}"
     except Exception as e:  # pragma: no cover - defensive
         return f"ERROR: {e}"
     out = (p.stdout or "") + (("\n[stderr]\n" + p.stderr) if p.stderr else "")
