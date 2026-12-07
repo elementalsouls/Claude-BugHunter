@@ -155,10 +155,12 @@ def run_h1(params: dict) -> dict:
 
     query = (params.get("query") or "").strip()
     if query:
-        cmd += ["--query", query]
+        # Single-argv "--opt=value" form: a value that starts with "-" must not be
+        # parsed by the child as an option of its own.
+        cmd += [f"--query={query}"]
     program = (params.get("program") or "").strip()
     if program:
-        cmd += ["--program", program]
+        cmd += [f"--program={program}"]
 
     try:
         pages = max(1, min(int(params.get("pages", 3)), 20))
@@ -171,8 +173,13 @@ def run_h1(params: dict) -> dict:
     cmd += ["--pages", str(pages), "--limit", str(limit)]
 
     severities = params.get("severities") or []
-    if isinstance(severities, list) and severities:
-        cmd += ["--severity", *[str(s) for s in severities]]
+    if isinstance(severities, list):
+        # --severity takes several values, so the joined form is not available;
+        # pass only the levels the child accepts so no value can read as an option.
+        levels = [v for v in (str(s).strip().lower() for s in severities)
+                  if v in ("none", "low", "medium", "high", "critical")]
+        if levels:
+            cmd += ["--severity", *levels]
 
     try:
         proc = subprocess.run(

@@ -295,6 +295,25 @@ class OtherPlatformTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             si.program_from_json({"hello": "world"})
 
+    def test_scope_entries_that_are_not_objects_are_rejected(self):
+        # A bare list of strings is a plausible hand-written scope; it used to
+        # escape as an AttributeError traceback instead of the importer's ValueError.
+        bad = [
+            {"in_scope": ["a.example.com"]},
+            {"out_of_scope": [None]},
+            {"in_scope": "a.example.com"},
+            {"in_scope": {"asset_identifier": "a.example.com"}},
+            {"targets": {"in_scope": ["a.example.com"]},
+             "url": "https://hackerone.com/acme"},
+            {"targets": ["x"]},
+            {"targets": "x"},
+        ]
+        for payload in bad:
+            with self.subTest(payload=payload):
+                with self.assertRaises(ValueError) as cm:
+                    si.program_from_json(payload)
+                self.assertIn("scope", str(cm.exception))
+
 
 class TruncationTests(unittest.TestCase):
     """A HackerOne export that says it returned fewer assets than the program has
@@ -539,6 +558,15 @@ class CliTests(unittest.TestCase):
             code, out, _ = self.run_cli("scope", "import", "h1:acme", "--data", str(dump))
             self.assertEqual(code, 0)
             self.assertTrue(out.startswith("# Scope — Acme"))
+
+    def test_malformed_scope_entries_are_a_clean_cli_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "scope.json"
+            src.write_text(json.dumps({"in_scope": ["a.example.com"]}), encoding="utf-8")
+            code, _, err = self.run_cli("scope", "import", "--json", str(src))
+        self.assertEqual(code, 1)
+        self.assertIn("[error]", err)
+        self.assertNotIn("Traceback", err)
 
     def test_source_errors(self):
         self.assertEqual(self.run_cli("scope", "import")[0], 2)
