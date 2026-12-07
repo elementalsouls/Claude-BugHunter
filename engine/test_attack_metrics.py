@@ -89,5 +89,40 @@ class LeakProofTests(_Store):
         self.assertFalse(AM.update("api.victim.co.uk", "idor", attempts=1))
 
 
+class StackSigTests(_Store):
+    """_stack_sig turns the raw fingerprints recon stores into generic tech names."""
+
+    def test_header_and_httpx_values_reduce_to_tech_names(self):
+        cases = {
+            ("nginx/1.18.0",): "nginx",
+            ("Microsoft-IIS/10.0", "ASP.NET"): "asp.net|microsoft-iis",
+            ("Apache/2.4.41 (Ubuntu)", "PHP/8.1.2"): "apache|php",
+            ("Nginx:1.18.0", "PHP:8.1"): "nginx|php",
+            ("Amazon Web Services", "HSTS"): "amazon-web-services|hsts",
+            ("PHP 8.1",): "php",
+            ("cloudflare", "Next.js"): "cloudflare|next.js",
+        }
+        for tech, sig in cases.items():
+            with self.subTest(tech=tech):
+                self.assertEqual(AM._stack_sig(list(tech)), sig)
+                self.assertTrue(AM._generic(sig, "stack"))
+
+    def test_same_tech_different_versions_share_a_signature(self):
+        self.assertEqual(AM._stack_sig(["nginx/1.18.0"]), AM._stack_sig(["nginx/1.25.3"]))
+
+    def test_target_shaped_tokens_are_dropped_not_stored(self):
+        sig = AM._stack_sig(["nginx/1.18.0", "api.victim.co.uk", "10.0.0.5", "a b@c"])
+        self.assertEqual(sig, "nginx")
+
+    def test_run_with_versioned_server_header_is_recorded(self):
+        # A real recon stack used to be refused whole, so --use-metrics never recorded.
+        sig = AM._stack_sig(["nginx/1.18.0", "PHP/8.1.2"])
+        AM.update_from_run(sig, ["http://a.example/x?id=1|id|idor"], [{"vuln_class": "idor"}])
+        ranked = AM.rank(AM._stack_sig(["nginx/1.25.3", "PHP/8.2.0"]))
+        self.assertEqual([(r["vuln_class"], r["attempts"], r["successes"]) for r in ranked],
+                         [("idor", 1, 1)])
+        self.assertNotIn("a.example", self._file())
+
+
 if __name__ == "__main__":
     unittest.main()

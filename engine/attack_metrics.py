@@ -81,8 +81,26 @@ def _generic(tok, kind):
     return False
 
 
+# Recon stores raw fingerprints: header values ("nginx/1.18.0", "Microsoft-IIS/10.0",
+# "Apache/2.4.41 (Ubuntu)") and httpx -td names ("Nginx:1.18.0", "Amazon Web Services").
+# The name ends at the first "/", ":" or "(" or at a space before a version number.
+_TECH_NAME_END = re.compile(r"[/:(]|\s+v?\d")
+
+
+def _tech_token(raw):
+    """Reduce one raw fingerprint to a generic tech name, or "" to drop it.
+
+    "nginx/1.18.0" -> "nginx", "Nginx:1.18.0" -> "nginx",
+    "Amazon Web Services" -> "amazon-web-services". A value that is still not a
+    generic token afterwards (a hostname, an IP) is dropped, never stored.
+    """
+    name = _TECH_NAME_END.split(str(raw), 1)[0].strip().lower()
+    name = re.sub(r"\s+", "-", name)
+    return name if _generic(name, "stack") else ""
+
+
 def _stack_sig(tech_stack):
-    return "|".join(sorted({t.lower() for t in (tech_stack or []) if t}))
+    return "|".join(sorted({tok for tok in map(_tech_token, tech_stack or []) if tok}))
 
 
 def _load(path):
