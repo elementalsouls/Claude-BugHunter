@@ -405,6 +405,64 @@ def _bracketed_ipv6(token):
         return False
 
 
+_OUT_BULLET = re.compile(r"^(?:[-*+]|\d+[.)])\s+(\S.*)$")
+_MD_LINK = re.compile(r"^\[([^\]]*)\]\(\s*<?([^)\s>]*)(?:[\s>][^)]*)?\)")
+_HOST_RULE = re.compile(r"(\*\.)?[a-z0-9_.-]+")
+
+
+def _out_bullet_rules(body):
+    """Deny rules from one out-of-scope bullet (`(rules, problem)`).
+
+    A deny rule that is dropped or mangled leaves the host in scope, so this
+    reads the markdown forms people actually write for an exclusion: a link
+    (`[host](https://host)`, the label if it is a host, else the target), `<host>`, `~~host~~`, `**host**`,
+    `(host)`, a leading `//` or `scheme:/`, and comma lists (`a,b` or `a, b`).
+    `problem` is set when something is skipped that was not a placeholder, so
+    the caller can warn instead of dropping it silently.
+    """
+    link = _MD_LINK.match(body)
+    if link:
+        text = link.group(1).strip()      # the label if it names a host, else the target
+        cands = [text if re.search(r"[.:]", text) and not re.search(r"\s", text) else link.group(2)]
+    else:
+        words = body.split()
+        cands = words[:1]
+        while cands[-1].endswith(",") and len(cands) < len(words):
+            cands.append(words[len(cands)])
+
+    def unwrap(text):
+        c, paren = text.strip().rstrip(".,;"), False
+        while c:
+            before = c
+            for a, b in (("**", "**"), ("~~", "~~"), ("<", ">"), ("`", "`"), ('"', '"'), ("'", "'"), ("(", ")")):
+                if len(c) > len(a) + len(b) and c.startswith(a) and c.endswith(b):
+                    c, paren = c[len(a):-len(b)].strip(), paren or a == "("
+            if c == before:
+                break
+        return c, paren
+
+    rules, problem = [], None
+    for cand in cands:
+        whole, wparen = unwrap(cand)          # unwrap first: a wrapped `re:` may hold a ','
+        for part in ([whole] if whole[:3].lower() == "re:" else re.split(r"[,;]", whole)):
+            c, paren = unwrap(part)
+            paren = paren or wparen
+            if not c or (c[0] in "([" and not _bracketed_ipv6(c)) or (paren and not re.search(r"[.:]", c)):
+                continue                      # placeholder text ('(none)', '[TBD]'), not a rule
+            if rules and not re.search(r"[.:*]", c):
+                continue                      # a trailing word after the host ('10.0.0.0/16,corp')
+            if "://" not in c:                # `//host` and `http:/host` are typos for a URL
+                c = re.sub(r"^(?://+|[a-z][a-z0-9+.-]*:/)", "", c, flags=re.I)
+            norm = _normalize_rule(c, "out")
+            if norm[:3].lower() == "re:" or _is_cidr(norm) or _HOST_RULE.fullmatch(norm) \
+                    or re.fullmatch(r"[0-9a-f:.]+", norm):
+                if c not in rules:
+                    rules.append(c)
+            else:
+                problem = problem or part
+    return rules, problem
+
+
 def _scope_from_md(path):
     """Build a Scope from a scaffolded scope.md (the `hunt` template).
 
@@ -418,6 +476,7 @@ def _scope_from_md(path):
     """
     in_scope, out_scope, section = [], [], None
     recon_hits, recon_label, recon_count = [], None, 0
+    skipped_out = []
     with open(path, encoding="utf-8") as fh:
         for line in fh:
             low = line.strip().lower()
@@ -437,6 +496,14 @@ def _scope_from_md(path):
                 # deeper sub-headings (### Web, #### APIs) keep the current section
                 continue
             s = line.strip()
+            if section == "out":
+                m = _OUT_BULLET.match(s)
+                if m:
+                    rules, problem = _out_bullet_rules(m.group(1))
+                    out_scope.extend(rules)
+                    if problem:
+                        skipped_out.append(problem)
+                continue
             if not (s.startswith("- ") or s.startswith("* ")):
                 continue
             if not section:
@@ -452,10 +519,14 @@ def _scope_from_md(path):
             if not pat or pat.startswith("(") \
                     or (pat.startswith("[") and not _bracketed_ipv6(pat)):
                 continue          # placeholder text, not a real pattern
-            (in_scope if section == "in" else out_scope).append(pat)
+            in_scope.append(pat)
     if recon_label and recon_count:
         recon_hits.append((recon_label, recon_count))
     scope = Scope(in_scope=in_scope, out_of_scope=out_scope, name=path)
+    for item in skipped_out:
+        scope.warnings.append(
+            f"out-of-scope bullet {item!r} is not a host, URL, CIDR or regex — "
+            f"no deny rule was made for it; rewrite it as a plain host")
     for label, n in recon_hits:
         scope.warnings.append(
             f"{n} recon-seeded host(s) found under {label!r} — "
