@@ -486,11 +486,29 @@ class Engine:
         # store from the ledger; aggregates this run BY CLASS for cross-target ranking.
         if not self.mock and self.use_metrics:
             try:
-                attack_metrics.update_from_run(attack_metrics._stack_sig(self._tech()),
-                                               self.eng.state["tested"], self.eng.state["confirmed"])
+                self._update_metrics()
             except Exception as e:
                 self.eng.log(f"metrics: update skipped ({e})")
         return path
+
+    def _update_metrics(self):
+        """Feed the metrics store only what earlier runs of this engagement have not.
+
+        state["tested"] and state["confirmed"] are cumulative across resumed runs,
+        but the store adds whatever it is given. Remember which tested keys and
+        which confirmed findings were already counted, so a resumed run (or a
+        report-only rerun) never adds them a second time."""
+        st = self.eng.state
+        done = st.setdefault("metrics_counted", {"tested": [], "confirmed": []})
+        seen_t, seen_c = set(done["tested"]), set(done["confirmed"])
+        new_t = [k for k in st["tested"] if k not in seen_t]
+        new_c = [f for f in st["confirmed"] if self.eng._key(f) not in seen_c]
+        if not new_t and not new_c:
+            return
+        if attack_metrics.update_from_run(attack_metrics._stack_sig(self._tech()), new_t, new_c):
+            done["tested"] += new_t
+            done["confirmed"] += [self.eng._key(f) for f in new_c if self.eng._key(f) not in seen_c]
+            self.eng.save()
 
     def run(self, phases):
         for ph in ALL_PHASES:

@@ -138,9 +138,15 @@ def update_from_run(stack_sig, tested_keys, confirmed, cost_total=0.0):
     tried = Counter(k.rsplit("|", 1)[-1] for k in tested_keys if k.rsplit("|", 1)[-1])
     won = Counter(f.get("vuln_class", "") for f in confirmed if f.get("vuln_class"))
     n = sum(tried.values()) or 1
-    for cls, attempts in tried.items():
-        update(stack_sig, cls, attempts=attempts, successes=won.get(cls, 0),
-               cost=cost_total * attempts / n)
+    ok = True
+    # A success can arrive without a matching attempt in this batch: the engine
+    # passes only what it has not counted before, and a finding tested on one run
+    # may only pass validation on a later, resumed run.
+    for cls in sorted(set(tried) | set(won)):
+        attempts = tried.get(cls, 0)
+        ok = update(stack_sig, cls, attempts=attempts, successes=won.get(cls, 0),
+                    cost=cost_total * attempts / n) and ok
+    return ok
 
 
 def rank(stack_sig, min_attempts=1):
