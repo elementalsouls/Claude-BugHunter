@@ -27,7 +27,7 @@ Schema notes (verified against each tool's docs, mid-2026):
                  command + the Hermes MCP guide instead of blind-writing YAML.
   - AntiGravity  ~/.gemini/config/mcp_config.json  →  mcpServers.<name> = {command: "...", args: [...]}         (JSON — written here)
 """
-import argparse, json, os, shutil, sys, time
+import argparse, itertools, json, os, re, shutil, sys, time
 
 CLAUDE_JSON = os.path.expanduser("~/.claude.json")
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -92,9 +92,15 @@ def hackerone_source():
     return "python3", [server], env
 
 
+_BACKUP_SEQ = itertools.count(1)
+
+
 def backup(path):
     if os.path.exists(path):
-        b = f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}"
+        # Timestamp alone collides when two servers are wired in the same
+        # second, overwriting the first (pre-install) backup with a mid-run
+        # snapshot. Add a per-run sequence so every write keeps its own copy.
+        b = f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}-{next(_BACKUP_SEQ):03d}"
         shutil.copy2(path, b)
         print(f"    ↺ backed up {path} → {b}")
 
@@ -153,34 +159,127 @@ def write_opencode(cmd, args, env, dry, name="burp", url=None):
     print(f"  ✓ OpenCode {name} MCP written.")
 
 
+def _codex_existing_span(text, name):
+    """Find an existing mcp_servers.<name> definition in a Codex TOML string.
+
+    Returns (start, end) line indices for either a [mcp_servers.<name>] section
+    (including its sub-tables) or an inline ``name = {...}`` entry under
+    [mcp_servers], or None when the server is not defined.
+    """
+    lines = text.splitlines()
+    section = f"mcp_servers.{name}"
+    sub_prefix = section + "."
+    in_root = False
+    for i, raw in enumerate(lines):
+        s = raw.strip()
+        if s.startswith("[") and "]" in s:
+            header = s[1:s.index("]")].strip()
+            if header == "mcp_servers":
+                in_root = True
+                continue
+            if header == section or header.startswith(sub_prefix):
+                j = i + 1
+                while j < len(lines):
+                    t = lines[j].strip()
+                    if t.startswith("[") and "]" in t:
+                        h = t[1:t.index("]")].strip()
+                        if h == section or h.startswith(sub_prefix):
+                            j += 1
+                            continue
+                        break
+                    j += 1
+                return i, j
+            in_root = False
+            continue
+        if in_root and re.match(rf"(['\"]?){re.escape(name)}\1\s*=", s):
+            return i, i + 1
+    return None
+
+
 def write_codex(cmd, args, env, dry, name="burp", url=None):
     path = os.path.expanduser("~/.codex/config.toml")
     existing = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
-    if f"[mcp_servers.{name}]" in existing:
-        print(f"  = Codex: [mcp_servers.{name}] already present (no change).")
-        return
+    lines = []
     if url:
-        lines = ["", f"[mcp_servers.{name}]", f"url = {toml_str(url)}"]
+        lines = [f"[mcp_servers.{name}]", f"url = {toml_str(url)}"]
     else:
-        lines = ["", f"[mcp_servers.{name}]", f"command = {toml_str(cmd)}",
+        lines = [f"[mcp_servers.{name}]", f"command = {toml_str(cmd)}",
                  "args = [" + ", ".join(toml_str(a) for a in args) + "]"]
     if env:
-        lines.append("")
-        lines.append(f"[mcp_servers.{name}.env]")
+        lines.extend(["", f"[mcp_servers.{name}.env]"])
         for k, v in env.items():
             lines.append(f"{toml_str(k)} = {toml_str(str(v))}")
-    block = "\n".join(lines) + "\n"
-    print(f"  → Codex: append [mcp_servers.{name}] to {path}")
+    block = "\n".join(lines)
+
+    span = _codex_existing_span(existing, name)
+    if span is not None:
+        old = [l.strip() for l in existing.splitlines()[span[0]:span[1]] if l.strip()]
+        new = [l.strip() for l in lines if l.strip()]
+        if old == new:
+            print(f"  = Codex: [mcp_servers.{name}] already configured (no change).")
+            return
+        print(f"  → Codex: update [mcp_servers.{name}] in {path}")
+    else:
+        print(f"  → Codex: append [mcp_servers.{name}] to {path}")
     if dry:
         print("      [dry-run]\n" + "\n".join("        " + l for l in block.splitlines()))
         return
+
     os.makedirs(os.path.dirname(path), exist_ok=True)
     backup(path)
-    with open(path, "a", encoding="utf-8") as f:
-        if existing and not existing.endswith("\n"):
-            f.write("\n")
-        f.write(block)
-    print(f"  ✓ Codex {name} MCP appended.  (alt: `codex mcp add {name} -- " + " ".join([cmd] + args) + "`)")
+    current = existing.splitlines()
+    if span is not None:
+        start, end = span
+        current[start:end] = lines
+        text = "\n".join(current)
+        if text:
+            text += "\n"
+    else:
+        text = existing
+        if text and not text.endswith("\n"):
+            text += "\n"
+        if text:
+            text += "\n"
+        text += block + "\n"
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    print(f"  ✓ Codex {name} MCP written.  (alt: `codex mcp add {name} -- " + " ".join([cmd] + args) + "`)")
+
+
+def _hermes_mcp_server_state(existing, name):
+    """Return (has_mcp_servers, has_named_server) for a Hermes config.yaml string."""
+    in_mcp = False
+    has_mcp = False
+    server_indent = None
+    for raw_line in existing.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        if not in_mcp:
+            m = re.match(r"^mcp_servers\s*:(.*)$", raw_line)
+            if m:
+                has_mcp = True
+                in_mcp = True
+                rest = m.group(1).strip()
+                if rest and not rest.startswith("#"):
+                    if re.search(rf"(?<![\w-])(['\"]?){re.escape(name)}\1\s*:", rest):
+                        return True, True
+                    in_mcp = False
+            continue
+        if indent == 0:
+            break
+        if server_indent is None:
+            server_indent = indent
+        if indent == server_indent:
+            m = re.match(r"^([^:#\s][^:]*?)\s*:(?:\s|$)", stripped)
+            if m:
+                key = m.group(1).strip()
+                if len(key) >= 2 and key[0] == key[-1] and key[0] in ("'", '"'):
+                    key = key[1:-1]
+                if key == name:
+                    return True, True
+    return has_mcp, False
 
 
 def write_hermes(cmd, args, env, dry, name="burp"):
@@ -197,8 +296,8 @@ def write_hermes(cmd, args, env, dry, name="burp"):
             body.append(f"      {k}: {json.dumps(str(v))}")
     block = "\n" + "\n".join(body) + "\n"
     existing = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
-    has_mcp = existing.startswith("mcp_servers:") or "\nmcp_servers:" in existing
-    if has_mcp and f"{name}:" in existing:
+    has_mcp, has_server = _hermes_mcp_server_state(existing, name)
+    if has_server:
         print(f"  = Hermes: {name} already in mcp_servers (no change).")
         return
     if has_mcp:
@@ -242,25 +341,38 @@ def write_antigravity(cmd, args, env, dry, name="burp"):
     print(f"  ✓ AntiGravity {name} MCP written.")
 
 
+def _safe_write(label, fn, *args, **kwargs):
+    """Run one harness writer; a failure here must not abort the remaining ones."""
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:
+        print(f"  ✗ {label}: {exc.__class__.__name__}: {exc}")
+        return False
+
+
 def _wire(name, cmd, args, env, a, url=None):
     """Write one server into every selected harness. Returns True on a hard failure."""
     source = url if url else f"{cmd} {' '.join(args)}"
     print(f"{name} MCP source: {source}{'  (dry-run)' if a.dry_run else ''}")
     failed = False
     if a.opencode:
-        failed = (write_opencode(cmd, args, env, a.dry_run, name, url) is False) or failed
+        result = _safe_write("OpenCode", write_opencode, cmd, args, env, a.dry_run, name, url)
+        failed = (result is False) or failed
     if a.codex:
-        write_codex(cmd, args, env, a.dry_run, name, url)
+        result = _safe_write("Codex", write_codex, cmd, args, env, a.dry_run, name, url)
+        failed = (result is False) or failed
     if a.hermes:
         if url:
             print(f"  ℹ Hermes: configure the remote URL manually: {url}")
         else:
-            write_hermes(cmd, args, env, a.dry_run, name)
+            result = _safe_write("Hermes", write_hermes, cmd, args, env, a.dry_run, name)
+            failed = (result is False) or failed
     if a.antigravity:
         if url:
             print(f"  ℹ AntiGravity: configure the remote URL manually: {url}")
         else:
-            failed = (write_antigravity(cmd, args, env, a.dry_run, name) is False) or failed
+            result = _safe_write("AntiGravity", write_antigravity, cmd, args, env, a.dry_run, name)
+            failed = (result is False) or failed
     return failed
 
 
