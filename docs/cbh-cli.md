@@ -197,6 +197,8 @@ Parses the finding's YAML frontmatter + section headings, emits a platform-speci
 - **Intigriti** — common template + CVSS 3.1 vector slot.
 - **Immunefi** — Foundry-PoC-required structure; `forge test --match-test` invocation pre-filled.
 
+Recognised `##` headings: Summary / Description; Steps / Reproduction / Proof of Concept / PoC; Impact; Remediation / Fix / Mitigation / Recommendations. A heading may add words after the keyword (`## Steps to reproduce`) and one qualifier before it (`## Recommended Fix`, `## Suggested remediation`), so the report-writing skill's templates and a `cbh report` draft both parse.
+
 The draft will have `(fill in)` placeholders wherever the finding text didn't include the relevant section. **The CLI never invents content** — the operator owns each placeholder.
 
 ### `cbh scope import <program> [-o scope.md]` — program scope → `scope.md`
