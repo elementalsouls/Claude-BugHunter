@@ -396,6 +396,18 @@ def classify(raw, asset_type, side, host_typed=None):
 # ============================================================
 # Platform records -> Program
 # ============================================================
+def _scope_list(container, key, where):
+    """`container[key]` as a list of JSON objects. Hand-written or truncated scope
+    JSON often has plain strings there; reject it with the importer's ValueError
+    instead of letting `.get` raise an AttributeError traceback."""
+    items = container.get(key) or []
+    if not isinstance(items, list) or not all(isinstance(t, dict) for t in items):
+        raise ValueError(f'{where}: "{key}" must be a list of scope objects '
+                         f'(e.g. {{"asset_identifier": "app.example.com", "asset_type": "URL"}}), '
+                         f'not plain values')
+    return items
+
+
 def _h1_entry(t, side):
     e = classify(t.get("asset_identifier"), t.get("asset_type"), side)
     e.bounty = t.get("eligible_for_bounty")
@@ -408,10 +420,13 @@ def program_from_record(platform, rec):
     """One bounty-targets-data program record -> Program."""
     platform = PLATFORMS.get(platform, platform)
     targets = rec.get("targets") or {}
+    if not isinstance(targets, dict):
+        raise ValueError('program record: "targets" must be an object with in_scope / '
+                         'out_of_scope scope lists, not plain values')
     p = Program(platform=platform, handle=_record_handle(platform, rec),
                 name=_one_line(rec.get("name") or "", 120), url=rec.get("url") or "")
     for key, side in (("in_scope", "in"), ("out_of_scope", "out")):
-        for t in targets.get(key) or []:
+        for t in _scope_list(targets, key, "program record targets"):
             if platform == "hackerone":
                 # HackerOne marks out-of-scope assets with eligible_for_submission=false.
                 s = "out" if t.get("eligible_for_submission") is False else side
@@ -491,7 +506,7 @@ def program_from_json(obj, ref="", allow_partial=False):
                 url=f"https://hackerone.com/{urllib.parse.quote(handle, safe='')}",
                 partial=truncated, scope_total=total, scope_returned=returned)
     for key, side in (("in_scope", "in"), ("out_of_scope", "out")):
-        for t in obj.get(key) or []:
+        for t in _scope_list(obj, key, "scope JSON"):
             s = "out" if t.get("eligible_for_submission") is False else side
             p.entries.append(_h1_entry(t, s))
     if obj.get("policy"):
