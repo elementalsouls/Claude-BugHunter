@@ -297,7 +297,8 @@ class Engine:
                                  f"{it.get('vuln_class')}@{it['url']}")
                     if d["carry"]:
                         self.eng.confirm(d["carry"], d["carry"]["verdict"])
-                    self.eng.mark_tested(it, coverage="finding" if d["carry"] else "clean")
+                    self.eng.mark_tested(it, coverage="finding" if d["carry"] else "clean",
+                                         note=f"{LEDGER_SKIP_NOTE} ({d['reason']})")
                     continue
             todo.append(it)
         self.eng.log(f"hunt: testing {len(todo)} item(s), {self.parallel} at a time")
@@ -479,7 +480,7 @@ class Engine:
         self.eng.log(f"report: wrote {len(c)} confirmed finding(s) -> {path}")
         if not self.mock and self.use_memory:
             try:
-                memory.record_run(self.scope.name, self._tech(), self.eng.state["tested"], self.eng.state["confirmed"])
+                memory.record_run(self.scope.name, self._tech(), self._hunted_keys(), self.eng.state["confirmed"])
             except Exception as e:
                 self.eng.log(f"memory: rollup skipped ({e})")
         # Leak-proof generic metrics (opt-in, counters-only, no host/url). Separate
@@ -510,12 +511,34 @@ class Engine:
             done["confirmed"] += [self.eng._key(f) for f in new_c if self.eng._key(f) not in seen_c]
             self.eng.save()
 
+    def _hunted_keys(self):
+        """Tested keys a hunt agent actually ran on.
+
+        state["tested"] also holds items the hunt loop closed without sending a
+        request: refused as out of scope, or skipped via the ledger. Those are
+        not evidence that the class failed on this stack, so they must not feed
+        the ledger's negatives. Keys with no coverage record (state written
+        before the ledger existed) are kept, as before."""
+        by_item = self.eng.state.get("coverage_by_item", {})
+        keys = []
+        for k in self.eng.state["tested"]:
+            rec = by_item.get(k)
+            if rec is not None and (rec.get("verdict") not in ("clean", "finding")
+                                    or str(rec.get("note", "")).startswith(LEDGER_SKIP_NOTE)):
+                continue
+            keys.append(k)
+        return keys
+
     def run(self, phases):
         for ph in ALL_PHASES:
             if ph in phases:
                 getattr(self, ph)()
         self.eng.set_phase("done")
         self.eng.log(f"engine done | {self.eng.summary()}")
+
+
+# coverage note on items the hunt loop closed from the ledger without testing
+LEDGER_SKIP_NOTE = "skipped via ledger"
 
 
 # ---- mock fixtures for --mock flow validation (no agents) ----

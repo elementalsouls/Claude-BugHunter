@@ -252,8 +252,16 @@ def default_fetch(url, timeout=15):
         return (resp.status, hdrs, hdrs.get("Location"),
                 resp.read(200000).decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
+        # urllib raises on every 3xx/4xx/5xx, but the response body is still on the
+        # error object. A DB error page is usually a 500 and a reflected payload is
+        # often a 404/400: dropping the body here judged those exchanges as empty
+        # (sqli/xss/lfi tagged failed) only when `requests` is not installed.
         hdrs = {k: v for k, v in (e.headers or {}).items()}
-        return (e.code, hdrs, hdrs.get("Location"), "")
+        try:
+            body = e.read(200000).decode("utf-8", "replace")
+        except Exception:
+            body = ""
+        return (e.code, hdrs, hdrs.get("Location"), body)
     except Exception:
         return (0, {}, None, "")
 
