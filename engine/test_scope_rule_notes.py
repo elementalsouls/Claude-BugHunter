@@ -144,13 +144,13 @@ class ScopeMdTests(unittest.TestCase):
         self.assertFalse(s.in_scope_host("http://[2001:db8:9::1]/"))
 
     def test_markdown_link_target_is_not_treated_as_the_asset(self):
-        # A bracketed label with a real link target stays placeholder text rather
-        # than becoming a rule for the link target's host.
+        # The label is the asset; the link target's host (example.com) must not
+        # become a rule. The label is still denied rather than dropped.
         s = _scope_of("""## Out of scope
 
 - [2001:db8:9::1](https://example.com/asset)
 """)
-        self.assertEqual(s.out_of_scope, [])
+        self.assertEqual(s.out_of_scope, ["2001:db8:9::1"])
 
     def test_placeholders_are_still_skipped(self):
         s = _scope_of("""## Out of scope
