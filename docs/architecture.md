@@ -64,37 +64,37 @@ The 6-phase workflow expanded into a pipeline showing per-phase active skills, t
 ### Per-class hunt skills (58)
 
 ```
-hunt-api-misconfig                      hunt-mfa-bypass
-hunt-aspnet           (1)               hunt-misc             (225)
-hunt-ato                                hunt-nextjs           (19)
-hunt-auth-bypass      (12)              hunt-nodejs           (24)
-hunt-brute-force      (33)              hunt-nosqli           (14)
-hunt-business-logic   (12)              hunt-ntlm-info        (1)
-hunt-cache-poison     (10)              hunt-oauth            (19)
-hunt-cicd             (18)              hunt-open-redirect    (28)
-hunt-cloud-misconfig                    hunt-race-condition   (12)
-hunt-cors             (19)              hunt-rce              (67)
-hunt-csrf             (15)              hunt-saml
-hunt-deserialization  (22)              hunt-session          (18)
-hunt-dom              (17)              hunt-sharepoint       (1)
-hunt-file-upload                        hunt-source-leak      (31)
-hunt-graphql          (12)              hunt-springboot       (16)
-hunt-grpc             (6)               hunt-sqli             (12)
-hunt-host-header      (16)              hunt-ssrf             (15)
-hunt-http-smuggling                     hunt-ssti
-hunt-idor             (26)              hunt-subdomain        (15)
-hunt-k8s              (13)              hunt-tls-network      (9)
-hunt-laravel          (14)              hunt-websocket        (11)
-hunt-ldap             (8)               hunt-xss              (174)
-hunt-lfi              (31)              hunt-xxe              (10)
-hunt-llm-ai
+hunt-api-misconfig                      hunt-mfa-bypass       (5)
+hunt-aspnet           (5)               hunt-misc
+hunt-ato              (7)               hunt-nextjs
+hunt-auth-bypass      (5)               hunt-nodejs           (28)
+hunt-brute-force      (6)               hunt-nosqli           (5)
+hunt-business-logic   (25)              hunt-ntlm-info
+hunt-cache-poison     (8)               hunt-oauth            (22)
+hunt-cicd             (2)               hunt-open-redirect    (7)
+hunt-cloud-misconfig  (6)               hunt-race-condition   (10)
+hunt-cors             (7)               hunt-rce              (87)
+hunt-csrf             (18)              hunt-saml             (6)
+hunt-deserialization  (20)              hunt-session          (2)
+hunt-dom              (14)              hunt-sharepoint       (5)
+hunt-file-upload      (5)               hunt-source-leak      (7)
+hunt-graphql          (26)              hunt-springboot       (9)
+hunt-grpc             (1)               hunt-sqli             (29)
+hunt-host-header      (2)               hunt-ssrf             (34)
+hunt-http-smuggling   (12)              hunt-ssti             (6)
+hunt-idor             (39)              hunt-subdomain        (9)
+hunt-k8s              (18)              hunt-tls-network      (6)
+hunt-laravel          (3)               hunt-websocket        (8)
+hunt-ldap                               hunt-xss              (29)
+hunt-lfi              (24)              hunt-xxe              (21)
+hunt-llm-ai           (21)
 
 # added this release (all original):
-hunt-jwt-crypto                         hunt-forgot-password
+hunt-jwt-crypto       (6)               hunt-forgot-password  (6)
 hunt-shadow-api                         hunt-exceptional-conditions
-hunt-spa-api                            hunt-captcha-bypass
-hunt-rag-vector                         hunt-clickjacking
-hunt-html-injection                     hunt-fintech-graphql
+hunt-spa-api                            hunt-captcha-bypass   (6)
+hunt-rag-vector                         hunt-clickjacking     (6)
+hunt-html-injection   (6)               hunt-fintech-graphql
 ```
 
 Plus alternates: `hunt-cache-poison`, `hunt-race-condition`, `hunt-subdomain`. Plus the meta-router `hunt-dispatch` (used internally by the `/hunt` slash command — not user-invoked).
