@@ -88,12 +88,17 @@ def probe(host, timeout=12, allow=None):
 
     Redirects are walked one hop at a time (never curl `-L`): a hop is followed
     only when `allow(next_url)` holds, so a 30x to an excluded subdomain or a
-    third-party host is not fetched (#274). `allow=None` follows nothing."""
+    third-party host is not fetched (#274). `allow=None` follows nothing.
+
+    A host that answered is live, however its redirects end: a loop (common for
+    a cookie-less client) or a chain longer than MAX_REDIRECTS reports the last
+    hop as-is instead of falling through to "dead"."""
     with TemporaryDirectory(prefix="cbh-osint-") as scratch:
         for scheme in ("https", "http"):
             url = f"{scheme}://{host}/"
             body_path = Path(scratch) / scheme
-            for _ in range(MAX_REDIRECTS + 1):
+            visited = {url}
+            for hop in range(MAX_REDIRECTS + 1):
                 out = _run(["curl", "-s", "-g", "-m", str(timeout), "-D", "-", "-o", str(body_path), "--", url], timeout + 6)
                 codes = re.findall(r'^HTTP/\S+\s+(\d{3})', out, re.M)
                 if not codes:
@@ -107,10 +112,12 @@ def probe(host, timeout=12, allow=None):
                 loc = headers.get("location")
                 if status in (301, 302, 303, 307, 308) and loc:
                     nxt = urljoin(url, loc)
-                    if allow and allow(nxt):
+                    if allow and hop < MAX_REDIRECTS and nxt not in visited and allow(nxt):
                         url, headers = nxt, {}
+                        visited.add(url)
                         continue                        # follow this one hop
-                    # not allowed (or no allow fn): stop and report this hop as-is
+                    # not allowed (or no allow fn), a loop, or out of hops:
+                    # stop and report this hop as-is
                 try:
                     body = body_path.read_text(encoding="utf-8", errors="replace")
                 except OSError:
