@@ -509,16 +509,37 @@ def _probe(url, timeout=12, allow=None):
     return _walk(one, url, allow)
 
 
+# Only these say the endpoint is not there. Any other 4xx/5xx is a live endpoint
+# answering: 400/422 when a required parameter is missing, 401/403 behind auth.
+_DEAD_STATUSES = {404, 410}
+# A response that says nothing about the parameter from an unauthenticated probe:
+# auth gates, a method the endpoint does not take on GET, rate limits and an
+# unavailable upstream. Such an item cannot be judged, so it is kept, not pruned.
+_UNJUDGEABLE_STATUSES = {401, 403, 405, 407, 429, 502, 503, 504}
+
+
+def _probe_verdict(code):
+    if code == 0 or code in _UNJUDGEABLE_STATUSES:
+        return "unjudged"
+    if code in _DEAD_STATUSES:
+        return "dead"
+    return "compare"
+
+
 def prune_inert_params(items, log=print, scope=None):
-    """Drop param items whose ENDPOINT is dead (>=400) or whose PARAM is inert (no effect on the
+    """Drop param items whose ENDPOINT is dead (404/410) or whose PARAM is inert (no effect on the
     response beyond echoing itself). Deterministic: marker-normalized body-diff vs the no-param
     baseline — removing the marker first neutralizes the canonical/og:url reflection trap. Keeps
     only live, processable params. (Active: ~1 request per unique endpoint + 1 per param.)
 
+    Any other error status is a live endpoint, not a dead one: a 400/422 for a missing required
+    parameter is compared like a 200, and an auth-gated (401/403), rate-limited or unavailable
+    response cannot be judged unauthenticated, so the item is kept.
+
     With a scope, in-scope redirects (http->https, trailing-slash/canonical) are followed so a live
     parameterized endpoint behind a redirect is not mis-judged inert and silently dropped."""
     allow = scope.in_scope_host if scope is not None else None
-    kept, dead, inert, failed, base_cache = [], 0, 0, 0, {}
+    kept, dead, inert, unjudged, base_cache = [], 0, 0, 0, {}
     marker = "zq9k7xp"
     for it in items:
         base_path = it.get("url", "").split("?", 1)[0]
@@ -526,29 +547,25 @@ def prune_inert_params(items, log=print, scope=None):
         if base_path not in base_cache:
             base_cache[base_path] = _probe(base_path, allow=allow)
         bcode, bbody = base_cache[base_path]
-        if bcode == 0:
-            kept.append(it)                            # probe FAILED (network/curl) — can't judge; keep, don't prune
-            failed += 1
+        verdict = _probe_verdict(bcode)
+        if verdict == "compare":
+            tcode, tbody = _probe(f"{base_path}?{param}={marker}", allow=allow)
+            verdict = _probe_verdict(tcode)
+        if verdict == "unjudged":
+            kept.append(it)                            # probe failed or gated — can't judge; keep, don't prune
+            unjudged += 1
             continue
-        if bcode >= 400:
+        if verdict == "dead":
             dead += 1
-            continue                                   # genuinely dead endpoint (real HTTP >= 400)
-        tcode, tbody = _probe(f"{base_path}?{param}={marker}", allow=allow)
-        if tcode == 0:
-            kept.append(it)                            # param probe failed — keep rather than silently drop
-            failed += 1
-            continue
-        if tcode >= 400:
-            dead += 1
-            continue
+            continue                                   # endpoint not there (404/410)
         norm = tbody.replace(marker, "")               # strip the param's own echo (canonical/og:url)
-        if abs(len(norm) - len(bbody)) <= 8 and norm[:6000] == bbody[:6000]:
+        if tcode == bcode and abs(len(norm) - len(bbody)) <= 8 and norm[:6000] == bbody[:6000]:
             inert += 1
             continue                                   # param ignored — no effect on response
         kept.append(it)
-    if dead or inert or failed:
+    if dead or inert or unjudged:
         log(f"params: inertness-prune dropped {dead} dead-endpoint + {inert} inert param(s); "
-            f"kept {failed} unprobeable (probe failed, not judged dead) -> {len(kept)} remain")
+            f"kept {unjudged} unjudged (probe failed, or auth/rate-limit gated) -> {len(kept)} remain")
     return kept
 
 
