@@ -498,12 +498,19 @@ class Engine:
         state["tested"] and state["confirmed"] are cumulative across resumed runs,
         but the store adds whatever it is given. Remember which tested keys and
         which confirmed findings were already counted, so a resumed run (or a
-        report-only rerun) never adds them a second time."""
+        report-only rerun) never adds them a second time.
+
+        Only real attempts count, as for the ledger's negatives: an item refused
+        as out of scope or skipped via the ledger sent no request, and a finding
+        carried forward from the ledger was won (and counted) by an earlier
+        engagement. Counting them would write attempts nobody made, and a
+        dead-class skip would feed its own evidence back as a failure."""
         st = self.eng.state
         done = st.setdefault("metrics_counted", {"tested": [], "confirmed": []})
         seen_t, seen_c = set(done["tested"]), set(done["confirmed"])
-        new_t = [k for k in st["tested"] if k not in seen_t]
-        new_c = [f for f in st["confirmed"] if self.eng._key(f) not in seen_c]
+        new_t = [k for k in self._hunted_keys() if k not in seen_t]
+        new_c = [f for f in st["confirmed"] if self.eng._key(f) not in seen_c
+                 and not (isinstance(f.get("verdict"), dict) and f["verdict"].get("from_memory"))]
         if not new_t and not new_c:
             return
         if attack_metrics.update_from_run(attack_metrics._stack_sig(self._tech()), new_t, new_c):
