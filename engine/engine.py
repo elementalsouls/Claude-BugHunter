@@ -100,15 +100,15 @@ class Engine:
 
     def _scope_audit(self, f):
         """Deterministic safety net: which out-of-scope hosts did the agent's PoC touch?"""
-        blob = " ".join([str(f.get("request", "")), str(f.get("evidence", "")),
-                         " ".join(f.get("hosts_contacted") or [])])
+        contacted = _contacted_hosts(f.get("hosts_contacted"))
+        blob = " ".join([str(f.get("request", "")), str(f.get("evidence", "")), " ".join(contacted)])
         # Capture the whole authority (up to / ? # or whitespace), not just the
         # leading label run — a URL can hide its real connect host behind userinfo
         # (`inscope@evil.com`), a backslash, or an IPv6 literal, and the old
         # `[A-Za-z0-9.\-]+` pattern truncated there and missed it (#277). in_scope_host
         # resolves each authority the same way the request would (fails closed on a
         # host it cannot parse), so an unparseable or off-scope authority is flagged.
-        hosts = set(re.findall(r'https?://([^\s/?#]+)', blob)) | set(f.get("hosts_contacted") or [])
+        hosts = set(re.findall(r'https?://([^\s/?#]+)', blob)) | set(contacted)
         return sorted({h for h in hosts if h and not self.scope.in_scope_host(h)})
 
     # ---------------- osint (deterministic scope expansion) ----------------
@@ -539,6 +539,32 @@ class Engine:
 
 # coverage note on items the hunt loop closed from the ledger without testing
 LEDGER_SKIP_NOTE = "skipped via ledger"
+
+
+def _contacted_hosts(value):
+    """The agent's `hosts_contacted`, as a list of host strings.
+
+    The prompt asks for a JSON list of strings, but the value is model output.
+    A bare string ("evil.com" or "a.com, b.com") must be read as host names,
+    not iterated into single characters that hide the real host from the
+    audit. A null or empty entry is dropped. Any other entry (a number, an
+    object) is kept as its text, so it still reaches the scope check and is
+    flagged rather than silently ignored or crashing the hunt loop."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = [value]
+    elif not isinstance(value, (list, tuple, set)):
+        value = [value]
+    hosts = []
+    for entry in value:
+        if entry is None:
+            continue
+        if isinstance(entry, str):
+            hosts += [h for h in re.split(r"[\s,]+", entry) if h]
+        else:
+            hosts.append(json.dumps(entry, sort_keys=True, default=str))
+    return hosts
 
 
 # ---- mock fixtures for --mock flow validation (no agents) ----

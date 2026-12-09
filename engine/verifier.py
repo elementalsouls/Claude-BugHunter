@@ -89,13 +89,98 @@ def _redact_headers(headers):
     return out
 
 
+# curl options that send a body, upload, or change the method away from GET.
+# Any of them makes the request non-idempotent (or not a plain GET): never replay.
+_CURL_NON_GET = {"-d", "--data", "--data-ascii", "--data-binary", "--data-raw",
+                 "--data-urlencode", "-F", "--form", "--form-string", "--json",
+                 "-T", "--upload-file", "-I", "--head", "-G", "--get"}
+# curl options that take a value (the next token, or the rest of a short cluster).
+_CURL_WITH_VALUE = {"-H", "--header", "-A", "--user-agent", "-b", "--cookie", "-c",
+                    "--cookie-jar", "-e", "--referer", "-o", "--output", "-u", "--user",
+                    "-x", "--proxy", "-m", "--max-time", "--connect-timeout", "-w",
+                    "--write-out", "--resolve", "--connect-to", "--retry", "-r", "--range",
+                    "-E", "--cert", "--cacert", "--key", "-U", "--proxy-user", "-K",
+                    "--config", "--max-redirs", "--interface", "--limit-rate", "-D",
+                    "--dump-header", "-X", "--request", "--url"}
+_SHORT_WITH_VALUE = {o[1] for o in _CURL_WITH_VALUE if len(o) == 2}
+_SHORT_NON_GET = {o[1] for o in _CURL_NON_GET if len(o) == 2}
+
+
+def _parse_curl_get(request_str):
+    """The URL of a `curl` command that issues one plain GET, else None.
+
+    The hunt agent works curl-first, so its winning request is usually a curl
+    command rather than an HTTP request line. Accept it only when it is
+    unambiguous: exactly one URL, no body/upload/HEAD flag, and no -X other
+    than GET. Headers, cookies and other options are not replayed, exactly as
+    for a `GET /path` line. Anything after a shell operator (| ; && > ...) is
+    ignored."""
+    import shlex
+    text = request_str.replace("\\\r\n", " ").replace("\\\n", " ")
+    try:
+        lex = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        tokens = list(lex)
+    except ValueError:      # unbalanced quotes
+        return None
+    if tokens and tokens[0] == "$":
+        tokens = tokens[1:]
+    if not tokens or re.split(r"[/\\]", tokens[0])[-1].lower() not in ("curl", "curl.exe"):
+        return None
+    urls = []
+    i = 1
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok and all(c in "();<>|&" for c in tok):
+            break                                   # end of the curl command
+        if tok == "--":
+            urls += tokens[i + 1:]
+            break
+        if tok.startswith("--"):
+            name, eq, val = tok.partition("=")
+            if name in _CURL_NON_GET:
+                return None
+            if name in _CURL_WITH_VALUE:
+                if not eq:
+                    i += 1
+                    val = tokens[i] if i < len(tokens) else ""
+                if name == "--request" and val.upper() != "GET":
+                    return None
+                if name == "--url":
+                    urls.append(val)
+        elif tok.startswith("-") and len(tok) > 1:
+            for j, c in enumerate(tok[1:], 1):
+                if c in _SHORT_NON_GET:
+                    return None
+                if c in _SHORT_WITH_VALUE:
+                    val = tok[j + 1:]
+                    if not val:
+                        i += 1
+                        val = tokens[i] if i < len(tokens) else ""
+                    if c == "X" and val.upper() != "GET":
+                        return None
+                    break
+        else:
+            urls.append(tok)
+        i += 1
+    if len(urls) != 1 or not urls[0]:
+        return None
+    url = urls[0]
+    # curl treats a scheme-less URL as http://; it is never relative to the finding.
+    return url if _ABSOLUTE_RE.match(url) else "http://" + url
+
+
 def parse_get(request_str, base_url=None):
     """(absolute_url, request_line) for a clean GET, else None.
 
     Never returns anything for a non-GET — that is how the idempotence rule is
-    enforced: only a GET is ever handed back to be replayed."""
+    enforced: only a GET is ever handed back to be replayed. Accepts an HTTP
+    request line (`GET /path`) or a curl command that issues one plain GET."""
     if not request_str:
         return None
+    curl_url = _parse_curl_get(request_str)
+    if curl_url is not None:
+        request_str = f"GET {curl_url}"
     m = _REQ_RE.match(request_str)
     if not m:
         return None
