@@ -446,18 +446,40 @@ def write_recon_summary(target: str, subs: set[str], resolved: dict, live: list,
 # ============================================================
 PRODUCER = "cbh-recon/2.1.0"
 
-# subdomain keywords → triage priority + rationale for ranked_surface
-_P1_HINTS = ("api.", "api-", "graphql", "auth.", "sso.", "login.", "account.",
-             "admin.", "internal.", "intranet.", "staging.", "stage.", "dev.",
-             "test.", "uat.", "qa.", "gateway.", "gw.", "vpn.", "portal.")
-_KILL_HINTS = ("cdn.", "static.", "assets.", "img.", "images.", "media.", "fonts.")
+# subdomain keywords → triage priority + rationale for ranked_surface.
+# Each is a whole DNS label (or a dash-joined part of one: api-v2, dev-portal),
+# never a substring: "vpn" must not match acmevpn, nor "test" latest.
+_P1_HINTS = ("api", "auth", "sso", "login", "account", "admin", "internal",
+             "intranet", "staging", "stage", "dev", "test", "uat", "qa",
+             "gateway", "gw", "vpn", "portal")
+_P1_ANYWHERE = ("graphql",)
+_KILL_HINTS = ("cdn", "static", "assets", "img", "images", "media", "fonts")
 
 
-def _rank_host(host: str) -> tuple[str, str]:
-    h = host.lower()
-    if any(k in h for k in _P1_HINTS):
+def _subdomain_labels(host: str, target: str | None) -> list[str]:
+    """The labels a host adds in front of the recon target.
+
+    Only these say anything about the host: the target's own labels are shared
+    by every host, so a hint in them (acmevpn.test, latest.test) would rank them
+    all alike. With no target, or for the target itself, drop the last two
+    labels as an approximation of the registrable domain."""
+    labels = host.lower().rstrip(".").split(".")
+    t = (target or "").lower().rstrip(".")
+    if t and host.lower().rstrip(".").endswith("." + t):
+        return labels[: len(labels) - len(t.split("."))]
+    return labels[:-2]
+
+
+def _label_has(label: str, word: str) -> bool:
+    return label == word or label.startswith(word + "-") or label.endswith("-" + word)
+
+
+def _rank_host(host: str, target: str | None = None) -> tuple[str, str]:
+    labels = _subdomain_labels(host, target)
+    if any(_label_has(lb, w) for lb in labels for w in _P1_HINTS) \
+            or any(w in lb for lb in labels for w in _P1_ANYWHERE):
         return "P1", "high-value surface (api/auth/admin/non-prod)"
-    if any(h.startswith(k) for k in _KILL_HINTS):
+    if labels and labels[0] in _KILL_HINTS:
         return "KILL", "static/CDN host — low yield"
     return "P2", "standard web surface"
 
@@ -485,7 +507,7 @@ def build_manifest(target: str, subs: set, resolved: dict, live: list) -> dict:
     ranked = []
     for host in sorted(live_by_host):
         r = live_by_host[host]
-        prio, why = _rank_host(host)
+        prio, why = _rank_host(host, target)
         bug_classes = sorted(classify_url(r["url"])["matches"].keys()) if r.get("url") else []
         ranked.append({"url": r.get("url"), "host": host, "bug_classes": bug_classes,
                        "priority": prio, "rationale": why})
