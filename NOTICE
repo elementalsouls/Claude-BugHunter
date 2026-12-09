@@ -1,13 +1,19 @@
 ADDITIONAL NOTES
 
 This repository is dual-licensed: code under the MIT License (see LICENSE),
-and documentation/skill content under CC BY 4.0 (see LICENSE-CONTENT).
+and original documentation/skill content under CC BY 4.0 (see LICENSE-CONTENT).
 
 It contains:
 1. Original work by the copyright holder, licensed under MIT.
 2. References and recipes for installing upstream community skills, which
    retain their original licenses (typically MIT). See docs/credits.md for
    attribution.
-
-The repository does NOT redistribute upstream community skills directly —
-users install them from their original sources via the bootstrap script.
+3. Imported skill content that is redistributed directly (the Phenom.ai skill
+   library, 392 skills under skills/), which is NOT covered by this
+   repository's MIT/CC BY 4.0 terms. It comprises:
+   - Strix (https://github.com/usestrix/strix), Apache License 2.0,
+     Copyright 2025 OmniSecure Inc. Full text: LICENSES/Apache-2.0.txt.
+   - ARTEX, claude-red and custom Phenom.ai skill content.
+   See SKILLS-PROVENANCE.md for the source commit, the modifications made
+   during the import, and scope. Imported skills remain under their upstream
+   licenses.

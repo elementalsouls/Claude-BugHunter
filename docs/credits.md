@@ -14,7 +14,7 @@ This is a **bundle**: skills and commands are vendored directly into `skills/` a
 | Community-contributed skills (v3) | 20 | community PRs (e.g. #7) |
 | Vendored foundation skills | 8 | shuvonsec/claude-bug-bounty (MIT) |
 | Vendored slash commands | 12 | shuvonsec/claude-bug-bounty (MIT) |
-| **Total** | 85 skills + 16 commands | |
+| **Total** | 476 skills + 16 commands | |
 
 ---
 
