@@ -331,36 +331,55 @@ PARAM_NOISE = {"utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_t
                "cache", "cb", "rnd", "version"}
 
 
+# Keywords this short are also ordinary fragments of unrelated parameter names:
+# "dir" in redirect, "file" in profile, "cat" in location/notification,
+# "tag" in stage, "sso" in processor, "otp" in footprint. They count only at the
+# start of a word of the name ("filename", "user_id", "categoryId", "dirPath");
+# longer keywords keep matching anywhere ("accesstoken", "imageurl").
+_SHORT_PARAM_KEYWORD = 4
+
+
+def _param_words(name):
+    """'categoryId' -> ['category', 'id'], 'SAMLResponse' -> ['saml', 'response']."""
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name or "")
+    s = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", s)
+    return [w for w in re.split(r"[^a-z0-9]+", s.lower()) if w]
+
+
 def classes_for_param(name, url=""):
     """Deterministic per-parameter attack categorization (name-driven). Returns ranked classes."""
     n = (name or "").lower()
+    words = _param_words(name)
     cls = []
     def add(*cs):
         for c in cs:
             if c not in cls:
                 cls.append(c)
+    def has(*keys):
+        return any(k in n if len(k) > _SHORT_PARAM_KEYWORD else any(w.startswith(k) for w in words)
+                   for k in keys)
     if n in ("url", "uri", "next", "dest", "destination", "u", "link", "target", "return", "continue") \
-            or any(k in n for k in ("redirect", "returnurl", "return_to", "callback", "goto", "forward")):
+            or has("redirect", "returnurl", "return_to", "callback", "goto", "forward"):
         add("open-redirect", "ssrf")
-    if any(k in n for k in ("image", "fetch", "webhook", "proxy", "feed", "remote", "load_url")):
+    if has("image", "fetch", "webhook", "proxy", "feed", "remote", "load_url"):
         add("ssrf")
-    if (any(k in n for k in ("file", "path", "template", "include", "document", "folder", "dir"))
+    if (has("file", "path", "template", "include", "document", "folder", "dir")
             and not n.endswith("id")):
         add("lfi")
     if n in ("id", "uid", "pid", "oid", "gid") or n.endswith("_id") or n.endswith("id") \
-            or any(k in n for k in ("user", "account", "order", "invoice", "node", "post", "item", "doc", "page", "cat", "tag", "profile")):
+            or has("user", "account", "order", "invoice", "node", "post", "item", "doc", "page", "cat", "tag", "profile"):
         add("idor", "sqli")
     if n in ("q", "s", "query", "search", "keyword", "filter", "term", "sort", "name", "email", "cat", "tag", "lang"):
         add("sqli", "xss")
-    if any(k in n for k in ("auth", "token", "session", "login", "sso", "saml", "oauth")):
+    if has("auth", "token", "session", "login", "sso", "saml", "oauth"):
         add("auth-bypass")
-    if any(k in n for k in ("otp", "mfa", "2fa", "totp", "captcha", "recaptcha")):
+    if has("otp", "mfa", "2fa", "totp", "captcha", "recaptcha"):
         add("mfa", "brute-force", "captcha-bypass")
-    if any(k in n for k in ("reset", "recover", "forgot")):
+    if has("reset", "recover", "forgot"):
         add("forgot-password", "ato")
-    if "jwt" in n:
+    if has("jwt"):
         add("jwt-crypto", "auth-bypass")
-    if any(k in n for k in ("websocket", "socket")):
+    if has("websocket", "socket"):
         add("websocket")
     if not cls:
         add("sqli", "xss", "idor")     # any reflected/used param is a generic injection/IDOR surface
