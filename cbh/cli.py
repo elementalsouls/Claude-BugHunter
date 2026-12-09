@@ -874,7 +874,8 @@ def render_report(md: dict, platform: str, reporter: str = None) -> str:
     asset = md.get("asset") or md.get("endpoint") or "(fill in)"
     # Never leak the OS login name into a public draft (#190): take the handle
     # from --reporter / CBH_REPORTER, else a placeholder the operator fills in.
-    user = reporter or os.environ.get("CBH_REPORTER") or "(your handle)"
+    handle = reporter or os.environ.get("CBH_REPORTER")
+    user = handle or "(your handle)"
     today = datetime.date.today().isoformat()
 
     if platform == "bugcrowd":
@@ -906,7 +907,7 @@ The closest VRT category for this finding is _<VRT-path>_, which Bugcrowd defaul
 {remediation}
 
 ## Researcher account
-- Bugcrowd handle: _<your-handle>_
+- Bugcrowd handle: {handle or '_<your-handle>_'}
 - Test account email: _<your-alias>@bugcrowdninja.com_
 """
 
@@ -916,6 +917,7 @@ The closest VRT category for this finding is _<VRT-path>_, which Bugcrowd defaul
 
 **Severity:** {severity}
 **Chain ID / Contract:** {asset}
+**Reporter:** {user}
 **Date:** {today}
 
 ## Summary
