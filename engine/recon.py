@@ -595,6 +595,34 @@ def _on_base_authority(base, url):
         return False
 
 
+def _spec_base_path(spec, origin):
+    """The path prefix a spec's operation paths hang off, or '' for the root.
+
+    Operation keys are relative: Swagger 2.0 puts them under `basePath`
+    ("/api/v1"), OpenAPI 3 under `servers[0].url` ("/api/v3" or an absolute URL).
+    Joining them straight onto the origin sent every probe and every surface
+    item to a path the API does not serve. Only a prefix on the spec's own
+    origin is taken: an absolute server URL on another host, a templated one
+    ("{basePath}"), or anything that is not a plain absolute path is ignored,
+    leaving the old origin-root behaviour."""
+    prefix = spec.get("basePath")
+    if not (isinstance(prefix, str) and prefix.strip()):
+        prefix = ""
+        servers = spec.get("servers")
+        first = servers[0] if isinstance(servers, list) and servers else None
+        url = first.get("url") if isinstance(first, dict) else None
+        if isinstance(url, str) and url.strip():
+            url = url.strip()
+            if url.startswith("/") and not url.startswith("//"):
+                prefix = url
+            elif "://" in url and _on_base_authority(origin, url):
+                prefix = urlparse(url).path
+    prefix = prefix.strip().split("?", 1)[0].split("#", 1)[0].rstrip("/")
+    if not prefix.startswith("/") or prefix.startswith("//") or "{" in prefix             or not _on_base_authority(origin, origin + prefix):
+        return ""
+    return prefix
+
+
 def _seed_origin(seed):
     """`https://user@host:8443/v1?x=1` -> `https://host:8443`. Keeps a non-default
     port (probing 80/443 instead silently returned nothing — #293/#278) and strips
@@ -759,6 +787,7 @@ def openapi_recon(scope, log=print, *, allow_intrusive=False):
                 continue
             glob_sec = spec.get("security") not in (None, [])   # `security: []` == public, not secured
             title = (spec.get("info") or {}).get("title", "API")   # `info: null` is valid OpenAPI
+            base = host + _spec_base_path(spec, host)   # basePath / servers[0].url prefix, same origin only
             noauth = 0
             for p, methods in paths.items():
                 if not isinstance(methods, dict):   # x-* vendor ext or a $ref Path Item, not operations (#278)
@@ -772,15 +801,15 @@ def openapi_recon(scope, log=print, *, allow_intrusive=False):
                               ("security" not in opn and glob_sec)
                     if not secured:
                         noauth += 1
-                    if not _on_base_authority(host, f"{host}{p}"):   # spec path rewrote authority (#263)
+                    if not _on_base_authority(host, f"{base}{p}"):   # spec path rewrote authority (#263)
                         continue
                     for cls in classes_for_openapi(p, m, opn, secured):
-                        items.append({"url": f"{host}{p}", "param": "", "method": m.upper(),
+                        items.append({"url": f"{base}{p}", "param": "", "method": m.upper(),
                                       "vuln_class": cls, "source": "openapi",
                                       "note": f"{m.upper()} {p} [{'AUTH' if secured else 'NO-AUTH'}]"})
             log(f"openapi: {host}{op_path} -> '{title}', {len(paths)} path(s) "
                 f"({noauth} no-auth op(s)) -> {len(items)} categorized unit(s)")
-            items += auth_enforcement_sweep(spec, host, log, allow_intrusive=allow_intrusive)
+            items += auth_enforcement_sweep(spec, base, log, allow_intrusive=allow_intrusive)
             break
     return items
 
