@@ -18,6 +18,7 @@ heuristic (the agent is reserved for the HUNT phase, where judgment is needed).
 stdlib-only fallback; uses `requests` if available (gzip/redirects handled cleanly).
 """
 import re
+from collections import Counter
 from shutil import which
 from urllib.parse import urljoin, urlparse
 
@@ -623,6 +624,7 @@ def auth_enforcement_sweep(spec, base, log=print, junk="zzz-pentest-nonexistent-
     # (mirror the op-level `!= []` check below), else public ops are wrongly swept as broken-auth.
     glob = spec.get("security") not in (None, [])
     broken, n, skipped_writes = [], 0, 0
+    unverified = Counter()      # status -> count, for probes that neither reached the handler nor got 401/403
     for path, methods in (spec.get("paths") or {}).items():
         if not isinstance(methods, dict):           # x-* vendor ext / $ref Path Item (#278)
             continue
@@ -661,13 +663,25 @@ def auth_enforcement_sweep(spec, base, log=print, junk="zzz-pentest-nonexistent-
             if code in (200, 201, 202, 204, 422):     # reached the handler/validation unauth = NOT enforced
                 broken.append({"url": url, "param": "", "vuln_class": "auth-bypass", "source": "auth-sweep",
                                "note": f"{m.upper()} {path} -> {code} UNAUTH (declared-secured, NOT enforced)"})
+            elif code not in (401, 403):
+                unverified[code] += 1
             time.sleep(0.03)
     if skipped_writes:
         log(f"auth-sweep: skipped {skipped_writes} declared-secured write operation(s) in read-only mode")
+    enforced = n - len(broken) - sum(unverified.values())
     if broken:
         log(f"auth-sweep: ⚠ {len(broken)}/{n} declared-secured op(s) NOT auth-enforced (BROKEN function-level auth)")
-    else:
+    elif n and not unverified:
         log(f"auth-sweep: {n}/{n} declared-secured op(s) correctly enforce auth (401/403) — verified")
+    if unverified:
+        # A 404, a redirect, a 5xx or no answer at all says nothing about auth:
+        # the probe never reached a handler that could enforce it. Counting these
+        # as "verified" hid sweeps that tested nothing (wrong path, host down).
+        codes = ", ".join(f"{'no response' if c == 0 else c} x{k}" for c, k in sorted(unverified.items()))
+        log(f"auth-sweep: {enforced}/{n} declared-secured op(s) answered 401/403; "
+            f"{sum(unverified.values())} NOT verified ({codes})")
+    elif not n:
+        log("auth-sweep: no declared-secured op(s) probed — auth enforcement NOT verified")
     return broken
 
 
