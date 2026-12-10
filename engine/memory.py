@@ -25,6 +25,7 @@ except ImportError:
     msvcrt = None
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from urllib.parse import quote, urlparse
@@ -74,8 +75,29 @@ def _rollup_path(root, host):
     return os.path.join(root, "targets", quote(h, safe="") + ".json")
 
 
+# Recon stores tech as raw fingerprints that carry versions: header values
+# ("nginx/1.18.0", "Apache/2.4.41 (Ubuntu)") and httpx -td names
+# ("Next.js:13.4.12"). The name ends at the first "/", ":" or "(", or at a space
+# before a version number (same split as attack_metrics._tech_token).
+_TECH_NAME_END = re.compile(r"[/:(]|\s+v?\d")
+
+
+def _tech_name(raw):
+    return _TECH_NAME_END.split(str(raw), 1)[0].strip().lower()
+
+
 def _stack_sig(tech_stack):
-    return "|".join(sorted({t.lower() for t in (tech_stack or []) if t}))
+    """Version-free stack signature: ["Nginx:1.18.0", "Next.js:13.4.12"] ->
+    "next.js|nginx". With the versions in it, two engagements on the same stack
+    one patch release apart never shared a signature, so dead-class negatives
+    never accumulated across them."""
+    return "|".join(sorted({n for n in (_tech_name(t) for t in (tech_stack or []) if t) if n}))
+
+
+def _norm_sig(sig):
+    """A stack_sig read back from negatives.jsonl, in today's version-free form.
+    Rows written before versions were stripped still count toward a dead class."""
+    return _stack_sig(sig.split("|")) if isinstance(sig, str) else ""
 
 
 def _rotate_if_needed(path, max_bytes=MAX_BYTES, keep=KEEP):
@@ -246,7 +268,7 @@ def skip_decision(host, tech_stack, item):
     distinct = {
         (entry.get("engagement") or index, entry.get("host"))
         for index, entry in enumerate(negatives)
-        if entry.get("stack_sig") == sig and entry.get("vuln_class") == cls
+        if _norm_sig(entry.get("stack_sig")) == sig and entry.get("vuln_class") == cls
     }
     negs = len(distinct)
     if negs >= DEAD_CLASS_THRESHOLD:
