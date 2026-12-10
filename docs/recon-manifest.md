@@ -41,7 +41,7 @@ A producer that doesn't discover a section leaves it empty (`[]` / `{}`) — nev
 | `counts` | object | `{subdomains, resolved, live}` |
 | `assets` | object[] | `{host, ips[], url, status, server, title, tech[], source}` (`url`/`status` null for DNS-only) |
 | `ranked_surface` | object[] | `{url, host, bug_classes[], priority, rationale}` · priority ∈ `P1`/`P2`/`KILL` |
-| `secrets` | object[] | `{pattern, severity, category, source}` — from `secret_scan.py` |
+| `secrets` | object[] | `{pattern, severity, category, source, match?}` — from `secret_scan.py`; `cbh diff` uses `match` (when present) to tell a rotated key from the one it replaced |
 | `identity_fabric` | object | `{idp, tenant, domains[], ...}` — from identity-fabric probes |
 
 ## Example
