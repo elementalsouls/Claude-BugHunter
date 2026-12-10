@@ -18,6 +18,7 @@ heuristic (the agent is reserved for the HUNT phase, where judgment is needed).
 stdlib-only fallback; uses `requests` if available (gzip/redirects handled cleanly).
 """
 import re
+from collections import Counter
 from shutil import which
 from urllib.parse import urljoin, urlparse
 
@@ -331,36 +332,55 @@ PARAM_NOISE = {"utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_t
                "cache", "cb", "rnd", "version"}
 
 
+# Keywords this short are also ordinary fragments of unrelated parameter names:
+# "dir" in redirect, "file" in profile, "cat" in location/notification,
+# "tag" in stage, "sso" in processor, "otp" in footprint. They count only at the
+# start of a word of the name ("filename", "user_id", "categoryId", "dirPath");
+# longer keywords keep matching anywhere ("accesstoken", "imageurl").
+_SHORT_PARAM_KEYWORD = 4
+
+
+def _param_words(name):
+    """'categoryId' -> ['category', 'id'], 'SAMLResponse' -> ['saml', 'response']."""
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name or "")
+    s = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", s)
+    return [w for w in re.split(r"[^a-z0-9]+", s.lower()) if w]
+
+
 def classes_for_param(name, url=""):
     """Deterministic per-parameter attack categorization (name-driven). Returns ranked classes."""
     n = (name or "").lower()
+    words = _param_words(name)
     cls = []
     def add(*cs):
         for c in cs:
             if c not in cls:
                 cls.append(c)
+    def has(*keys):
+        return any(k in n if len(k) > _SHORT_PARAM_KEYWORD else any(w.startswith(k) for w in words)
+                   for k in keys)
     if n in ("url", "uri", "next", "dest", "destination", "u", "link", "target", "return", "continue") \
-            or any(k in n for k in ("redirect", "returnurl", "return_to", "callback", "goto", "forward")):
+            or has("redirect", "returnurl", "return_to", "callback", "goto", "forward"):
         add("open-redirect", "ssrf")
-    if any(k in n for k in ("image", "fetch", "webhook", "proxy", "feed", "remote", "load_url")):
+    if has("image", "fetch", "webhook", "proxy", "feed", "remote", "load_url"):
         add("ssrf")
-    if (any(k in n for k in ("file", "path", "template", "include", "document", "folder", "dir"))
+    if (has("file", "path", "template", "include", "document", "folder", "dir")
             and not n.endswith("id")):
         add("lfi")
     if n in ("id", "uid", "pid", "oid", "gid") or n.endswith("_id") or n.endswith("id") \
-            or any(k in n for k in ("user", "account", "order", "invoice", "node", "post", "item", "doc", "page", "cat", "tag", "profile")):
+            or has("user", "account", "order", "invoice", "node", "post", "item", "doc", "page", "cat", "tag", "profile"):
         add("idor", "sqli")
     if n in ("q", "s", "query", "search", "keyword", "filter", "term", "sort", "name", "email", "cat", "tag", "lang"):
         add("sqli", "xss")
-    if any(k in n for k in ("auth", "token", "session", "login", "sso", "saml", "oauth")):
+    if has("auth", "token", "session", "login", "sso", "saml", "oauth"):
         add("auth-bypass")
-    if any(k in n for k in ("otp", "mfa", "2fa", "totp", "captcha", "recaptcha")):
+    if has("otp", "mfa", "2fa", "totp", "captcha", "recaptcha"):
         add("mfa", "brute-force", "captcha-bypass")
-    if any(k in n for k in ("reset", "recover", "forgot")):
+    if has("reset", "recover", "forgot"):
         add("forgot-password", "ato")
-    if "jwt" in n:
+    if has("jwt"):
         add("jwt-crypto", "auth-bypass")
-    if any(k in n for k in ("websocket", "socket")):
+    if has("websocket", "socket"):
         add("websocket")
     if not cls:
         add("sqli", "xss", "idor")     # any reflected/used param is a generic injection/IDOR surface
@@ -509,16 +529,37 @@ def _probe(url, timeout=12, allow=None):
     return _walk(one, url, allow)
 
 
+# Only these say the endpoint is not there. Any other 4xx/5xx is a live endpoint
+# answering: 400/422 when a required parameter is missing, 401/403 behind auth.
+_DEAD_STATUSES = {404, 410}
+# A response that says nothing about the parameter from an unauthenticated probe:
+# auth gates, a method the endpoint does not take on GET, rate limits and an
+# unavailable upstream. Such an item cannot be judged, so it is kept, not pruned.
+_UNJUDGEABLE_STATUSES = {401, 403, 405, 407, 429, 502, 503, 504}
+
+
+def _probe_verdict(code):
+    if code == 0 or code in _UNJUDGEABLE_STATUSES:
+        return "unjudged"
+    if code in _DEAD_STATUSES:
+        return "dead"
+    return "compare"
+
+
 def prune_inert_params(items, log=print, scope=None):
-    """Drop param items whose ENDPOINT is dead (>=400) or whose PARAM is inert (no effect on the
+    """Drop param items whose ENDPOINT is dead (404/410) or whose PARAM is inert (no effect on the
     response beyond echoing itself). Deterministic: marker-normalized body-diff vs the no-param
     baseline — removing the marker first neutralizes the canonical/og:url reflection trap. Keeps
     only live, processable params. (Active: ~1 request per unique endpoint + 1 per param.)
 
+    Any other error status is a live endpoint, not a dead one: a 400/422 for a missing required
+    parameter is compared like a 200, and an auth-gated (401/403), rate-limited or unavailable
+    response cannot be judged unauthenticated, so the item is kept.
+
     With a scope, in-scope redirects (http->https, trailing-slash/canonical) are followed so a live
     parameterized endpoint behind a redirect is not mis-judged inert and silently dropped."""
     allow = scope.in_scope_host if scope is not None else None
-    kept, dead, inert, failed, base_cache = [], 0, 0, 0, {}
+    kept, dead, inert, unjudged, base_cache = [], 0, 0, 0, {}
     marker = "zq9k7xp"
     for it in items:
         base_path = it.get("url", "").split("?", 1)[0]
@@ -526,29 +567,25 @@ def prune_inert_params(items, log=print, scope=None):
         if base_path not in base_cache:
             base_cache[base_path] = _probe(base_path, allow=allow)
         bcode, bbody = base_cache[base_path]
-        if bcode == 0:
-            kept.append(it)                            # probe FAILED (network/curl) — can't judge; keep, don't prune
-            failed += 1
+        verdict = _probe_verdict(bcode)
+        if verdict == "compare":
+            tcode, tbody = _probe(f"{base_path}?{param}={marker}", allow=allow)
+            verdict = _probe_verdict(tcode)
+        if verdict == "unjudged":
+            kept.append(it)                            # probe failed or gated — can't judge; keep, don't prune
+            unjudged += 1
             continue
-        if bcode >= 400:
+        if verdict == "dead":
             dead += 1
-            continue                                   # genuinely dead endpoint (real HTTP >= 400)
-        tcode, tbody = _probe(f"{base_path}?{param}={marker}", allow=allow)
-        if tcode == 0:
-            kept.append(it)                            # param probe failed — keep rather than silently drop
-            failed += 1
-            continue
-        if tcode >= 400:
-            dead += 1
-            continue
+            continue                                   # endpoint not there (404/410)
         norm = tbody.replace(marker, "")               # strip the param's own echo (canonical/og:url)
-        if abs(len(norm) - len(bbody)) <= 8 and norm[:6000] == bbody[:6000]:
+        if tcode == bcode and abs(len(norm) - len(bbody)) <= 8 and norm[:6000] == bbody[:6000]:
             inert += 1
             continue                                   # param ignored — no effect on response
         kept.append(it)
-    if dead or inert or failed:
+    if dead or inert or unjudged:
         log(f"params: inertness-prune dropped {dead} dead-endpoint + {inert} inert param(s); "
-            f"kept {failed} unprobeable (probe failed, not judged dead) -> {len(kept)} remain")
+            f"kept {unjudged} unjudged (probe failed, or auth/rate-limit gated) -> {len(kept)} remain")
     return kept
 
 
@@ -595,6 +632,34 @@ def _on_base_authority(base, url):
         return False
 
 
+def _spec_base_path(spec, origin):
+    """The path prefix a spec's operation paths hang off, or '' for the root.
+
+    Operation keys are relative: Swagger 2.0 puts them under `basePath`
+    ("/api/v1"), OpenAPI 3 under `servers[0].url` ("/api/v3" or an absolute URL).
+    Joining them straight onto the origin sent every probe and every surface
+    item to a path the API does not serve. Only a prefix on the spec's own
+    origin is taken: an absolute server URL on another host, a templated one
+    ("{basePath}"), or anything that is not a plain absolute path is ignored,
+    leaving the old origin-root behaviour."""
+    prefix = spec.get("basePath")
+    if not (isinstance(prefix, str) and prefix.strip()):
+        prefix = ""
+        servers = spec.get("servers")
+        first = servers[0] if isinstance(servers, list) and servers else None
+        url = first.get("url") if isinstance(first, dict) else None
+        if isinstance(url, str) and url.strip():
+            url = url.strip()
+            if url.startswith("/") and not url.startswith("//"):
+                prefix = url
+            elif "://" in url and _on_base_authority(origin, url):
+                prefix = urlparse(url).path
+    prefix = prefix.strip().split("?", 1)[0].split("#", 1)[0].rstrip("/")
+    if not prefix.startswith("/") or prefix.startswith("//") or "{" in prefix             or not _on_base_authority(origin, origin + prefix):
+        return ""
+    return prefix
+
+
 def _seed_origin(seed):
     """`https://user@host:8443/v1?x=1` -> `https://host:8443`. Keeps a non-default
     port (probing 80/443 instead silently returned nothing — #293/#278) and strips
@@ -623,6 +688,7 @@ def auth_enforcement_sweep(spec, base, log=print, junk="zzz-pentest-nonexistent-
     # (mirror the op-level `!= []` check below), else public ops are wrongly swept as broken-auth.
     glob = spec.get("security") not in (None, [])
     broken, n, skipped_writes = [], 0, 0
+    unverified = Counter()      # status -> count, for probes that neither reached the handler nor got 401/403
     for path, methods in (spec.get("paths") or {}).items():
         if not isinstance(methods, dict):           # x-* vendor ext / $ref Path Item (#278)
             continue
@@ -661,13 +727,25 @@ def auth_enforcement_sweep(spec, base, log=print, junk="zzz-pentest-nonexistent-
             if code in (200, 201, 202, 204, 422):     # reached the handler/validation unauth = NOT enforced
                 broken.append({"url": url, "param": "", "vuln_class": "auth-bypass", "source": "auth-sweep",
                                "note": f"{m.upper()} {path} -> {code} UNAUTH (declared-secured, NOT enforced)"})
+            elif code not in (401, 403):
+                unverified[code] += 1
             time.sleep(0.03)
     if skipped_writes:
         log(f"auth-sweep: skipped {skipped_writes} declared-secured write operation(s) in read-only mode")
+    enforced = n - len(broken) - sum(unverified.values())
     if broken:
         log(f"auth-sweep: ⚠ {len(broken)}/{n} declared-secured op(s) NOT auth-enforced (BROKEN function-level auth)")
-    else:
+    elif n and not unverified:
         log(f"auth-sweep: {n}/{n} declared-secured op(s) correctly enforce auth (401/403) — verified")
+    if unverified:
+        # A 404, a redirect, a 5xx or no answer at all says nothing about auth:
+        # the probe never reached a handler that could enforce it. Counting these
+        # as "verified" hid sweeps that tested nothing (wrong path, host down).
+        codes = ", ".join(f"{'no response' if c == 0 else c} x{k}" for c, k in sorted(unverified.items()))
+        log(f"auth-sweep: {enforced}/{n} declared-secured op(s) answered 401/403; "
+            f"{sum(unverified.values())} NOT verified ({codes})")
+    elif not n:
+        log("auth-sweep: no declared-secured op(s) probed — auth enforcement NOT verified")
     return broken
 
 
@@ -759,6 +837,7 @@ def openapi_recon(scope, log=print, *, allow_intrusive=False):
                 continue
             glob_sec = spec.get("security") not in (None, [])   # `security: []` == public, not secured
             title = (spec.get("info") or {}).get("title", "API")   # `info: null` is valid OpenAPI
+            base = host + _spec_base_path(spec, host)   # basePath / servers[0].url prefix, same origin only
             noauth = 0
             for p, methods in paths.items():
                 if not isinstance(methods, dict):   # x-* vendor ext or a $ref Path Item, not operations (#278)
@@ -772,15 +851,15 @@ def openapi_recon(scope, log=print, *, allow_intrusive=False):
                               ("security" not in opn and glob_sec)
                     if not secured:
                         noauth += 1
-                    if not _on_base_authority(host, f"{host}{p}"):   # spec path rewrote authority (#263)
+                    if not _on_base_authority(host, f"{base}{p}"):   # spec path rewrote authority (#263)
                         continue
                     for cls in classes_for_openapi(p, m, opn, secured):
-                        items.append({"url": f"{host}{p}", "param": "", "method": m.upper(),
+                        items.append({"url": f"{base}{p}", "param": "", "method": m.upper(),
                                       "vuln_class": cls, "source": "openapi",
                                       "note": f"{m.upper()} {p} [{'AUTH' if secured else 'NO-AUTH'}]"})
             log(f"openapi: {host}{op_path} -> '{title}', {len(paths)} path(s) "
                 f"({noauth} no-auth op(s)) -> {len(items)} categorized unit(s)")
-            items += auth_enforcement_sweep(spec, host, log, allow_intrusive=allow_intrusive)
+            items += auth_enforcement_sweep(spec, base, log, allow_intrusive=allow_intrusive)
             break
     return items
 
