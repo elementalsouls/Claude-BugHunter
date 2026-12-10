@@ -13,6 +13,8 @@ JSON (auditable), per-operator.
 
 Store: ~/.claude/bughunter/attack-metrics/metrics.json
        (override BUGHUNTER_METRICS_DIR)
+A target with no usable tech fingerprint is counted under the stack_sig
+"unknown", so its runs still record and rank against each other.
 Row (value) shape, keyed by "stack_sig\\x1fvuln_class\\x1ftechnique":
   {"attempts":N, "successes":M, "cost_total":F, "exec_count":N, "updated":"<ts>"}
 
@@ -99,8 +101,17 @@ def _tech_token(raw):
     return name if _generic(name, "stack") else ""
 
 
+# The stack_sig of a target recon could not fingerprint. Without it the signature
+# was "", which update() refuses as non-generic: such a run recorded nothing, its
+# ranking read nothing, and every report printed "refused non-generic key".
+UNKNOWN_STACK = "unknown"
+
+
 def _stack_sig(tech_stack):
-    return "|".join(sorted({tok for tok in map(_tech_token, tech_stack or []) if tok}))
+    # Skip empty entries first: str(None) is "none", which would read as a tech.
+    raw = [t for t in (tech_stack or []) if t]
+    sig = "|".join(sorted({tok for tok in map(_tech_token, raw) if tok}))
+    return sig or UNKNOWN_STACK
 
 
 def _load(path):
