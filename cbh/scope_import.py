@@ -241,7 +241,9 @@ def _parse_token(token, side):
     if ips:
         return ips, ""
     hostport, _, path = t.partition("/")
-    path = path.split("#")[0]
+    # A query or fragment never narrows the host: `host/?lang=en` is the host's
+    # root, exactly like `host?lang=en` and `host/#/login` already were.
+    path = path.split("#")[0].split("?")[0]
     hostport = hostport.split("?")[0].split("#")[0]
     note = ""
     if hostport.startswith("["):                               # [v6]:port
