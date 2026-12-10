@@ -160,11 +160,24 @@ def skills_for(vuln_class, tech=None):
     return out or _filter(["hunt-misc"])
 
 
+# Recon stores tech as raw fingerprints, not bare names: header values
+# ("PHP/8.1.2", "Apache/2.4.41 (Ubuntu)") and httpx-toolkit -td names, which
+# carry a version after a colon ("WordPress:6.3.1", "Next.js:13.4.12"). The
+# name ends at the first "/", ":" or "(", or at a space before a version.
+_TECH_NAME_END = re.compile(r"[/:(]|\s+v?\d")
+
+
+def _tech_name(raw):
+    """'WordPress:6.3.1' -> 'wordpress', 'Next.js 13' -> 'next.js', so a
+    versioned fingerprint finds its TECH_SKILL entry. A bare name is unchanged."""
+    return _TECH_NAME_END.split(str(raw or ""), 1)[0].strip().lower()
+
+
 def tech_skills(tech):
     """Tech-stack skill(s) for the detected service tech (target-wide, not per class)."""
     out = []
     for t in (tech or []):
-        for s in _filter(TECH_SKILL.get((t or "").lower(), [])):
+        for s in _filter(TECH_SKILL.get(_tech_name(t), [])):
             if s not in out:
                 out.append(s)
     return out
