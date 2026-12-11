@@ -256,6 +256,16 @@ def spa_recon(scope, seeds=None, max_js=20, interesting_only=True, log=print):
     return uniq, sorted(oos)
 
 
+# "/ai", "/go" and "/auth" are also the first letters of /airlines, /goods and
+# /authors. They count only where the path word ends ("/ai", "/ai-chat", "/go?x=1");
+# /authorize and /authentication still match "/auth".
+_KEYWORD_END = {"/ai": r"/ai(?![a-z])", "/go": r"/go(?![a-z])", "/auth": r"/auth(?!or(?!iz))"}
+
+
+def _has(url, keys):
+    return any(re.search(_KEYWORD_END[k], url) if k in _KEYWORD_END else k in url for k in keys)
+
+
 def classify(item):
     """Cheap heuristic -> likely vuln class (no LLM). Param-name signals win first."""
     url = item.get("url", "").lower()
@@ -290,7 +300,7 @@ def classify(item):
         (("jwt",), "jwt-crypto"),
     ]
     for keys, cls in rules:
-        if any(k in url for k in keys):
+        if _has(url, keys):
             return cls
     return "idor" if p else "info-leak"
 
@@ -304,7 +314,7 @@ def classify_all(item, max_classes=3):
     url = item.get("url", "").lower()
     p = (item.get("param", "") or "").lower()
     extras = []
-    if any(k in url for k in ("/chat", "/ai", "/llm", "/assistant", "/agent", "/copilot")):
+    if _has(url, ("/chat", "/ai", "/llm", "/assistant", "/agent", "/copilot")):
         extras += ["llm-ai", "ssrf", "info-leak"]
     if any(k in url for k in ("/search", "/query")) or p in ("q", "query", "search", "s", "keyword", "filter"):
         extras += ["xss", "sqli", "ssti"]
