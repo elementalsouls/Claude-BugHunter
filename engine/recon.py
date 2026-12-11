@@ -101,8 +101,10 @@ REL_API = re.compile(
 ABS_URL = re.compile(r'https?://[A-Za-z0-9.\-]+(?:/[A-Za-z0-9/_.\-]*)?')
 NEXT_DATA = re.compile(r'/_next/data/[A-Za-z0-9/_.\-]+')
 FORM_BLOCK = re.compile(r'<form[\s\S]{0,600}?</form>', re.I)
-FORM_ACTION = re.compile(r'action=["\']([^"\']*)["\']', re.I)
-INPUT_NAME = re.compile(r'name=["\']([^"\']+)["\']', re.I)
+FORM_OPEN = re.compile(r'''<form(?:"[^"]*"|'[^']*'|[^>"'])*>''', re.I)
+# (?<![\w-]) so data-action / formaction / data-name are not read as action / name
+FORM_ACTION = re.compile(r'(?<![\w-])action=["\']([^"\']*)["\']', re.I)
+INPUT_NAME = re.compile(r'(?<![\w-])name=["\']([^"\']+)["\']', re.I)
 
 # third-party / framework noise to exclude from "absolute backend host" mining
 NOISE = re.compile(
@@ -203,9 +205,13 @@ def spa_recon(scope, seeds=None, max_js=20, interesting_only=True, log=print):
             if scope.in_scope_host(ju):
                 js_urls.add(ju)
         for fm in FORM_BLOCK.findall(html):
-            act = FORM_ACTION.search(fm)
+            # action lives on the opening tag; inputs are what follows it, so the
+            # form's own name="..." is not taken as a parameter
+            om = FORM_OPEN.match(fm)
+            head, body = (om.group(0), fm[om.end():]) if om else (fm, fm)
+            act = FORM_ACTION.search(head)
             forms.append({"action": urljoin(base, act.group(1)) if act else seed,
-                          "params": INPUT_NAME.findall(fm)})
+                          "params": INPUT_NAME.findall(body)})
 
     for ju in sorted(js_urls)[:max_js]:
         js, _, _ = _get(ju, allow=scope.in_scope_host)
