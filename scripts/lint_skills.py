@@ -28,6 +28,7 @@ Usage:
     python3 scripts/lint_skills.py                 # lint all skills
     python3 scripts/lint_skills.py skills/hunt-xss  # lint specific dirs
 """
+import glob
 import hashlib
 import os
 import re
@@ -196,6 +197,32 @@ def control_char_errors(name, raw):
     return errs
 
 
+_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
+def fence_errors(name, raw):
+    """A code fence that is never closed turns the rest of the file into code.
+
+    A closing fence uses the same character, is at least as long as the opener
+    and carries no info string. Fences of the other kind inside a block are text.
+    """
+    opener = None  # (char, length, line number)
+    for lineno, line in enumerate(raw.splitlines(), 1):
+        m = _FENCE_RE.match(line)
+        if not m:
+            continue
+        fence, rest = m.groups()
+        if opener is None:
+            if fence[0] == "`" and "`" in rest:
+                continue  # inline code that starts a line, not a fence
+            opener = (fence[0], len(fence), lineno)
+        elif fence[0] == opener[0] and len(fence) >= opener[1] and not rest.strip():
+            opener = None
+    if opener:
+        return [f"{name}:{opener[2]}: code fence opened here is never closed"]
+    return []
+
+
 def grounding_errors(name, fm):
     """Grounding provenance rules for one skill's frontmatter.
 
@@ -272,6 +299,10 @@ def lint_skill(skill_dir, denylist):
         errors.append(f"{name}: {fm_err}")
     errors += yaml_safety_errors(name, raw)
     errors += control_char_errors(name, raw)
+    errors += fence_errors(name, raw)
+    for ref in sorted(glob.glob(os.path.join(skill_dir, "references", "**", "*.md"), recursive=True)):
+        with open(ref, encoding="utf-8") as fh:
+            errors += fence_errors(os.path.relpath(ref, os.path.dirname(skill_dir)), fh.read())
     # name
     fn = fm.get("name", "")
     if not fn:
