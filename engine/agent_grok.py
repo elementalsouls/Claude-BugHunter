@@ -110,11 +110,27 @@ def _run_shell(command, deadline):
     try:
         # shell=False: pass argv list so attacker-controlled content cannot inject
         # shell metacharacters (closes the GHSA-pmmw class reintroduced by shell=True).
-        argv = shlex.split(command, posix=True)
+        parts = shlex.split(command, posix=True)
+        if not parts:
+            return "REFUSED: empty command."
+        # Strip leading FOO=bar assignments (allowed by the old shell path and by
+        # _program_of) and pass them via the env dict instead of the shell.
+        env_extra = {}
+        i = 0
+        while i < len(parts) and "=" in parts[i] and not parts[i].startswith("-") and "/" not in parts[i].split("=")[0]:
+            k, _, v = parts[i].partition("=")
+            if k and k.isidentifier():
+                env_extra[k] = v
+                i += 1
+            else:
+                break
+        argv = parts[i:]
         if not argv or os.path.basename(argv[0]) not in ALLOWED_PROGRAMS:
             return "REFUSED: invalid or disallowed command."
+        run_env = os.environ.copy()
+        run_env.update(env_extra)
         p = subprocess.run(argv, shell=False, capture_output=True, text=True,
-                           timeout=timeout)
+                           timeout=timeout, env=run_env)
     except subprocess.TimeoutExpired:
         return f"ERROR: command timed out after {timeout}s."
     except ValueError as e:
