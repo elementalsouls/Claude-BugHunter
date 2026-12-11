@@ -629,6 +629,8 @@ def main():
                          "vuln-class only — never host/url/body) and rank class suggestions by past hit-rate. "
                          "Separate store, advisory only. Default OFF.")
     a = ap.parse_args()
+    if a.max_hunts < 0:                           # a negative value would slice the worklist from the end
+        ap.error("--max-hunts must be 0 or more")
     if a.phases is not None:
         phases = [p.strip() for p in a.phases.split(",") if p.strip()]
         unknown = sorted(set(phases) - set(ALL_PHASES))
