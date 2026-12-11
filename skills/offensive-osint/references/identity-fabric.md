@@ -259,7 +259,7 @@ Iterate over a candidate-field wordlist (use SecLists `Discovery/Web-Content/gra
 
 **Tooling:**
 - **Clairvoyance** (`pip install clairvoyance`) — automated field-suggestion enumerator. `clairvoyance -w wordlist.txt -o schema.json https://target.example/graphql`.
-- **GraphQL-Cop** — auditor that probes for introspection, batching, depth-limit, suggestion config. `pip install graphql-cop`.
+- **GraphQL-Cop** — auditor that probes for introspection, batching, depth-limit, suggestion config. Install from source (the author never published it to PyPI; the `graphql-cop` name there is a third party's and is quarantined): `git clone https://github.com/dolevf/graphql-cop && python3 -m pip install -r graphql-cop/requirements.txt`, then `python3 graphql-cop/graphql-cop.py -t https://target.example/graphql`.
 - **InQL** (Burp extension) — Burp Suite extension for GraphQL endpoint analysis.
 - **GraphQL Voyager** — visualize once schema is reconstructed.
 

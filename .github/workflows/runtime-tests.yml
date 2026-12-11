@@ -6,6 +6,13 @@ on:
       - "engine/**"
       - "cbh/**"
       - "scripts/cbh.py"
+      - "scripts/hunt.sh"
+      - "scripts/*.ps1"
+      - "scripts/setup_harness_mcp.py"
+      - "scripts/lint_skills.py"
+      - "eval/**"
+      - "mcp/hackerone/**"
+      - "skills/offensive-osint/scripts/**"
       - "tests/**"
       - "pyproject.toml"
       - ".github/workflows/runtime-tests.yml"
@@ -15,6 +22,13 @@ on:
       - "engine/**"
       - "cbh/**"
       - "scripts/cbh.py"
+      - "scripts/hunt.sh"
+      - "scripts/*.ps1"
+      - "scripts/setup_harness_mcp.py"
+      - "scripts/lint_skills.py"
+      - "eval/**"
+      - "mcp/hackerone/**"
+      - "skills/offensive-osint/scripts/**"
       - "tests/**"
       - "pyproject.toml"
       - ".github/workflows/runtime-tests.yml"
@@ -49,8 +63,8 @@ jobs:
           scratch="$(mktemp -d)"
           BUGHUNTER_MEMORY_DIR="$scratch/memory" python engine/engine.py \
             --scope engine/engagement.example.json --base "$scratch" --mock --hunt
-          test -s "$scratch/demo-local/arsenal.md"
-          test -s "$scratch/demo-local/report.md"
+          test -s "$scratch/.mock/demo-local/arsenal.md"
+          test -s "$scratch/.mock/demo-local/report.md"
           python scripts/cbh.py --help
       - name: Discover runtime regression tests
         env:

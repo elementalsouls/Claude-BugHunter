@@ -1,0 +1,20 @@
+# hunt-xxe — Pattern Library
+
+> Cited public examples behind `hunt-xxe`. The **21 cited below** are clickable, content-verified HackerOne disclosures; the methodology an operator runs lives in `skills/hunt-xxe/SKILL.md`. This skill previously asserted `report_count: 10` with no backing corpus in this directory; it is now reconciled to what is actually cited (21), per the convention in this directory's README.
+
+## Cited Public Examples
+
+### XXE in production endpoints and APIs
+- **Source:** The widely-cited retail cases: an ASPX endpoint on a coffee retailer's China jobs site (<https://hackerone.com/reports/500515>) and the same retailer's Singapore REST API (<https://hackerone.com/reports/762251>). A social network's SXMP image processor parsed external entities (<https://hackerone.com/reports/248668>). A search engine's `x.js` endpoint took XXE, and its fix fell to a blind-XXE partial bypass (<https://hackerone.com/reports/483774>, <https://hackerone.com/reports/486732>). Two Department of Defense web servers (<https://hackerone.com/reports/227880>, <https://hackerone.com/reports/188743>), a data-integration vendor's login, search, and marketplace APIs (<https://hackerone.com/reports/105753>, <https://hackerone.com/reports/106797>), a transport company's marketing site with blind out-of-band XXE (<https://hackerone.com/reports/154096>, $500), an XML parser bug escalated to RCE (<https://hackerone.com/reports/55431>), a full local-file-read to unserialize to XXE to RCE chain (<https://hackerone.com/reports/415501>), and an enterprise-suite CVE with RCE potential (<https://hackerone.com/reports/710654>).
+- **Pattern shape:** Any endpoint that parses XML — SOAP services, REST APIs with XML bodies, SAML-adjacent handlers, image processors — may resolve external entities when the parser is left at defaults. Blind variants exfiltrate over DNS/HTTP when the response shows nothing.
+- **Key trick:** Test every content-type the endpoint accepts, not just the documented one; an API advertised as JSON often still routes XML bodies to a parser. When nothing reflects, go out-of-band with an external DTD and watch your listener — the DuckDuckGo pair shows the first fix usually kills the reflected case and misses the blind one.
+
+### XXE through file upload
+- **Source:** A JPEG whose XMP metadata carried the payload (<https://hackerone.com/reports/836877>), an XLSX opened as a zip with the payload written into `sheet1.xml` (<https://hackerone.com/reports/105434>), a generic file-upload feature (<https://hackerone.com/reports/105787>), uploaded SVG files (<https://hackerone.com/reports/130661>), and blind XXE in document processing on a social platform's upload pipeline (<https://hackerone.com/reports/296622>, $500).
+- **Pattern shape:** Office documents, images, and SVG are XML containers. Upload pipelines parse them server-side with libraries whose XXE defaults are the last thing anyone checks.
+- **Key trick:** Build the payload inside the real file format: unzip the docx/xlsx, plant the entity in a worksheet or core-properties part, rezip. For images, XMP metadata survives most re-encoders; for SVG, the file *is* XML.
+
+### XXE in crawlers, connectors, and audit tooling
+- **Source:** A site-audit feature parsed attacker-supplied `sitemap.xml` and exposed files and directories (<https://hackerone.com/reports/312543>), an enterprise search crawler fetched and parsed a malicious sitemap (<https://hackerone.com/reports/1156748>), and a connector-design tool allowed arbitrary file read (<https://hackerone.com/reports/112116>).
+- **Pattern shape:** Features that fetch a URL you give them and parse what comes back (crawlers, importers, audit tools, webhook testers) turn XXE into SSRF-with-file-read: your hosted XML points the parser at `file:///` or internal hosts.
+- **Key trick:** Host the malicious sitemap/feed yourself, point the feature at it, and make the first entity a canary to your listener so you learn the parser's behavior before trying `file:///etc/passwd`.

@@ -11,11 +11,16 @@ The live in-scope targets feed per-target recon. No LLM in enumeration (it's mec
 PD httpx isn't reliably present (the `httpx` on PATH is often the Python lib), so the
 liveness/tech probe uses a robust curl-based fingerprint that always works.
 """
+import ipaddress
 import json
 import re
 import subprocess
 from shutil import which
-from urllib.parse import urlparse
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+MAX_REDIRECTS = 5
 
 
 def _run(cmd, timeout=120):
@@ -39,15 +44,27 @@ def enumerate_subdomains(apex, log=print):
         log(f"osint: assetfinder -> +{len(names)} name(s)")
     crt = _run(["curl", "-s", "-m", "25", f"https://crt.sh/?q=%25.{apex}&output=json"], 30)
     try:
-        c = 0
-        for x in json.loads(crt):
-            for nm in x.get("name_value", "").split("\n"):
-                nm = nm.strip().lower()
-                if nm and "*" not in nm:
-                    subs.add(nm); c += 1
-        log(f"osint: crt.sh -> +{c} name(s)")
-    except Exception:
+        rows = json.loads(crt)
+    except (ValueError, TypeError):
         log("osint: crt.sh (no data / slow)")
+        return subs
+    if not isinstance(rows, list):
+        log("osint: crt.sh (unexpected response)")
+        return subs
+    c = 0
+    malformed = False
+    for x in rows:
+        names = x.get("name_value") if isinstance(x, dict) else None
+        if not isinstance(names, str):
+            malformed = True
+            continue
+        for nm in names.split("\n"):
+            nm = nm.strip().lower()
+            if nm and "*" not in nm:
+                subs.add(nm); c += 1
+    log(f"osint: crt.sh -> +{c} name(s)")
+    if malformed:
+        log("osint: crt.sh skipped malformed entries - results may be incomplete")
     return subs
 
 
@@ -66,26 +83,42 @@ def _fingerprint(headers, body):
     return tech
 
 
-def probe(host, timeout=12):
-    """Probe https then http; return target dict or None if dead."""
-    for scheme in ("https", "http"):
-        url = f"{scheme}://{host}/"
-        out = _run(["curl", "-s", "-m", str(timeout), "-L", "-D", "-", "-o", "/tmp/_osint_body", url], timeout + 6)
-        codes = re.findall(r'^HTTP/\S+\s+(\d{3})', out, re.M)
-        if not codes:
-            continue
-        headers = {}
-        for line in out.splitlines():
-            m = re.match(r'^([A-Za-z0-9\-]+):\s*(.*?)\s*$', line)
-            if m:
-                headers[m.group(1).lower()] = m.group(2)
-        try:
-            body = open("/tmp/_osint_body", encoding="utf-8", errors="replace").read()
-        except Exception:
-            body = ""
-        title = (re.search(r'<title[^>]*>([^<]*)', body, re.I) or [None, ""])[1].strip()
-        return {"host": host, "url": f"{scheme}://{host}/", "status": int(codes[-1]),
-                "server": headers.get("server", ""), "title": title[:70], "tech": _fingerprint(headers, body)}
+def probe(host, timeout=12, allow=None):
+    """Probe https then http; return target dict or None if dead.
+
+    Redirects are walked one hop at a time (never curl `-L`): a hop is followed
+    only when `allow(next_url)` holds, so a 30x to an excluded subdomain or a
+    third-party host is not fetched (#274). `allow=None` follows nothing."""
+    with TemporaryDirectory(prefix="cbh-osint-") as scratch:
+        for scheme in ("https", "http"):
+            url = f"{scheme}://{host}/"
+            body_path = Path(scratch) / scheme
+            for _ in range(MAX_REDIRECTS + 1):
+                out = _run(["curl", "-s", "-m", str(timeout), "-D", "-", "-o", str(body_path), url], timeout + 6)
+                codes = re.findall(r'^HTTP/\S+\s+(\d{3})', out, re.M)
+                if not codes:
+                    break                               # dead on this scheme — try the next
+                headers = {}
+                for line in out.splitlines():
+                    m = re.match(r'^([A-Za-z0-9\-]+):\s*(.*?)\s*$', line)
+                    if m:
+                        headers.setdefault(m.group(1).lower(), m.group(2))
+                status = int(codes[-1])
+                loc = headers.get("location")
+                if status in (301, 302, 303, 307, 308) and loc:
+                    nxt = urljoin(url, loc)
+                    if allow and allow(nxt):
+                        url, headers = nxt, {}
+                        continue                        # follow this one hop
+                    # not allowed (or no allow fn): stop and report this hop as-is
+                try:
+                    body = body_path.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    body = ""
+                title = (re.search(r'<title[^>]*>([^<]*)', body, re.I) or [None, ""])[1].strip()
+                return {"host": host, "url": url, "status": status,
+                        "server": headers.get("server", ""), "title": title[:70],
+                        "tech": _fingerprint(headers, body)}
     return None
 
 
@@ -111,8 +144,14 @@ def _pd_httpx():
     return None
 
 
-def probe_hosts(hosts, log=print):
-    """Liveness + tech probe. Prefers PD httpx-toolkit (batch, rich tech-detect); curl fallback."""
+def probe_hosts(hosts, log=print, scope=None):
+    """Liveness + tech probe. Prefers PD httpx-toolkit (batch, rich tech-detect); curl fallback.
+
+    When `scope` is given, out-of-scope hosts are dropped before probing and the
+    curl fallback follows redirects only within scope (#274)."""
+    if scope is not None:
+        hosts = [h for h in hosts if scope.in_scope_host(h)]
+    allow = scope.in_scope_host if scope is not None else None
     pd = _pd_httpx()
     if pd:
         out = _run_stdin([pd, "-silent", "-json", "-sc", "-title", "-td", "-server",
@@ -128,31 +167,66 @@ def probe_hosts(hosts, log=print):
             except Exception:
                 pass
         return targets, pd
-    targets = [probe(h) for h in hosts]
+    targets = [probe(h, allow=allow) for h in hosts]
     return [t for t in targets if t], "curl(fallback — install PD httpx-toolkit)"
+
+
+def _is_ip(host):
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def enumeration_roots(scope):
+    """Subdomain-enumeration roots taken from the authorized scope.
+
+    Truncating a seed to its last two labels lands on the public suffix for
+    multi-label TLDs (example.co.uk -> co.uk), so enumeration queried the whole
+    suffix and the in-scope filter discarded everything. Instead: every domain
+    rule in scope is a root; a seed covered by one uses the shortest covering
+    root; an uncovered seed is enumerated as its full hostname. No suffix list.
+    """
+    domains = set()
+    for p in scope.in_scope:
+        p = p.strip().lower().rstrip(".")
+        if p.startswith("*."):
+            p = p[2:]
+        if not p or "/" in p or ":" in p or p.startswith("re:") or "." not in p:
+            continue
+        if _is_ip(p):
+            continue
+        domains.add(p)
+    roots = set(domains)
+    for seed in scope.seeds:
+        try:
+            host = urlparse(seed if "://" in seed else "//" + seed).hostname
+        except ValueError:
+            continue
+        if not host:
+            continue
+        host = host.lower().rstrip(".")
+        if _is_ip(host):
+            continue
+        covering = [d for d in domains if host == d or host.endswith("." + d)]
+        roots.add(min(covering, key=len) if covering else host)
+    return sorted(roots)
 
 
 def osint(scope, log=print, max_probe=80):
     """Return live in-scope targets [{host,url,status,server,title,tech}]."""
-    apexes = set()
-    for s in scope.seeds:
-        h = urlparse(s if "://" in s else "//" + s).hostname
-        if h:
-            apexes.add(".".join(h.split(".")[-2:]))
-    for p in scope.in_scope:
-        p = p.lstrip("*.")
-        if "." in p and "/" not in p and ":" not in p and not p.startswith("re:"):
-            apexes.add(p)
-    log(f"osint: apex domain(s): {', '.join(sorted(apexes)) or '(none)'}")
+    apexes = enumeration_roots(scope)
+    log(f"osint: apex domain(s): {', '.join(apexes) or '(none)'}")
 
     subs = set()
-    for apex in sorted(apexes):
+    for apex in apexes:
         subs |= enumerate_subdomains(apex, log)
     in_scope = [s for s in sorted(subs) if scope.in_scope_host(s)]
     log(f"osint: {len(subs)} name(s) discovered -> {len(in_scope)} in scope; probing liveness + tech...")
 
     probed = in_scope[:max_probe]
-    targets, tool = probe_hosts(probed, log)
+    targets, tool = probe_hosts(probed, log, scope=scope)
     for t in targets:
         log(f"osint:   LIVE  {(t.get('host') or '?'):28s} [{t.get('status')}] "
             f"{('· ' + ', '.join(t['tech'])) if t.get('tech') else ''}")

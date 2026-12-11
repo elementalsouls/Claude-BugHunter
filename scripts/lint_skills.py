@@ -68,6 +68,7 @@ SECRET_ALLOW = re.compile(
 DESC_LIMIT_GRANDFATHERED = {"bug-bounty", "bb-local-toolkit", "osint-methodology"}
 
 WORD_RE = re.compile(r"[a-z0-9]+")
+_SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 
 def load_denylist():
@@ -76,28 +77,57 @@ def load_denylist():
     sha_file = os.path.join(SCRIPTS_DIR, ".identifier-denylist.sha256")
     if os.path.exists(sha_file):
         with open(sha_file, encoding="utf-8") as fh:
-            for line in fh:
+            for line_no, line in enumerate(fh, 1):
                 line = line.strip()
-                if line and not line.startswith("#"):
-                    hashes.add(line.lower())
+                if not line or line.startswith("#"):
+                    continue
+                low = line.lower()
+                if not _SHA256_RE.match(low):
+                    # A non-digest entry matches nothing — a fail-open in the leak
+                    # guard. Stop and name the line, never printing its content.
+                    print(f"ERROR lint_skills: malformed denylist entry at "
+                          f"{sha_file}:{line_no} (not a sha256 digest). Fix that line.",
+                          file=sys.stderr)
+                    raise SystemExit(2)
+                hashes.add(low)
     # Optional gitignored plaintext override for maintainer convenience.
     local = os.path.join(SCRIPTS_DIR, ".identifier-denylist.local")
     if os.path.exists(local):
         with open(local, encoding="utf-8") as fh:
-            for line in fh:
-                name = " ".join(line.strip().lower().split())
-                if name and not name.startswith("#"):
-                    hashes.add(hashlib.sha256(name.encode()).hexdigest())
+            for line_no, line in enumerate(fh, 1):
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                # Tokenize the entry exactly as the scanner shingles text (WORD_RE),
+                # so a name with punctuation hashes to a shingle the scan can produce
+                # (#267); fail CLOSED on a 3+ word entry the scanner can't match.
+                words = WORD_RE.findall(stripped.lower())
+                if not words:
+                    continue
+                if len(words) > 2:
+                    print(f"ERROR lint_skills: FAIL-CLOSED — denylist entry at "
+                          f"{local}:{line_no} has more than two words; a 3+ word name "
+                          f"cannot be matched. Split it or add its sha256.",
+                          file=sys.stderr)
+                    raise SystemExit(2)
+                hashes.add(hashlib.sha256(" ".join(words).encode()).hexdigest())
+                if len(words) == 2:
+                    # Also match the concatenated form: a two-word name leaks as a
+                    # single token in a hostname / subdomain / package name
+                    # (acmecorp.example.com), which tokenizes to one word and never
+                    # equals the spaced shingle "acme corp" (#340).
+                    hashes.add(hashlib.sha256("".join(words).encode()).hexdigest())
     return hashes
 
 
 def shingles(text):
-    """Yield normalized 1- and 2-word shingles from text."""
+    """Yield normalized 1- and 2-word shingles from text (matches scan_identifiers)."""
     words = WORD_RE.findall(text.lower())
     for i, w in enumerate(words):
         yield w
         if i + 1 < len(words):
             yield w + " " + words[i + 1]
+            yield w + words[i + 1]
 
 
 def split_frontmatter(raw):
@@ -164,6 +194,41 @@ def control_char_errors(name, raw):
     return errs
 
 
+def grounding_errors(name, fm):
+    """Grounding provenance rules for one skill's frontmatter.
+
+    `sources:` is always required. A hunt-* skill also declares how many
+    disclosed reports back its pattern library, unless the class is marked
+    `curation: uncited`: a technique that is never disclosed on its own (NTLM
+    information disclosure appears inside relay or AD reports, a hidden SPA API
+    appears inside the access-control bug it enabled) cannot back a count, and
+    zero would misread as "this technique does not exist". Declaring both is a
+    contradiction and fails here, so a count cannot drift back in silently.
+    """
+    errs = []
+    if not fm.get("sources", "").strip():
+        errs.append(f"{name}: missing `sources:` — declare grounding provenance in frontmatter")
+    curation = fm.get("curation", "").strip()
+    rc = fm.get("report_count")
+    if curation:
+        if curation != "uncited":
+            errs.append(f"{name}: `curation: {curation}` is not a known state (only `uncited`)")
+        elif rc is not None:
+            errs.append(
+                f"{name}: `curation: uncited` and `report_count: {rc}` conflict — "
+                "drop the count, an uncited class has no corpus to point at"
+            )
+    elif name.startswith("hunt-"):
+        if rc is None:
+            errs.append(
+                f"{name}: hunt-* skill missing `report_count:` (use 0 if not a counted-report "
+                "corpus, or `curation: uncited` when the class has no citable standalone disclosures)"
+            )
+        elif not re.fullmatch(r"\d+", rc.strip()):
+            errs.append(f"{name}: `report_count: {rc}` must be a non-negative integer")
+    return errs
+
+
 def lint_skill(skill_dir, denylist):
     errors, warnings = [], []
     name = os.path.basename(skill_dir.rstrip("/"))
@@ -202,16 +267,10 @@ def lint_skill(skill_dir, denylist):
     if body_lines > MAX_BODY_LINES:
         warnings.append(f"{name}: body {body_lines} lines > {MAX_BODY_LINES} guideline (use references/ subfolder)")
 
-    # grounding: every skill declares `sources:`; hunt-* also declares report_count.
+    # grounding: every skill declares `sources:`; hunt-* also declares report_count,
+    # unless the class is explicitly marked as having no citable disclosures.
     grounding = errors if GROUNDING_STRICT else warnings
-    if not fm.get("sources", "").strip():
-        grounding.append(f"{name}: missing `sources:` — declare grounding provenance in frontmatter")
-    if name.startswith("hunt-"):
-        rc = fm.get("report_count")
-        if rc is None:
-            grounding.append(f"{name}: hunt-* skill missing `report_count:` (use 0 if not a counted-report corpus)")
-        elif not re.fullmatch(r"\d+", rc.strip()):
-            grounding.append(f"{name}: `report_count: {rc}` must be a non-negative integer")
+    grounding += grounding_errors(name, fm)
 
     # client-identifier denylist
     if denylist:

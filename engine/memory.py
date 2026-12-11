@@ -14,7 +14,15 @@ Storage (~/.claude/bughunter/memory/, override BUGHUNTER_MEMORY_DIR):
 
 stdlib-only; imports nothing from sibling engine modules.
 """
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 import json
 import os
 import sys
@@ -73,12 +81,24 @@ def _append(path, obj):
     lock = str(path) + ".lock"
     lfd = os.open(lock, os.O_WRONLY | os.O_CREAT, 0o644)
     try:
-        fcntl.flock(lfd, fcntl.LOCK_EX)
+        if fcntl:
+            fcntl.flock(lfd, fcntl.LOCK_EX)
+        elif msvcrt:
+            try:
+                msvcrt.locking(lfd, msvcrt.LK_LOCK, 1)
+            except OSError:
+                pass
         _rotate_if_needed(path)                      # now inside the lock: no cross-process rename race
         with open(path, "ab") as f:
             f.write(line.encode("utf-8"))
     finally:
-        fcntl.flock(lfd, fcntl.LOCK_UN)
+        if fcntl:
+            fcntl.flock(lfd, fcntl.LOCK_UN)
+        elif msvcrt:
+            try:
+                msvcrt.locking(lfd, msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
         os.close(lfd)
 
 
@@ -148,7 +168,7 @@ def _write_rollup(host, tech_stack, tested, confirmed):
     prev = {}
     if os.path.exists(p):
         try:
-            prev = json.load(open(p))
+            prev = json.load(open(p, encoding="utf-8"))
         except Exception:
             prev = {}
     hc_conf = [f for f in confirmed if _host(f.get("url", "")) == host]
@@ -162,7 +182,10 @@ def _write_rollup(host, tech_stack, tested, confirmed):
                       for f in hc_conf],
     }
     tmp = p + ".tmp"
-    json.dump(doc, open(tmp, "w"), indent=2)
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())   # durable before rename (#292)
     os.replace(tmp, p)
 
 
@@ -176,7 +199,8 @@ def record_run(engagement, tech_stack, tested, confirmed):
     for host, cls in tested_hc:
         if cls and (host, cls) not in confirmed_hc:
             _append(neg, {"schema_version": SCHEMA_VERSION, "ts": _now(),
-                          "host": host, "stack_sig": sig, "vuln_class": cls})
+                          "host": host, "stack_sig": sig, "vuln_class": cls,
+                          "engagement": engagement})
     for host in {h for h, _ in tested_hc} | {h for h, _ in confirmed_hc}:
         if host:
             _write_rollup(host, tech_stack, tested, confirmed)
@@ -197,8 +221,13 @@ def skip_decision(host, tech_stack, item):
             return {"skip": True, "reason": "known-confirmed", "carry": carry}
     # 2) dead-class: >= threshold negatives for (stack_sig, cls) AND zero confirmations for it
     sig = _stack_sig(tech_stack)
-    negs = sum(1 for e in _read(os.path.join(root, "negatives.jsonl"))
-               if e.get("stack_sig") == sig and e.get("vuln_class") == cls)
+    negatives = _read(os.path.join(root, "negatives.jsonl"))
+    distinct = {
+        (entry.get("engagement") or index, entry.get("host"))
+        for index, entry in enumerate(negatives)
+        if entry.get("stack_sig") == sig and entry.get("vuln_class") == cls
+    }
+    negs = len(distinct)
     if negs >= DEAD_CLASS_THRESHOLD:
         confirmed_here = any(_stack_sig(e.get("tech_stack", [])) == sig and e.get("vuln_class") == cls
                              for e in _read(os.path.join(root, "findings.jsonl")))
@@ -209,7 +238,7 @@ def skip_decision(host, tech_stack, item):
 
 def rollup(host):
     p = os.path.join(_root(), "targets", f"{host}.json")
-    return json.load(open(p)) if os.path.exists(p) else None
+    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
 
 
 def gc(action="report", max_mb=10, keep=KEEP, root=None):
@@ -247,15 +276,15 @@ def _selftest():
         negs = _read(os.path.join(d, "negatives.jsonl"))
         assert any(n["vuln_class"] == "xss" for n in negs)          # xss tested, not confirmed -> negative
         assert not any(n["vuln_class"] == "idor" for n in negs)     # idor confirmed -> no negative
-        assert json.load(open(os.path.join(d, "targets", "a.com.json")))["sessions"] == 1
+        assert json.load(open(os.path.join(d, "targets", "a.com.json"), encoding="utf-8"))["sessions"] == 1
         # skip_decision: known-confirmed carries the finding
         skip_res = skip_decision("a.com", ["nextjs"], {"url": "http://a.com/x", "param": "id", "vuln_class": "idor"})
         assert skip_res["skip"] and skip_res["reason"] == "known-confirmed" and skip_res["carry"]["verdict"]["real"] is True
         # unseen class is never skipped
         assert skip_decision("a.com", ["nextjs"], {"url": "http://a.com/x", "param": "id", "vuln_class": "rce"})["skip"] is False
         # dead-class only after >= threshold negatives with zero confirmations
-        for _ in range(DEAD_CLASS_THRESHOLD):
-            record_run("e", ["django"], ["http://b.com/z|q|csrf"], [])
+        for index in range(DEAD_CLASS_THRESHOLD):
+            record_run(f"e-{index}", ["django"], ["http://b.com/z|q|csrf"], [])
         assert skip_decision("b.com", ["django"], {"url": "http://b.com/z", "param": "q", "vuln_class": "csrf"})["skip"] is True
         # a confirmation on that (stack,class) revives it (not dead)
         record_finding("e", "b.com", ["django"], {"url": "http://b.com/z", "param": "q", "vuln_class": "csrf", "severity": "low"}, {"reason": "x"})

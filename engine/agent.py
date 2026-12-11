@@ -14,19 +14,22 @@ import time
 
 ENGINE = os.path.dirname(os.path.abspath(__file__))
 MCP_CONFIG = os.path.join(ENGINE, "burp-mcp.json")
-ALLOWED_TOOLS = " ".join([
+BURP_TOOLS = [
     "mcp__burp__send_http1_request", "mcp__burp__send_http2_request",
     "mcp__burp__get_collaborator_interactions", "mcp__burp__generate_collaborator_payload",
-    "Bash(curl:*)", "Bash(python3:*)", "Bash(jq:*)", "Bash(openssl:*)", "Bash(base64:*)",
-])
+]
+SHELL_TOOLS = ["Bash(curl:*)", "Bash(python3:*)", "Bash(jq:*)", "Bash(openssl:*)", "Bash(base64:*)"]
 
 
 def run_agent(task, skills_on=False, model="claude-sonnet-4-6", max_turns=40, timeout=600):
     # skills OFF by default: the eval showed they add ~0 capability but cost ~12-15k tokens/agent.
+    has_burp = os.path.exists(MCP_CONFIG)
+    config = MCP_CONFIG if has_burp else '{"mcpServers":{}}'
+    allowed_tools = SHELL_TOOLS + (BURP_TOOLS if has_burp else [])
     cmd = ["claude", "-p", task,
-           "--mcp-config", MCP_CONFIG, "--strict-mcp-config",
+           "--mcp-config", config, "--strict-mcp-config",
            "--permission-mode", "bypassPermissions",
-           "--allowedTools", ALLOWED_TOOLS,
+           "--allowedTools", " ".join(allowed_tools),
            "--max-turns", str(max_turns), "--model", model,
            "--output-format", "json"]
     if not skills_on:
@@ -43,8 +46,11 @@ def run_agent(task, skills_on=False, model="claude-sonnet-4-6", max_turns=40, ti
     try:
         d = json.loads(p.stdout)
         res = d.get("result") or ""
-        # usage-limit / API errors come back as a short result with no real work
-        if "usage limit" in res.lower() or "session limit" in res.lower():
+        # usage-limit / API errors come back as a short result with no real work.
+        # An answer that carries a verdict is real work, even when it names a usage
+        # or session limit (a coupon usage-limit bypass is a finding, not a limit).
+        limited = "usage limit" in res.lower() or "session limit" in res.lower()
+        if limited and (d.get("is_error") or p.returncode or extract_json(res) is None):
             return {"result": res, "error": "rate-limited", "duration_s": round(time.time() - t0, 1)}
         error = None
         if d.get("is_error"):
@@ -62,19 +68,44 @@ def extract_json(text):
     """Pull the last valid JSON array/object out of an agent reply."""
     if not text:
         return None
-    blocks = re.findall(r"```json\s*(.*?)```", text, re.S)
-    blocks += re.findall(r"```\s*(\[.*?\]|\{.*?\})\s*```", text, re.S)
-    for b in reversed(blocks):
+    blocks = re.findall(r"```(?:json\s*|\s*)(.*?)```", text, re.S)
+    for block in reversed(blocks):
         try:
-            return json.loads(b.strip())
-        except Exception:
-            pass
-    for b in reversed(re.findall(r"(\[.*\]|\{.*\})", text, re.S)):
-        try:
-            return json.loads(b)
-        except Exception:
-            pass
-    return None
+            value = json.loads(block.strip())
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, (dict, list)):
+            return value
+    # No fence: scan every top-level JSON value and keep the last. A greedy
+    # {.*} span breaks on any earlier brace (e.g. a curl payload in the prose).
+    dec = json.JSONDecoder()
+    last = None
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] in "[{":
+            try:
+                value, end = dec.raw_decode(text, i)
+            except (ValueError, RecursionError):
+                # A top-level bracket that won't parse is either a garbled example
+                # in the prose or a truncated container. If it has a matching close
+                # bracket, skip past it and keep scanning — a valid verdict after it
+                # must not be lost. If it has no close bracket it is genuinely
+                # truncated, so stop rather than descend and mistake an inner
+                # fragment for the verdict. (ValueError covers JSONDecodeError;
+                # RecursionError comes from deeply nested input in the C scanner.)
+                close = "}" if text[i] == "{" else "]"
+                end = text.find(close, i + 1)
+                if end == -1:
+                    break
+                i = end + 1
+                continue
+            if isinstance(value, (dict, list)):
+                last = value
+            i = end
+        else:
+            i += 1
+    return last
 
 
 if __name__ == "__main__":
