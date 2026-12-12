@@ -454,23 +454,24 @@ class Engine:
                       f"review before reporting to the client.**", ""]
         for i, f in enumerate(c, 1):
             block = [f"## {i}. {f.get('vuln_class','?').upper()} — {f.get('severity','?')}",
-                     f"- **URL:** `{f['url']}`" + (f" (param `{f['param']}`)" if f.get("param") else "")]
+                     f"- **URL:** {_md_code(f['url'])}"
+                     + (f" (param {_md_code(f['param'])})" if f.get("param") else "")]
             if f.get("scope_warning"):
                 block.append(f"- ⚠️ **SCOPE WARNING:** PoC referenced out-of-scope host(s): "
-                             f"`{'`, `'.join(f['scope_warning'])}` — verify the in-scope finding holds without them.")
+                             f"{', '.join(map(_md_code, f['scope_warning']))} — verify the in-scope finding holds without them.")
             if f.get("proof_note"):
                 block.append(f"- **Proof note:** {f['proof_note']}")
             block += [f"- **Evidence:** {f.get('evidence','')}",
-                      f"- **Request:** `{f.get('request','')}`",
+                      "- **Request:**" + _md_request(f.get("request", "")),
                       f"- **Verifier:** {f.get('verdict',{}).get('reason','')}"]
             if f.get("corroboration"):
                 block.append(f"- **Corroboration (deterministic, not a gate):** "
                              f"{f['corroboration']} — {f.get('corroboration_signal','')}")
             ex = f.get("exchange") or {}
             if ex.get("replayed"):
-                block.append(f"- **Captured exchange:** `{ex.get('request_line','')}` → "
+                block.append(f"- **Captured exchange:** {_md_code(ex.get('request_line',''))} → "
                              f"HTTP {ex.get('status','?')}"
-                             + (f", Location: `{ex['location']}`" if ex.get("location") else ""))
+                             + (f", Location: {_md_code(ex['location'])}" if ex.get("location") else ""))
             block.append("")
             lines += block
         # Coverage caveats are generated from the ledger, never hand-written.
@@ -546,6 +547,32 @@ class Engine:
 
 # coverage note on items the hunt loop closed from the ledger without testing
 LEDGER_SKIP_NOTE = "skipped via ledger"
+
+
+def _md_code(value):
+    """`value` as one Markdown code span, whatever backticks it carries.
+
+    A PoC often holds backticks (`;`id``, alert`1`, ${`x`}); wrapped in single
+    backticks they closed the span early and the rest rendered as Markdown. The
+    fence is one backtick longer than the longest run inside (CommonMark), and a
+    value that starts or ends with a backtick is padded so the fence stays apart.
+    Line breaks become spaces: a blank line would end the span and the list item."""
+    s = " ".join(str(value).splitlines())
+    fence = "`" * (max(map(len, re.findall(r"`+", s)), default=0) + 1)
+    pad = " " if s[:1] == "`" or s[-1:] == "`" else ""
+    return f"{fence}{pad}{s}{pad}{fence}"
+
+
+def _md_request(value):
+    """The winning request after "- **Request:**": inline when it is one line,
+    else a fenced block inside the list item, so a raw HTTP request (headers, a
+    blank line, a body) keeps its lines instead of breaking the report."""
+    s = str(value).strip("\r\n")
+    lines = s.splitlines()
+    if len(lines) <= 1:
+        return " " + _md_code(s)
+    fence = "`" * max(3, max(map(len, re.findall(r"`+", s)), default=0) + 1)
+    return "\n" + "\n".join(("  " + ln) if ln else "" for ln in [fence, *lines, fence])
 
 
 def _contacted_hosts(value):
