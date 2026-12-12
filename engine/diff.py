@@ -55,6 +55,32 @@ def _secret_key(secret: dict) -> str:
     return f"{secret.get('pattern', '')}|{secret.get('source', '')}|{secret.get('category', '')}"
 
 
+def _secret_match(secret: dict) -> str:
+    """The matched (truncated) value secret_scan.py records, or "" when absent."""
+    m = secret.get("match")
+    return m if isinstance(m, str) else ""
+
+
+def _new_secrets(old: list[dict], new: list[dict]) -> list[dict]:
+    """Secrets in `new` that the baseline did not already have.
+
+    pattern|source|category alone is not an identity: a key rotated in the same
+    bundle keeps all three, so the fresh credential read as already seen. When
+    both sides carry secret_scan.py's `match`, it is part of the identity. A
+    baseline row without one (older manifests) still covers its pattern|source|
+    category, so upgrading never re-flags every known secret at once."""
+    seen = {(_secret_key(s), _secret_match(s)) for s in old}
+    unmatched = {k for k, m in seen if not m}
+    known = {k for k, _ in seen}
+    out = []
+    for s in new:
+        key, match = _secret_key(s), _secret_match(s)
+        if key in unmatched or ((key, match) in seen if match else key in known):
+            continue
+        out.append(s)
+    return out
+
+
 def diff_manifests(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str, Any]:
     """Compute a regression diff between an old manifest (or None, first run)
     and the current one. Returns a plain dict — never raises on malformed
@@ -91,8 +117,7 @@ def diff_manifests(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str,
     new_ranked_surface = [new_surface[k] for k in new_surface_keys]
     removed_surface_keys = sorted(set(old_surface) - set(new_surface))
 
-    old_secrets = {_secret_key(s) for s in _list(old, "secrets")}
-    new_secrets_list = [s for s in _list(new, "secrets") if _secret_key(s) not in old_secrets]
+    new_secrets_list = _new_secrets(_list(old, "secrets"), _list(new, "secrets"))
 
     return {
         "target": new.get("target") or old.get("target"),
