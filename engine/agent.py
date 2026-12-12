@@ -45,6 +45,15 @@ def run_agent(task, skills_on=False, model="claude-sonnet-4-6", max_turns=40, ti
         return {"result": "", "error": f"exec:{e}", "duration_s": round(time.time() - t0, 1)}
     try:
         d = json.loads(p.stdout)
+    except ValueError:
+        # No JSON on stdout: the CLI failed before it ran the task (bad option,
+        # unknown model, not logged in) and said why on stderr. Report that,
+        # not the JSON parser's "Expecting value: line 1 column 1".
+        why = _last_line(p.stderr) or _last_line(p.stdout)
+        error = f"exit:{p.returncode}" if p.returncode else "parse:no JSON on stdout"
+        return {"result": (p.stdout or "")[:300], "error": f"{error}: {why}" if why else error,
+                "duration_s": round(time.time() - t0, 1)}
+    try:
         res = d.get("result") or ""
         # usage-limit / API errors come back as a short result with no real work.
         # An answer that carries a verdict is real work, even when it names a usage
@@ -62,6 +71,12 @@ def run_agent(task, skills_on=False, model="claude-sonnet-4-6", max_turns=40, ti
                 "duration_s": round(time.time() - t0, 1)}
     except Exception as e:
         return {"result": p.stdout[:300], "error": f"parse:{e}", "duration_s": round(time.time() - t0, 1)}
+
+
+def _last_line(text, limit=200):
+    """The last non-blank line of a CLI stream, trimmed for a log line."""
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    return lines[-1][:limit] if lines else ""
 
 
 # What a JSON container looks like right after its opening bracket. A bracket
