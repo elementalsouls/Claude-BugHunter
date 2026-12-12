@@ -5,7 +5,7 @@ Step-by-step setup for the Claude-BugHunter skill bundle.
 ## Prerequisites
 
 - **Claude Code** — install from https://claude.ai/download
-- **macOS, Linux, or Windows** — macOS/Linux use the bash installers; Windows uses the native PowerShell installers
+- **macOS, Linux, or Windows** — macOS/Linux use the bash installers; [Windows uses the native PowerShell installers](https://claude.com/download)
 - **Python 3.9+** — for the `cbh` CLI runner
 
 ### Optional (recommended but not required)
