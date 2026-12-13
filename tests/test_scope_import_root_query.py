@@ -27,6 +27,21 @@ class RootQueryTests(unittest.TestCase):
                       "https://legacy.shop.test/?lang=en#top", "legacy.shop.test/*?x=1"):
             self.assertEqual(si._parse_token(token, "out"), ([HOST_RULE], ""), token)
 
+    def test_query_value_with_slash_is_not_a_path(self):
+        # A `/` inside a query value is not a path separator: `host?redirect=/admin`
+        # is the host's root. partition('/') used to split at that slash, filing the
+        # asset as path-limited and dropping the out-of-scope deny rule entirely.
+        for token in ("legacy.shop.test?redirect=/admin",
+                      "https://legacy.shop.test?next=/dashboard",
+                      "https://legacy.shop.test?a=/b&c=/d"):
+            self.assertEqual(si._parse_token(token, "out"), ([HOST_RULE], ""), token)
+            e = si.classify(token, "URL", "out")
+            self.assertEqual((e.status, e.rules), ("rule", [HOST_RULE]), token)
+
+    def test_in_scope_query_value_with_slash_is_a_rule(self):
+        e = si.classify("https://legacy.shop.test?redirect=/admin", "URL", "in")
+        self.assertEqual((e.status, e.rules), ("rule", [HOST_RULE]))
+
     def test_wildcard_root_with_query_is_whole_host(self):
         self.assertEqual(si._parse_token("https://*.shop.test/?x=1", "out"), (["*.shop.test"], ""))
 

@@ -237,6 +237,7 @@ def _parse_token(token, side):
     """
     t = _SCHEME.sub("", token.strip())
     t = t.split("@")[-1] if "@" in t.split("/")[0] else t      # drop userinfo
+    t = t.split("?", 1)[0].split("#", 1)[0]                    # query/fragment never narrow the host
     ips = _ip_rules(t)
     if ips:
         return ips, ""
