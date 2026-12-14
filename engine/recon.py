@@ -622,9 +622,13 @@ def classes_for_openapi(path, method, op, secured):
     if any(k in pl for k in ("/admin", "permission", "role", "/users", "/orgs", "deactivate",
                              "reactivate", "/members")):
         add("auth-bypass")                # broken access control / privilege escalation
-    if any(k in pl for k in ("sso", "saml")):
+    # "sso" is also inside /lessons, /accessories and /processors, and "/auth"
+    # starts /authors. Match them as path words, the way classify() and
+    # classes_for_param() already do, so a false saml/auth-bypass cannot push a
+    # real class out of the three kept below.
+    if any(w.startswith(k) for w in _param_words(path) for k in ("sso", "saml")):
         add("saml")
-    if any(k in pl for k in ("oauth", "keycloak", "/auth", "/login", "token")):
+    if any(k in pl for k in ("oauth", "keycloak", "/login", "token")) or _has(pl, ("/auth",)):
         add("auth-bypass")
     has_param = any(isinstance(pr, dict) and pr.get("in") in ("query", "path")
                     for pr in (op.get("parameters") or []))   # parameters may be null or hold $ref entries (#278)
