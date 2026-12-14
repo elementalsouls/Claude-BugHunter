@@ -160,8 +160,17 @@ position par marché, il suit la **majorité** des leaders positionnés sur ce m
 (exécution de clôture de moins de 3 minutes) ou s'il **se retourne**. Une position sans leader en face mais sans
 clôture récente (lecture Hyperliquid manquée, trade passé à la main, réglage différent) est **conservée**.
 
+**Débit Hyperliquid :** l'API limite le nombre de requêtes par adresse IP (partagée sur Vercel). Le serveur fait au
+plus 4 requêtes simultanées, ne lit les ordres TP/SL que pour les positions qui comptent, lit les 2000 dernières
+exécutions de chaque leader (un leader très actif n'est plus « en retard »), et une plateforme HIP-3 illisible
+n'empêche plus de copier ses autres signaux.
+
+**Rapport du serveur :** « Vérifier les exécutions » affiche ce que le serveur a réellement fait au dernier passage
+automatique (mode, leaders lisibles, positions vues, ordres ouverts ou refusés, raisons des positions non copiées) et
+signale une tâche désactivée par cron-job.org après des échecs.
+
 **Réactivité :** cron-job.org appelle le serveur une fois par minute ; chaque appel fait 1 à 3 vérifications
-(« Réactivité » : toutes les 60, 30 ou 20 s). Une copie strictement instantanée n'est pas possible sans serveur
+(« Vérification » : toutes les 60, 30 ou 20 s), sans jamais dépasser 24 s pour rester sous les 30 s de cron-job.org. Une copie strictement instantanée n'est pas possible sans serveur
 permanent ; le délai typique est de 10 à 30 s. À l'activation, les autres tâches cron-job.org qui appellent aussi
 `/api/cron` (anciennes tâches, autres réglages) sont mises en pause : elles pouvaient fermer les positions.
 

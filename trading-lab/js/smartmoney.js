@@ -158,11 +158,16 @@ export function leaderStops(position, orders) {
 }
 
 export async function hlFills(address, startTime) {
-  const body = startTime
+  // userFills renvoie les 2000 exécutions les PLUS RÉCENTES : un leader très actif en fait
+  // plus que ça en quelques minutes, et userFillsByTime (qui part de startTime) manquerait
+  // alors justement les dernières, celles qui déclenchent la copie.
+  // Pour un historique long (journal sur plusieurs jours), on lit par période.
+  const long = startTime && Date.now() - startTime > 3600e3;
+  const rows = await hlPost(long
     ? { type: 'userFillsByTime', user: address, startTime, aggregateByTime: true }
-    : { type: 'userFills', user: address, aggregateByTime: true };
-  const rows = await hlPost(body);
-  return rows.map(normalizeHlFill).sort((a, b) => b.time - a.time);
+    : { type: 'userFills', user: address, aggregateByTime: true });
+  const all = (Array.isArray(rows) ? rows : []).map(normalizeHlFill);
+  return (startTime ? all.filter((f) => f.time >= startTime) : all).sort((a, b) => b.time - a.time);
 }
 
 export function normalizeHlFill(f) {

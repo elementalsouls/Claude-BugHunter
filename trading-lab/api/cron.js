@@ -21,6 +21,39 @@ function readBody(req) {
   return {};
 }
 
+/** Résumé court du passage : lisible même si la réponse est tronquée. */
+export function summarize(report) {
+  const c = report.copy || {};
+  const acts = c.actions || [];
+  const d = c.diag || {};
+  const count = (t) => acts.filter((a) => a.type === t && !a.error).length;
+  const reasons = {};
+  for (const a of acts.filter((x) => x.type === 'skip')) {
+    const k = String(a.reason || '').replace(/\d+(?:[.,]\d+)?/g, 'N').slice(0, 90);
+    reasons[k] = reasons[k] || { reason: a.reason, n: 0, epics: [] };
+    reasons[k].n++;
+    if (a.epic && a.epic !== '—' && reasons[k].epics.length < 4) reasons[k].epics.push(a.epic);
+  }
+  return {
+    status: c.status || 'désactivé',
+    mode: c.mode || null,
+    error: c.error || null,
+    passes: (report.passes || []).length,
+    ms: (report.passes || []).map((p) => p.at),
+    leaders: c.leaders ? `${c.leaders.length - (d.leaderErrors || []).filter((x) => !x.partial).length}/${c.leaders.length}` : null,
+    leaderErrors: (d.leaderErrors || []).slice(0, 3).map((x) => `${String(x.leader).slice(0, 8)}… ${String(x.error).slice(0, 120)}`),
+    leaderPositions: (d.leaderPositions || []).length,
+    mapped: (d.leaderPositions || []).filter((p) => p.epic).length,
+    fresh: (d.leaderPositions || []).filter((p) => p.fresh).length,
+    mine: (d.mine || []).length,
+    opened: count('open'),
+    closed: count('close'),
+    stops: count('stops'),
+    failed: acts.filter((a) => a.error).slice(0, 4).map((a) => `${a.type} ${a.epic} : ${String(a.error).slice(0, 140)}`),
+    skips: Object.values(reasons).sort((a, b) => b.n - a.n).slice(0, 5),
+  };
+}
+
 export default async function handler(req, res) {
   const auth = checkAuth(req);
   if (!auth.ok) {
@@ -33,7 +66,9 @@ export default async function handler(req, res) {
   const manual = req.method === 'POST' && !scheduled;
   const execute = manual && body.execute === true;
   const dry = manual ? !execute : req.query?.dry === '1';
-  const report = { at: new Date().toISOString(), dry, manual, scheduled };
+  // « summary » en tête : cron-job.org conserve le début de la réponse, l'application
+  // l'affiche dans « Vérifier les exécutions ».
+  const report = { summary: null, at: new Date().toISOString(), dry, manual, scheduled };
   try {
     let cfg;
     if (scheduled) {
@@ -50,16 +85,22 @@ export default async function handler(req, res) {
     // accordées par cron-job.org.
     const passes = scheduled ? Math.min(3, Math.max(1, Math.floor(+cfg.copy?.passes || 1))) : 1;
     const start = Date.now();
+    // cron-job.org abandonne après 30 s et désactive la tâche après trop d'échecs :
+    // une passe supplémentaire n'est lancée que si elle se termine avant 24 s.
+    const BUDGET = 24000;
+    let last = 0;
     const remind = manual || new Date().getUTCMinutes() % 30 === 0;
     report.passes = [];
     for (let i = 0; i < passes; i++) {
       if (i > 0) {
         const at = (i * 30000) / passes; // 2 passes : 0 s et 15 s ; 3 passes : 0, 10 et 20 s
-        const wait = at - (Date.now() - start);
-        if (Date.now() - start + Math.max(0, wait) > 22000) break;
+        const wait = Math.max(0, at - (Date.now() - start));
+        if (Date.now() - start + wait + Math.max(last, 3000) > BUDGET) break;
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       }
+      const t0 = Date.now();
       const copy = await runCopy(cfg, { forceDry: dry });
+      last = Date.now() - t0;
       const messages = copy.actions.map((a) => describeAction(a, copy.mode));
       if (copy.error) messages.push(`⚠️ Copy-trading : ${copy.error}`);
       if (i === 0) report.copy = { ...copy, messages };
@@ -81,8 +122,10 @@ export default async function handler(req, res) {
       }
       if (copy.error || copy.status !== 'ok') break;
     }
+    report.summary = summarize(report);
     res.status(200).json(report);
   } catch (e) {
+    report.summary = { error: e.message };
     if (!dry && !manual && new Date().getUTCMinutes() % 30 === 0) await telegram(`⚠️ Trading Lab : ${e.message}`).catch(() => false);
     res.status(manual ? 400 : 500).json({ ...report, error: e.message });
   }

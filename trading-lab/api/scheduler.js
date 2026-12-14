@@ -10,11 +10,25 @@
 
 import { checkAuth, parseConfig, tradingMode, capError, effectiveCap } from '../lib/server.js';
 import { capitalConfigured, capitalEnv } from '../lib/capital.js';
-import { CronJobClient, buildJob } from '../lib/scheduler.js';
+import { CronJobClient, buildJob, extractSummary } from '../lib/scheduler.js';
 
 function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   try { return JSON.parse(req.body || '{}'); } catch { return {}; }
+}
+
+/** Historique des exécutions et rapport du dernier passage arrivé au serveur. */
+async function lastRun(cj, jobId) {
+  const history = await cj.history(jobId).catch(() => []);
+  const h = history.find((x) => x.httpStatus) || null;
+  let report = null;
+  if (h?.id) {
+    const body = await cj.detail(jobId, h.id).catch(() => '');
+    report = extractSummary(body);
+    if (!report && body) report = { raw: body.slice(0, 300) };
+    if (report) report.at = h.at;
+  }
+  return { history, report };
 }
 
 export default async function handler(req, res) {
@@ -83,7 +97,7 @@ export default async function handler(req, res) {
       ...server,
       duplicates: duplicates.map((d) => d.title || d.url),
       job: { jobId: job.jobId, enabled: job.enabled, lastStatus: job.lastStatus, lastExecution: (job.lastExecution || 0) * 1000, nextExecution: (job.nextExecution || 0) * 1000 },
-      history: await cj.history(job.jobId).catch(() => []),
+      ...(await lastRun(cj, job.jobId)),
     });
   } catch (e) {
     res.status(400).json({ ...server, error: e.message });

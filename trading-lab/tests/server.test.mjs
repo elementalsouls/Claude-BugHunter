@@ -205,3 +205,58 @@ test('runCopy : TP/SL refusés → position ouverte quand même, sans eux', asyn
   assert.equal(n, 2);
   assert.match(r.actions.find((a) => a.type === 'open').note, /sans eux/);
 });
+
+test('runCopy : ménage Hyperliquid — au plus 4 requêtes simultanées, ordres TP/SL seulement là où ils servent', async () => {
+  const { limiter } = await import('../lib/server.js');
+  let active = 0;
+  let peak = 0;
+  const slow = async (v) => { active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 5)); active--; return v; };
+  const lim = limiter(4);
+  await Promise.all(Array.from({ length: 20 }, (_, i) => lim(() => slow(i))));
+  assert.equal(peak, 4);
+
+  const orderCalls = [];
+  const leaders = Array.from({ length: 6 }, (_, i) => '0x' + String(i + 1).repeat(40));
+  await runCopy({ copy: copyCfg({ leaders, markets: { BTC: 'BTCUSD', 'xyz:GOLD': 'GOLD' } }) }, {
+    env: ENV, now,
+    deps: {
+      ...deps([]),
+      // seul le 1er leader a une position sur un marché copié, et seulement sur la plateforme principale
+      hlState: async (addr, dex) => ({ positions: addr === leaders[0] && !dex ? [{ coin: 'BTC', size: 1, value: 1e5 }, { coin: 'DOGE', size: 1, value: 1e5 }] : [] }),
+      hlOrders: async (addr, dex) => { orderCalls.push([addr, dex]); return []; },
+    },
+  });
+  assert.deepEqual(orderCalls, [[leaders[0], '']]);
+});
+
+test('runCopy : plateforme HIP-3 illisible — les autres signaux sont copiés, seules ses clôtures attendent', async () => {
+  const log = [];
+  const r = await runCopy({ copy: copyCfg({ dryRun: false, markets: { BTC: 'BTCUSD', 'xyz:GOLD': 'GOLD', ETH: 'ETHUSD' } }) }, {
+    env: ENV, now,
+    deps: {
+      hlState: async (_a, dex) => { if (dex === 'xyz') throw new Error('429'); return { positions: [{ coin: 'BTC', size: 1, value: 1e5 }] }; },
+      hlFills: async () => [...fresh, { coin: 'ETH', time: now - 30e3, dir: 'Close Short' }, { coin: 'xyz:GOLD', time: now - 30e3, dir: 'Close Long' }],
+      hlOrders: async () => [],
+      capital: { ...fakeCapital(log), positions: async () => [{ dealId: 'D9', epic: 'ETHUSD', dir: -1, size: 1 }, { dealId: 'G1', epic: 'GOLD', dir: 1, size: 1 }] },
+    },
+  });
+  assert.deepEqual(log.map((l) => l[0] === 'close' ? ['close', l[1]] : ['open', l[1].epic]), [['close', 'D9'], ['open', 'BTCUSD']]);
+  assert.ok(r.diag.leaderErrors[0].partial);
+  assert.match(r.actions.at(-1).reason, /1 clôture\(s\) reportée/);
+});
+
+test('cron : résumé du passage, relu depuis une réponse tronquée', async () => {
+  const { summarize } = await import('../api/cron.js');
+  const { extractSummary } = await import('../lib/scheduler.js');
+  const log = [];
+  const copy = await runCopy({ copy: copyCfg() }, { env: ENV, now, deps: deps(log) });
+  const s = summarize({ copy, passes: [{ at: 900 }, { at: 15400 }] });
+  assert.equal(s.mode, 'simulation');
+  assert.equal(s.leaders, '1/1');
+  assert.equal(s.opened, 1);
+  assert.equal(s.closed, 1);
+  assert.equal(s.passes, 2);
+  const body = JSON.stringify({ summary: s, copy });
+  assert.deepEqual(extractSummary(body.slice(0, body.length - 40)), s);
+  assert.equal(extractSummary('<html>erreur</html>'), null);
+});
