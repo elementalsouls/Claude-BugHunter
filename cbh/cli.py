@@ -862,13 +862,14 @@ def parse_finding_metadata(text: str) -> dict:
         "remediation": ("remediation", "fix", "mitigation", "recommendation", "recommendations"),
     }
     for key, headings in sections.items():
-        # keyword may be followed by more words on the heading line (e.g.
-        # "## Steps to reproduce"); require a space before them so it does not
-        # match mid-word ("## Stepsister"). It may also follow one qualifier:
+        # keyword may be followed by more words or punctuation on the heading
+        # line ("## Steps to reproduce", "## Impact:", "## Proof-of-Concept");
+        # it must not be followed by a word character, so it does not match
+        # mid-word ("## Stepsister"). It may also follow one qualifier:
         # the report-writing skill's templates use "## Recommended Fix", and
         # this command's own drafts use "## Suggested remediation".
         pattern = (r"^##[ \t]*(?:(?:suggested|recommended|proposed)[ \t]+)?(?:" + "|".join(headings)
-                   + r")(?:[ \t][^\n]*)?[ \t]*\n(.*?)(?=^#{1,2}(?!#)|\Z)")
+                   + r")(?!\w)[^\n]*\n(.*?)(?=^#{1,2}(?!#)|\Z)")
         match = re.search(pattern, headings_only, re.I | re.M | re.S)
         if match and not md.get(key):
             start, end = match.span(1)
