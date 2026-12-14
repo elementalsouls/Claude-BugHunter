@@ -11,7 +11,7 @@ import {
 import { simulateCopy, copyScore, DEFAULT_COSTS } from './copysim.js';
 
 /** Affichée en bas de page : permet de vérifier que la dernière version est chargée. */
-const APP_VERSION = '2026-12-14b · places libérées, stop garanti, délai 30 s';
+const APP_VERSION = '2026-12-14c · 24h/24 permanent, réglages repris du serveur';
 
 // ================================================================= utilitaires
 
@@ -1695,6 +1695,7 @@ async function setupBg({ silent = false } = {}) {
   if (!silent) out.innerHTML = '<div class="skeleton"></div>';
   const r = await bgCall('setup', { config: cfg, bypass: $('#bg-bypass').value.trim() });
   bg.dirty = false;
+  store.set('bgDirty', false);
   store.set('bgActive', true);
   const modeTxt = { simulation: 'simulation', 'démo': 'compte démo', 'réel': r.env === 'live' ? 'compte RÉEL' : 'compte démo', 'désactivé': 'désactivé' }[r.mode] || r.mode;
   setBgState(`Actif · ${modeTxt}`, r.mode === 'réel' && r.env === 'live' ? 'live' : 'ok');
@@ -1704,6 +1705,7 @@ async function setupBg({ silent = false } = {}) {
       <span class="pill">${r.markets} marché(s)</span><span class="pill">${r.wallets} portefeuille(s) surveillé(s)</span>
       <span class="pill ${r.telegram ? 'ok' : 'off'}">${r.telegram ? 'Telegram configuré' : 'Telegram absent'}</span></div>
      <p class="muted">Appelle <code>${esc(r.url)}</code> ${r.passes > 1 ? `avec ${r.passes} vérifications par minute` : 'chaque minute'}. Clique sur « Vérifier les exécutions » dans 1 à 2 minutes.</p>
+     ${r.watchdog ? '<p>🛡 Gardien actif : si cron-job.org désactive la tâche après des échecs, elle est réactivée dans l\'heure, sans ouvrir l\'application. Fermer l\'application ou éteindre le téléphone n\'arrête rien.</p>' : ''}
      ${r.pausedDuplicates?.length ? `<p>⏸ ${r.pausedDuplicates.length} autre(s) tâche(s) qui appelai(en)t aussi le serveur avec d'autres réglages mise(s) en pause : ${r.pausedDuplicates.map(esc).join(', ')}.</p>` : ''}`, 'good')
     + (warns.length ? outCard('À vérifier', warns.map((x) => `<p>${x}</p>`).join(''), 'warn') : '');
   out.innerHTML = html;
@@ -1784,8 +1786,9 @@ async function pauseBg() {
 
 /** Un réglage a changé : il faut le renvoyer à la tâche. */
 function markBgDirty() {
-  if (!store.get('bgActive', false) || bg.dirty) return;
+  if (!store.get('bgActive', false) || bg.dirty || bg.restoring) return;
   bg.dirty = true;
+  store.set('bgDirty', true);
   setBgState('Réglages à envoyer', 'warn');
 }
 
@@ -1805,6 +1808,53 @@ function initBg() {
   $('#bg-check').addEventListener('click', (e) => busy(e.target, guard(checkBg)));
   $('#bg-pause').addEventListener('click', (e) => busy(e.target, guard(pauseBg)));
   if (store.get('bgActive', false)) setBgState('Actif (non vérifié)', 'ok');
+  bg.dirty = store.get('bgDirty', false);
+  // demande au navigateur de ne pas effacer les réglages (iOS vide sinon le stockage des sites)
+  try { navigator.storage?.persist?.(); } catch { /* non pris en charge */ }
+  syncFromServer().catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncFromServer().catch(() => {}); });
+}
+
+/**
+ * À l'ouverture de l'application : la tâche cron-job.org est la référence. On reprend ses
+ * réglages dans le formulaire (jamais l'inverse : rouvrir l'app ne modifie jamais la tâche),
+ * et on la réactive si cron-job.org l'a désactivée après des échecs.
+ */
+async function syncFromServer() {
+  if (!$('#cp-secret').value.trim() || !$('#bg-key').value.trim()) return;
+  const last = store.get('bgSyncAt', 0);
+  if (Date.now() - last < 10 * 60e3) return; // l'API cron-job.org est limitée en nombre d'appels
+  store.set('bgSyncAt', Date.now());
+  const r = await bgCall('config', { resume: store.get('bgActive', false) });
+  if (!r.jobId) {
+    if (store.get('bgActive', false)) setBgState('Tâche introuvable : réactive', 'warn');
+    return;
+  }
+  if (!r.enabled) {
+    setBgState('En pause', 'off');
+    store.set('bgActive', false);
+    return;
+  }
+  store.set('bgActive', true);
+  if (r.config?.copy && !bg.dirty) {
+    bg.restoring = true;
+    try {
+      applyCopySettings(r.config.copy);
+      $('#bg-copy').checked = r.config.copy.enabled !== false;
+      store.set('#bg-copy', $('#bg-copy').checked);
+      saveCopy();
+      // portefeuilles surveillés effacés du téléphone : on reprend ceux de la tâche
+      if (!watch.wallets.length && r.config.alerts?.wallets?.length) {
+        watch.wallets = r.config.alerts.wallets;
+        store.set('wallets', watch.wallets);
+        renderWatchlist();
+      }
+      renderCap(); syncSizingUI(); renderMode(); renderMatches(); renderCopyConfig();
+    } finally { bg.restoring = false; }
+  }
+  const modeTxt = { simulation: 'simulation', 'démo': 'compte démo', 'réel': r.env === 'live' ? 'compte RÉEL' : 'compte démo', 'désactivé': 'copy-trading désactivé' }[r.mode] || r.mode;
+  setBgState(`${r.resumed ? 'Réactivé' : 'Actif'} · ${modeTxt}${bg.dirty ? ' · réglages à envoyer' : ''}`, bg.dirty ? 'warn' : r.mode === 'réel' && r.env === 'live' ? 'live' : 'ok');
+  if (r.resumed) toast('Fonctionnement 24h/24 réactivé (cron-job.org l\'avait désactivé)');
 }
 
 // ---------------------------------------------------- marchés compatibles
@@ -1893,29 +1943,33 @@ async function searchMarkets() {
   }
 }
 
+/** Remplit le formulaire du copy-trading avec des réglages (locaux ou ceux de la tâche). */
+function applyCopySettings(saved) {
+  $('#cp-enabled').checked = !!saved.enabled;
+  $('#cp-dry').checked = saved.dryRun !== false;
+  $('#cp-leaders').value = (saved.leaders?.length ? saved.leaders : [saved.leader].filter(Boolean)).join('\n');
+  if (saved.minAgree) $('#cp-minagree').value = saved.minAgree;
+  if (saved.markets && Object.keys(saved.markets).length) {
+    $('#cp-markets').value = Object.entries(saved.markets).map(([k, v]) => `${k}=${v}`).join('\n');
+  }
+  for (const [id, k] of [['cp-amount', 'amountUsd'], ['cp-max', 'maxPositions'], ['cp-fresh', 'freshMinutes'], ['cp-minlead', 'minLeaderNotional']]) {
+    if (saved[k] !== undefined) $(`#${id}`).value = saved[k];
+  }
+  $('#cp-join').checked = !!saved.joinExisting;
+  if (saved.sizing) $('#cp-sizing').value = saved.sizing;
+  for (const [id, k] of [['cp-maxmult', 'maxMult'], ['cp-sl', 'slPct'], ['cp-tp', 'tpPct']]) if (saved[k] !== undefined) $(`#${id}`).value = saved[k];
+  $('#cp-trailing').checked = !!saved.trailing;
+  if (saved.stopsMode) $('#cp-stops').value = saved.stopsMode;
+  if (saved.passes) $('#cp-passes').value = String(saved.passes);
+  if (CAPS.includes(+saved.capUsd)) cap.value = +saved.capUsd;
+}
+
 function initCopy() {
   const saved = store.get('copy', null);
-  if (saved) {
-    $('#cp-enabled').checked = !!saved.enabled;
-    $('#cp-dry').checked = saved.dryRun !== false;
-    $('#cp-leaders').value = (saved.leaders?.length ? saved.leaders : [saved.leader].filter(Boolean)).join('\n');
-    if (saved.minAgree) $('#cp-minagree').value = saved.minAgree;
-    if (saved.markets && Object.keys(saved.markets).length) {
-      $('#cp-markets').value = Object.entries(saved.markets).map(([k, v]) => `${k}=${v}`).join('\n');
-    }
-    for (const [id, k] of [['cp-amount', 'amountUsd'], ['cp-max', 'maxPositions'], ['cp-fresh', 'freshMinutes'], ['cp-minlead', 'minLeaderNotional']]) {
-      if (saved[k] !== undefined) $(`#${id}`).value = saved[k];
-    }
-    $('#cp-join').checked = !!saved.joinExisting;
-    if (saved.sizing) $('#cp-sizing').value = saved.sizing;
-    for (const [id, k] of [['cp-maxmult', 'maxMult'], ['cp-sl', 'slPct'], ['cp-tp', 'tpPct']]) if (saved[k] !== undefined) $(`#${id}`).value = saved[k];
-    $('#cp-trailing').checked = !!saved.trailing;
-    if (saved.stopsMode) $('#cp-stops').value = saved.stopsMode;
-    if (saved.passes) $('#cp-passes').value = String(saved.passes);
-  }
+  if (saved) applyCopySettings(saved);
   $('#cp-secret').value = store.get('cronSecret', '');
   initCap();
-  for (const id of CP_FIELDS) $(`#${id}`).addEventListener('input', saveCopy);
+  for (const id of CP_FIELDS) for (const ev of ['input', 'change']) $(`#${id}`).addEventListener(ev, saveCopy);
   $('#cp-dry').addEventListener('change', (e) => {
     if (!e.target.checked && !confirm('Désactiver la simulation : le serveur enverra de vrais ordres sur Capital.com (compte démo, ou réel si CAPITAL_ENV=live). Continuer ?')) {
       e.target.checked = true;

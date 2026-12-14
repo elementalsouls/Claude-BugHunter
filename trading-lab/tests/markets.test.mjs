@@ -310,3 +310,59 @@ test('CronJobClient : repère les autres tâches actives qui appellent /api/cron
   assert.equal(r.job.jobId, 1);
   assert.deepEqual(r.duplicates.map((j) => j.jobId), [2]);
 });
+
+test('scheduler : gardien horaire, réactivation et pause des deux tâches', async () => {
+  const { default: handler } = await import('../api/scheduler.js');
+  const { buildWatchdog, WATCHDOG_TITLE, JOB_TITLE } = await import('../lib/scheduler.js');
+  const w = buildWatchdog({ url: 'https://x.app/api/scheduler', secret: 's', key: 'K', minute: 42 });
+  assert.deepEqual(w.schedule.minutes, [42]);
+  assert.deepEqual(w.schedule.hours, [-1]);
+  assert.equal(w.extendedData.headers['x-cronjob-key'], 'K');
+  assert.deepEqual(JSON.parse(w.extendedData.body), { action: 'watchdog' });
+
+  const jobs = [
+    { jobId: 1, url: 'https://x.app/api/cron', title: JOB_TITLE, enabled: false },
+    { jobId: 2, url: 'https://x.app/api/scheduler', title: WATCHDOG_TITLE, enabled: true },
+  ];
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = url.replace('https://api.cron-job.org', '');
+    calls.push(`${init.method} ${path}`);
+    let out = {};
+    if (init.method === 'GET' && path === '/jobs') out = { jobs };
+    if (init.method === 'GET' && path === '/jobs/1') out = { jobDetails: { enabled: false, extendedData: { body: JSON.stringify({ scheduled: true, config: { copy: { enabled: true, dryRun: false, leader: '0x' + 'ab'.repeat(20), markets: { BTC: 'BTCUSD' } } } }) } } };
+    if (init.method === 'PATCH') { const id = +path.split('/')[2]; Object.assign(jobs.find((j) => j.jobId === id), JSON.parse(init.body).job); }
+    return { ok: true, status: 200, text: async () => JSON.stringify(out) };
+  };
+  const env = { ...process.env };
+  process.env.CRON_SECRET = 'x'.repeat(32);
+  const call = async (body) => {
+    let status = 0;
+    let json = null;
+    await handler({ method: 'POST', headers: { authorization: `Bearer ${'x'.repeat(32)}`, 'x-cronjob-key': 'K', host: 'x.app' }, body }, {
+      setHeader() {}, status(c) { status = c; return this; }, json(j) { json = j; return this; },
+    });
+    return { status, json };
+  };
+  try {
+    // le gardien réactive la tâche désactivée par cron-job.org
+    let r = await call({ action: 'watchdog' });
+    assert.deepEqual(r.json, { ok: true, job: true, revived: true });
+    assert.equal(jobs[0].enabled, true);
+    // l'application relit les réglages enregistrés dans la tâche
+    jobs[0].enabled = false;
+    r = await call({ action: 'config', resume: true });
+    assert.equal(r.json.resumed, true);
+    assert.equal(r.json.config.copy.markets.BTC, 'BTCUSD');
+    // pause volontaire : la tâche ET le gardien sont désactivés
+    r = await call({ action: 'pause' });
+    assert.equal(jobs[0].enabled, false);
+    assert.equal(jobs[1].enabled, false);
+    assert.ok(calls.includes('PATCH /jobs/2'));
+  } finally {
+    globalThis.fetch = realFetch;
+    process.env.CRON_SECRET = env.CRON_SECRET;
+    if (env.CRON_SECRET === undefined) delete process.env.CRON_SECRET;
+  }
+});

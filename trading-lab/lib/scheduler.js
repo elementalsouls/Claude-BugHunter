@@ -8,6 +8,7 @@
 
 export const CRONJOB_API = 'https://api.cron-job.org';
 export const JOB_TITLE = 'Trading Lab — alertes et copy-trading';
+export const WATCHDOG_TITLE = 'Trading Lab — gardien (réactivation)';
 
 const EVERY_MINUTE = { timezone: 'UTC', expiresAt: 0, hours: [-1], mdays: [-1], minutes: [-1], months: [-1], wdays: [-1] };
 
@@ -48,7 +49,8 @@ export class CronJobClient {
     const { jobs = [] } = await this.request('GET', '/jobs');
     const job = jobs.find((j) => j.url === url && j.title === JOB_TITLE) || jobs.find((j) => j.url === url) || jobs.find((j) => j.title === JOB_TITLE) || null;
     const duplicates = jobs.filter((j) => j !== job && j.enabled && /\/api\/cron(\?|$)/.test(String(j.url || '')));
-    return { job, duplicates };
+    const watchdog = jobs.find((j) => j.title === WATCHDOG_TITLE) || null;
+    return { job, duplicates, watchdog };
   }
 
   async history(jobId) {
@@ -61,6 +63,15 @@ export class CronJobClient {
       duration: h.duration,
       text: h.statusText || '',
     }));
+  }
+
+  /** Réglages enregistrés dans la tâche (corps de la requête), sans le secret. */
+  async config(jobId) {
+    const j = await this.request('GET', `/jobs/${jobId}`);
+    const d = j.jobDetails || {};
+    let config = null;
+    try { config = JSON.parse(d.extendedData?.body || '{}').config || null; } catch { config = null; }
+    return { enabled: d.enabled !== false, config };
   }
 
   /** Réponse du serveur pour une exécution (conservée grâce à saveResponses). */
@@ -119,4 +130,25 @@ export function extractSummary(body) {
     }
   }
   return null;
+}
+
+/**
+ * Gardien : une fois par heure, POST /api/scheduler { action: 'watchdog' }, qui réactive la
+ * tâche principale si cron-job.org l'a désactivée après des échecs. 1 à 2 appels à l'API
+ * cron-job.org par heure. Mis en pause avec la tâche principale.
+ */
+export function buildWatchdog({ url, secret, key, bypass, enabled = true, minute = 7 }) {
+  const headers = { Authorization: `Bearer ${secret}`, 'x-cronjob-key': key, 'Content-Type': 'application/json' };
+  if (bypass) headers['x-vercel-protection-bypass'] = bypass;
+  return {
+    url,
+    title: WATCHDOG_TITLE,
+    enabled,
+    saveResponses: false,
+    requestTimeout: 30,
+    requestMethod: 1,
+    schedule: { ...EVERY_MINUTE, minutes: [minute] },
+    notification: { onFailure: false, onSuccess: false, onDisable: true },
+    extendedData: { headers, body: JSON.stringify({ action: 'watchdog' }) },
+  };
 }

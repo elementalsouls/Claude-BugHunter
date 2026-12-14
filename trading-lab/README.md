@@ -165,6 +165,12 @@ plus 4 requêtes simultanées, ne lit les ordres TP/SL que pour les positions qu
 exécutions de chaque leader (un leader très actif n'est plus « en retard »), et une plateforme HIP-3 illisible
 n'empêche plus de copier ses autres signaux.
 
+**Toujours actif :** la tâche tourne sur cron-job.org et Vercel ; fermer l'application, effacer la page ou éteindre le
+téléphone n'arrête rien. À l'activation, une seconde tâche « gardien » (une fois par heure) réactive la tâche principale
+si cron-job.org l'a désactivée après des échecs ; « Mettre en pause » arrête les deux. À l'ouverture, l'application
+reprend les réglages enregistrés dans la tâche (jamais l'inverse : rouvrir l'app ne modifie pas la tâche), même si iOS a
+effacé le stockage de la page — il suffit que le CRON_SECRET et la clé cron-job.org soient encore renseignés.
+
 **Places et ordres refusés :** les ouvertures sont classées (la plus récente d'abord, puis le nombre de leaders
 d'accord, puis la taille). Un ordre refusé (marché fermé, minimum, stop…) ne bloque plus une place : un candidat de
 réserve le remplace dans le même passage. Si le compte Capital.com exige un **stop garanti**, l'ordre est renvoyé avec
