@@ -165,6 +165,12 @@ plus 4 requêtes simultanées, ne lit les ordres TP/SL que pour les positions qu
 exécutions de chaque leader (un leader très actif n'est plus « en retard »), et une plateforme HIP-3 illisible
 n'empêche plus de copier ses autres signaux.
 
+**Places et ordres refusés :** les ouvertures sont classées (la plus récente d'abord, puis le nombre de leaders
+d'accord, puis la taille). Un ordre refusé (marché fermé, minimum, stop…) ne bloque plus une place : un candidat de
+réserve le remplace dans le même passage. Si le compte Capital.com exige un **stop garanti**, l'ordre est renvoyé avec
+un stop garanti (stop du leader, sinon le stop-loss %, sinon 10 %). Passé 22 s, les ordres restants attendent le
+passage suivant pour ne pas dépasser les 30 s de cron-job.org.
+
 **Rapport du serveur :** « Vérifier les exécutions » affiche ce que le serveur a réellement fait au dernier passage
 automatique (mode, leaders lisibles, positions vues, ordres ouverts ou refusés, raisons des positions non copiées) et
 signale une tâche désactivée par cron-job.org après des échecs.

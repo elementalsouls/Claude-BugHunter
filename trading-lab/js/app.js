@@ -11,7 +11,7 @@ import {
 import { simulateCopy, copyScore, DEFAULT_COSTS } from './copysim.js';
 
 /** Affichée en bas de page : permet de vérifier que la dernière version est chargée. */
-const APP_VERSION = '2026-12-14 · copie automatique fiabilisée';
+const APP_VERSION = '2026-12-14b · places libérées, stop garanti, délai 30 s';
 
 // ================================================================= utilitaires
 
@@ -1716,6 +1716,7 @@ function histHint(h) {
   if (h.httpStatus === 302 || h.httpStatus === 307) return 'protection Vercel : renseigne la clé de contournement puis réactive';
   if (h.httpStatus === 401) return 'CRON_SECRET différent entre Vercel et la tâche : réactive après Redeploy';
   if (h.httpStatus === 500) return 'erreur serveur (voir Telegram ou les logs Vercel)';
+  if (!h.httpStatus) return 'pas de réponse en 30 s (délai cron-job.org dépassé) : passe trop longue';
   return h.text || 'échec';
 }
 
@@ -1765,6 +1766,8 @@ function runReport(rep) {
   }
   for (const e of rep.leaderErrors || []) p.push(`<p class="neg">Hyperliquid : ${esc(e)}</p>`);
   for (const f of rep.failed || []) p.push(`<p class="neg">Ordre refusé : ${esc(f)}</p>`);
+  if ((rep.failed || []).some((f) => /guaranteed/i.test(f))) p.push('<p class="muted">Ton compte Capital.com exige un <b>stop garanti</b> : le serveur en pose un automatiquement (stop du leader, sinon ton stop-loss %, sinon 10 %). Pour l\'éviter, désactive « Stop garanti » dans les paramètres de ton compte Capital.com.</p>');
+  if (rep.timing) p.push(`<p class="muted">Durée : lecture Hyperliquid ${Math.round(rep.timing.hyperliquid / 100) / 10} s · total ${Math.round(rep.timing.total / 100) / 10} s.</p>`);
   for (const k of rep.skips || []) p.push(`<p>⏭ ${k.n}× ${esc(k.reason)}${k.epics?.length ? ` <span class="muted">(${k.epics.map(esc).join(', ')})</span>` : ''}</p>`);
   if (rep.leaders && !rep.opened && !rep.failed?.length && !rep.fresh && !rep.mapped) p.push('<p class="muted">Aucun leader n\'a de position sur tes marchés copiés : coche plus de marchés dans « Marchés copiables ».</p>');
   else if (rep.leaders && !rep.opened && !rep.failed?.length && !rep.fresh) p.push('<p class="muted">Les leaders n\'ont rien ouvert de récent : seules les nouvelles positions sont copiées. Pour prendre leurs positions déjà ouvertes, coche « Rejoindre aussi les positions déjà ouvertes du leader » puis réactive.</p>');
