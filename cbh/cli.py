@@ -575,8 +575,12 @@ URL_PATTERN_TO_SKILLS = [
     (r"/search\?", ["hunt-xss", "hunt-sqli"]),
     (r"[?&]q=|[?&]query=|[?&]s=", ["hunt-xss"]),
     (r"\.(php|aspx?|cgi|jsp)", ["hunt-rce", "hunt-aspnet"]),
-    (r"/(admin|management|debug|test|staging|dev|internal)", ["hunt-auth-bypass"]),
-    (r"/jenkins|jnlpJars|/cli", ["hunt-rce"]),  # CVE-2024-23897
+    # "test", "dev" and "cli" are also the start of /testimonials, /devices and
+    # /clients, so they count only where the path word ends ("/dev", "/tests",
+    # "/cli?remoting=false"); /administrator and /debugger still match.
+    (r"/(admin|management|debug|staging|internal|test(?:s|ing)?(?![a-z])|dev(?![a-z]))",
+     ["hunt-auth-bypass"]),
+    (r"/jenkins|jnlpJars|/cli(?=[/?#;]|$)", ["hunt-rce"]),  # CVE-2024-23897
     (r"/functionRouter|/uppercase|/lowercase", ["hunt-rce", "hunt-ssti"]),  # Spring Cloud Function
     (r"/(2fa|mfa|otp|verify)", ["hunt-mfa-bypass"]),
     (r"/(coupon|promo|cart|checkout)", ["hunt-business-logic", "hunt-race-condition"]),
