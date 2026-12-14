@@ -98,7 +98,9 @@ REL_API = re.compile(
     r'''["'`](/(?:api|rest|graphql|v\d[\w.]*|auth|oauth|users?|account|admin|internal|webhook|'''
     r'''upload|download|files?|proxy|fetch|search|query|email|chat|ai|llm|gateway|service|'''
     r'''session|token|export|import|report|invoice|order)[A-Za-z0-9/_.\-]*)["'`]''')
-ABS_URL = re.compile(r'https?://[A-Za-z0-9.\-]+(?:/[A-Za-z0-9/_.\-]*)?')
+# The port is part of the URL: without it a backend on :8443 was mined as the
+# same host on 443, and the path after the port was dropped with it.
+ABS_URL = re.compile(r'https?://[A-Za-z0-9.\-]+(?::\d{1,5})?(?:/[A-Za-z0-9/_.\-]*)?')
 NEXT_DATA = re.compile(r'/_next/data/[A-Za-z0-9/_.\-]+')
 FORM_BLOCK = re.compile(r'<form[\s\S]{0,600}?</form>', re.I)
 FORM_OPEN = re.compile(r'''<form(?:"[^"]*"|'[^']*'|[^>"'])*>''', re.I)
