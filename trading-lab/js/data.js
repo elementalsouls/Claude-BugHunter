@@ -18,6 +18,8 @@ export async function hlPost(body, tries = 3) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      // une requête bloquée ne doit pas faire dépasser les 30 s de cron-job.org
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
     });
     if (r.status !== 429 || k === tries - 1) break;
     await new Promise((res) => setTimeout(res, 800 * (k + 1))); // limite de débit : on patiente

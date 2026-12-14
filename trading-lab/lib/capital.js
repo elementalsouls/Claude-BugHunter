@@ -157,10 +157,10 @@ export class CapitalClient {
     throw new Error(`Confirmation introuvable pour ${dealReference}`);
   }
 
-  async open({ epic, dir, size, stopLevel, stopDistance, trailingStop, profitLevel }) {
-    const body = { epic, direction: dir > 0 ? 'BUY' : 'SELL', size, guaranteedStop: false };
+  async open({ epic, dir, size, stopLevel, stopDistance, trailingStop, profitLevel, guaranteedStop = false }) {
+    const body = { epic, direction: dir > 0 ? 'BUY' : 'SELL', size, guaranteedStop: Boolean(guaranteedStop) };
     if (stopLevel) body.stopLevel = stopLevel;
-    if (trailingStop) { body.trailingStop = true; body.stopDistance = stopDistance; }
+    if (trailingStop && !guaranteedStop) { body.trailingStop = true; body.stopDistance = stopDistance; }
     if (profitLevel) body.profitLevel = profitLevel;
     const j = await this.request('POST', '/positions', body);
     const c = await this.confirm(j.dealReference);

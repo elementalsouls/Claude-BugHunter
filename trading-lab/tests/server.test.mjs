@@ -260,3 +260,56 @@ test('cron : résumé du passage, relu depuis une réponse tronquée', async () 
   assert.deepEqual(extractSummary(body.slice(0, body.length - 40)), s);
   assert.equal(extractSummary('<html>erreur</html>'), null);
 });
+
+test('runCopy : un ordre refusé ne bloque plus une place, la plus récente passe en premier', async () => {
+  const log = [];
+  const markets = { MELANIA: 'MELANIAUSD', APEX: 'APEX', BTC: 'BTCUSD', ETH: 'ETHUSD' };
+  const lp = Object.keys(markets).map((coin) => ({ coin, size: 1, value: 5e5 }));
+  const fills = [
+    { coin: 'MELANIA', time: now - 60e3, dir: 'Open Long' },
+    { coin: 'APEX', time: now - 50e3, dir: 'Open Long' },
+    { coin: 'BTC', time: now - 300e3, dir: 'Open Long' },
+    { coin: 'ETH', time: now - 400e3, dir: 'Open Long' },
+  ];
+  const r = await runCopy({ copy: copyCfg({ dryRun: false, maxPositions: 2, markets }) }, {
+    env: ENV, now,
+    deps: {
+      hlState: async () => ({ positions: lp }), hlFills: async () => fills, hlOrders: async () => [],
+      capital: {
+        ...fakeCapital(log),
+        positions: async () => [],
+        market: async (epic) => ({ epic, status: epic === 'APEX' ? 'CLOSED' : 'TRADEABLE', bid: 99, offer: 100, minSize: 0.01, maxSize: 1e6 }),
+        open: async (o) => { if (o.epic === 'MELANIAUSD') throw new Error('Capital.com POST /positions → 400 : error.invalid.size'); log.push(o.epic); return { dealId: o.epic }; },
+      },
+    },
+  });
+  // APEX (la plus récente) puis MELANIA échouent : BTC puis ETH prennent leurs places
+  assert.deepEqual(r.actions.filter((a) => a.type === 'open').map((a) => [a.epic, a.error ? 'échec' : 'ok']),
+    [['APEX', 'échec'], ['MELANIAUSD', 'échec'], ['BTCUSD', 'ok'], ['ETHUSD', 'ok']]);
+  assert.deepEqual(log, ['BTCUSD', 'ETHUSD']);
+});
+
+test('runCopy : stop garanti exigé par le compte → nouvel essai avec un stop garanti', async () => {
+  const sent = [];
+  const d = { ...deps([]), hlOrders: async () => [] };
+  d.capital = {
+    ...d.capital,
+    positions: async () => [],
+    open: async (o) => { sent.push(o); if (!o.guaranteedStop) throw new Error('Capital.com POST /positions → 400 : error.vallidation.guaranteed-stop-loss.required'); return { dealId: 'G' }; },
+  };
+  const r = await runCopy({ copy: copyCfg({ dryRun: false }) }, { env: ENV, now, deps: d });
+  const o = r.actions.find((a) => a.type === 'open');
+  assert.equal(o.error, undefined);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].guaranteedStop, true);
+  assert.equal(sent[1].stopLevel, 45000); // 10 % sous 50 000 $ sans stop prévu
+  assert.match(o.note, /stop garanti/);
+});
+
+test('runCopy : passé l\'échéance, les ouvertures attendent le passage suivant', async () => {
+  const log = [];
+  const r = await runCopy({ copy: copyCfg({ dryRun: false }) }, { env: ENV, now, deps: deps(log), deadline: Date.now() - 1 });
+  assert.deepEqual(log, [['close', 'D9']]); // les clôtures passent toujours
+  assert.match(r.actions.find((a) => a.epic === 'BTCUSD').reason, /reporté/);
+  assert.ok(r.diag.timing.total >= 0);
+});

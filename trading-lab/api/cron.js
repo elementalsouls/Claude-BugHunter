@@ -46,6 +46,7 @@ export function summarize(report) {
     mapped: (d.leaderPositions || []).filter((p) => p.epic).length,
     fresh: (d.leaderPositions || []).filter((p) => p.fresh).length,
     mine: (d.mine || []).length,
+    timing: d.timing || null,
     opened: count('open'),
     closed: count('close'),
     stops: count('stops'),
@@ -99,7 +100,8 @@ export default async function handler(req, res) {
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       }
       const t0 = Date.now();
-      const copy = await runCopy(cfg, { forceDry: dry });
+      // les ordres non encore envoyés à 22 s attendent le passage suivant (cron-job.org : 30 s)
+      const copy = await runCopy(cfg, { forceDry: dry, deadline: start + 22000 });
       last = Date.now() - t0;
       const messages = copy.actions.map((a) => describeAction(a, copy.mode));
       if (copy.error) messages.push(`⚠️ Copy-trading : ${copy.error}`);

@@ -222,6 +222,7 @@ export function planCopy({ copy, leaderPositions, leaderFills, mine, now }) {
   const followed = new Set((copy.leaders || []).map((a) => a.toLowerCase()));
   const isFollowed = (f) => !f.leader || !followed.size || followed.has(String(f.leader).toLowerCase());
   const stopsSync = [];
+  const candidates = [];
 
   for (const [coin, epic] of Object.entries(copy.markets)) {
     // signaux de tous les leaders sur ce marché (un leader = une voix)
@@ -278,30 +279,54 @@ export function planCopy({ copy, leaderPositions, leaderFills, mine, now }) {
     if (ldir !== 0) {
       const side = ldir > 0 ? longs : shorts;
       const agreeing = new Set(side.keys());
-      const fresh = leaderFills.some((f) => f.coin === coin && f.time >= freshSince && /open|>/i.test(f.dir)
+      const opens = leaderFills.filter((f) => f.coin === coin && f.time >= freshSince && /open|>/i.test(f.dir)
         && (!f.leader || agreeing.has(f.leader)));
+      const fresh = opens.length > 0;
       if (!copy.joinExisting && !fresh) {
         actions.push({ type: 'skip', coin, epic, dir: ldir, reason: `position du leader ouverte il y a plus de ${copy.freshMinutes} min` });
         continue;
       }
-      if (epicsOpen.size >= copy.maxPositions) {
-        actions.push({ type: 'skip', coin, epic, dir: ldir, reason: `limite de ${copy.maxPositions} position(s) atteinte` });
-        continue;
-      }
       // taille : d'après le leader le plus convaincu (plus grosse part de son compte)
       const best = [...side.values()].sort((x, y) => Math.abs(y.value) / (y.account || 1) - Math.abs(x.value) / (x.account || 1))[0];
-      actions.push({
+      candidates.push({
         type: 'open', coin, epic, dir: ldir, amountUsd: copy.amountUsd,
         leaderValue: best.value, leaderAccount: best.account, leaders: [...agreeing].filter((x) => x !== '_'),
         ...stopsOf(side, best),
+        _rank: [fresh ? Math.max(...opens.map((f) => f.time)) : 0, agreeing.size, Math.max(...[...side.values()].map((p) => Math.abs(p.value)))],
       });
-      epicsOpen.add(epic);
     }
   }
+
+  // Places libres : d'abord les ouvertures les plus récentes, puis celles où le plus de leaders
+  // sont d'accord, puis les plus grosses positions. Quelques candidats « de réserve » prennent
+  // la place d'un ordre refusé (marché fermé, minimum…) : un échec ne bloque plus une place.
+  candidates.sort((a, b) => b._rank[0] - a._rank[0] || b._rank[1] - a._rank[1] || b._rank[2] - a._rank[2]);
+  const free = Math.max(0, copy.maxPositions - epicsOpen.size);
+  candidates.forEach((c, i) => {
+    delete c._rank;
+    if (i < free) actions.push(c);
+    else if (free > 0 && i < free + 5) actions.push({ ...c, reserve: true });
+    else actions.push({ type: 'skip', coin: c.coin, epic: c.epic, dir: c.dir, reason: `limite de ${copy.maxPositions} position(s) atteinte` });
+  });
   // les clôtures d'abord (elles libèrent des places), jamais plus de 15 actions par passage,
   // puis au plus 5 mises à jour de TP/SL
-  return [...actions.filter((x) => x.type === 'close'), ...actions.filter((x) => x.type !== 'close')].slice(0, 15)
-    .concat(stopsSync.slice(0, 5));
+  const closes = actions.filter((x) => x.type === 'close');
+  const opens = actions.filter((x) => x.type === 'open');
+  const skips = actions.filter((x) => x.type === 'skip');
+  return [...closes, ...opens, ...skips].slice(0, 20).concat(stopsSync.slice(0, 5));
+}
+
+/**
+ * Stop garanti (exigé par certains comptes Capital.com) : on garde le stop prévu s'il y en a un,
+ * sinon un stop à slPct % (10 % par défaut) du prix. Pas de stop suiveur avec un stop garanti.
+ */
+export function guaranteedStops(stops = {}, { dir, price, slPct = 0, decimals }) {
+  const d = Number.isInteger(decimals) && decimals >= 0 ? decimals : (price >= 1000 ? 2 : price >= 1 ? 4 : 6);
+  const pct = slPct > 0 ? slPct : 10;
+  const stopLevel = stops.stopLevel || Math.round(price * (1 - dir * pct / 100) * 10 ** d) / 10 ** d;
+  const out = { guaranteedStop: true, stopLevel };
+  if (stops.profitLevel) out.profitLevel = stops.profitLevel;
+  return out;
 }
 
 /** TP/SL des leaders d'un même côté : celui du leader choisi, sinon le premier qui en a. */
@@ -353,7 +378,8 @@ export function limiter(n) {
   return (fn) => new Promise((res, rej) => { queue.push({ fn, res, rej }); next(); });
 }
 
-export async function runCopy(cfg, { env = process.env, now = Date.now(), forceDry = false, deps = {} } = {}) {
+export async function runCopy(cfg, { env = process.env, now = Date.now(), forceDry = false, deps = {}, deadline = 0 } = {}) {
+  const t0 = Date.now();
   const copy = normalizeCopy(cfg.copy); // idempotent : bornes et liste des leaders garanties
   if (!copy.enabled) return { status: 'désactivé', actions: [] };
   if (!copy.leaders?.length) return { status: 'erreur', error: 'Aucun portefeuille leader valide.', actions: [] };
@@ -368,7 +394,7 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
   const getOrders = deps.hlOrders || hlTriggerOrders;
   // Hyperliquid limite le débit par adresse IP (et l'IP Vercel est partagée) : au plus
   // 4 requêtes simultanées, et les ordres TP/SL ne sont lus que là où ils servent.
-  const lim = limiter(deps.concurrency || 4);
+  const lim = limiter(deps.concurrency || 5);
   const leaderErrors = [];
   const perLeader = await Promise.all(copy.leaders.map(async (addr) => {
     try {
@@ -407,6 +433,7 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
   const blindDex = new Set(leaderErrors.filter((e) => e.partial).flatMap((e) => e.error.split(' ; ').map((x) => x.split(' : ')[0])));
   const blind = (coin) => blindAll || (coin.includes(':') && blindDex.has(coin.split(':')[0]));
 
+  const hlMs = Date.now() - t0;
   let client = null;
   let mine = [];
   if (capitalConfigured(env)) {
@@ -423,8 +450,18 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
     actions.push({ type: 'skip', coin: '', epic: '—', dir: 0, reason: `${leaderErrors.length} leader(s) illisible(s) sur Hyperliquid${held.length ? ` : ${held.length} clôture(s) reportée(s) au prochain passage` : ''}` });
   }
 
+  let failedOpens = 0; // chaque ordre refusé libère sa place pour un candidat de réserve
   for (const a of actions) {
     if (a.type === 'skip') continue;
+    if (a.reserve) {
+      if (failedOpens <= 0) { Object.assign(a, { type: 'skip', reason: `limite de ${copy.maxPositions} position(s) atteinte` }); continue; }
+      failedOpens--;
+    }
+    // cron-job.org coupe à 30 s : passé l'échéance, le reste attend le passage suivant
+    if (deadline && Date.now() > deadline && a.type !== 'close') {
+      Object.assign(a, { type: 'skip', reason: 'temps écoulé : reporté au passage suivant' });
+      continue;
+    }
     try {
       if (a.type === 'stops') {
         const price = a.dir > 0 ? a.bid : a.offer;
@@ -462,22 +499,39 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
         if (a.size * price > effectiveCap(copy, env) * 1.001) throw new Error(`ordre de ${Math.round(a.size * price)} $ au-dessus du plafond`);
         a.stops = copyStops(copy, { dir: a.dir, price, slRatio: a.slRatio, tpRatio: a.tpRatio, decimals: m.decimals });
         if (mode !== 'simulation') {
+          const send = (stops) => client.open({ epic: a.epic, dir: a.dir, size: a.size, ...stops });
+          const gsl = (stops) => guaranteedStops(stops, { dir: a.dir, price, slPct: copy.slPct, decimals: m.decimals });
           try {
-            Object.assign(a, await client.open({ epic: a.epic, dir: a.dir, size: a.size, ...a.stops }));
+            Object.assign(a, await send(a.stops));
           } catch (err) {
-            // TP/SL refusés (distance minimale du marché…) : on copie quand même, sans eux, et on le signale
-            if (!Object.keys(a.stops).length || !/stop|profit|level|distance/i.test(err.message)) throw err;
-            a.note = `TP/SL refusés par Capital.com (${err.message}) : position ouverte sans eux`;
-            a.stops = {};
-            Object.assign(a, await client.open({ epic: a.epic, dir: a.dir, size: a.size }));
+            if (/guaranteed[-_ ]?stop/i.test(err.message)) {
+              // compte (ou marché) qui exige un stop garanti sur chaque position
+              a.stops = gsl(a.stops);
+              a.note = `stop garanti exigé par Capital.com : stop garanti à ${a.stops.stopLevel}`;
+              Object.assign(a, await send(a.stops));
+            } else if (Object.keys(a.stops).length && /stop|profit|level|distance/i.test(err.message)) {
+              // TP/SL refusés (distance minimale du marché…) : on copie quand même, sans eux, et on le signale
+              a.note = `TP/SL refusés par Capital.com (${err.message}) : position ouverte sans eux`;
+              a.stops = {};
+              try {
+                Object.assign(a, await send({}));
+              } catch (err2) {
+                if (!/guaranteed[-_ ]?stop/i.test(err2.message)) throw err2;
+                a.stops = gsl({});
+                a.note = `stop garanti exigé par Capital.com : stop garanti à ${a.stops.stopLevel}`;
+                Object.assign(a, await send(a.stops));
+              }
+            } else throw err;
           }
         }
         a.done = true;
       }
     } catch (err) {
       a.error = err.message;
+      if (a.type === 'open') failedOpens++;
     }
   }
+  const timing = { hyperliquid: hlMs, total: Date.now() - t0 };
   actions = actions.filter((a) => !(a.type === 'stops' && a.unchanged));
   // diagnostic : ce que fait le leader et pourquoi rien n'est copié
   const freshSince = now - copy.freshMinutes * 60e3;
@@ -500,6 +554,7 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
     leaders: copy.leaders.length,
     leaderErrors,
   };
+  diag.timing = timing;
   return { status: 'ok', mode, leader: copy.leader, leaders: copy.leaders, actions, diag };
 }
 
