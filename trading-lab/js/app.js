@@ -11,7 +11,7 @@ import {
 import { simulateCopy, copyScore, DEFAULT_COSTS } from './copysim.js';
 
 /** Affichée en bas de page : permet de vérifier que la dernière version est chargée. */
-const APP_VERSION = '2026-12-09 · clôtures corrigées, TP/SL des leaders';
+const APP_VERSION = '2026-12-14 · copie automatique fiabilisée';
 
 // ================================================================= utilitaires
 
@@ -1732,13 +1732,43 @@ async function checkBg() {
   const okCount = hist.filter((h) => h.ok).length;
   const lastOk = hist[0]?.ok;
   setBgState(r.job.enabled ? (lastOk === false ? 'Actif · en erreur' : 'Actif') : 'En pause', r.job.enabled ? (lastOk === false ? 'warn' : 'ok') : 'off');
-  out.innerHTML = outCard(`Tâche ${r.job.enabled ? 'active' : 'en pause'} · ${okCount}/${hist.length} exécutions réussies`,
+  const off = !r.job.enabled && store.get('bgActive', false)
+    ? outCard('⛔ La tâche a été désactivée', '<p>Tu ne l\'as pas mise en pause depuis l\'application : cron-job.org désactive une tâche après une série d\'échecs. Aucun trade n\'est copié tant qu\'elle est désactivée. Clique sur « Activer le fonctionnement 24h/24 ».</p>', 'bad')
+    : '';
+  out.innerHTML = off + runReport(r.report) + outCard(`Tâche ${r.job.enabled ? 'active' : 'en pause'} · ${okCount}/${hist.length} exécutions réussies`,
     `<div class="hist">${hist.map((h) => `<div class="row-kv"><span>${dt(h.at)}</span>
       <b class="${h.ok ? 'pos' : 'neg'}">${h.ok ? 'OK' : 'ÉCHEC'} · HTTP ${h.httpStatus ?? '—'}</b>
       <span class="muted">${esc(histHint(h) || `${h.duration ?? '—'} ms`)}</span></div>`).join('') || '<p class="muted">Pas encore d\'exécution : patiente une minute.</p>'}</div>
      ${r.duplicates?.length ? `<p class="neg">⚠️ ${r.duplicates.length} autre(s) tâche(s) active(s) appelle(nt) aussi le serveur (${r.duplicates.map(esc).join(', ')}) : leurs réglages peuvent fermer tes positions. Clique sur « Activer le fonctionnement 24h/24 » pour les mettre en pause.</p>` : ''}
      <p class="muted">Serveur : ${r.env === 'live' ? 'compte RÉEL' : 'compte démo'}${r.capital ? '' : ' · identifiants Capital.com absents'}${r.telegram ? '' : ' · Telegram absent'}.</p>`,
     lastOk === false ? 'bad' : 'good');
+}
+
+/** Ce que le serveur a réellement fait au dernier passage automatique. */
+function runReport(rep) {
+  if (!rep) return '';
+  if (rep.raw) return outCard('Dernier passage du serveur', `<p class="muted">${esc(rep.raw)}</p>`);
+  const when = rep.at ? dt(rep.at) : '';
+  const p = [];
+  if (rep.error) p.push(`<p class="neg">⚠️ ${esc(rep.error)}</p>`);
+  if (rep.status === 'désactivé') p.push('<p class="neg">Le copy-trading est <b>désactivé</b> dans la tâche : coche « Copy-trading automatique sur Capital.com », puis réactive.</p>');
+  if (rep.mode === 'simulation') p.push('<p class="neg">La tâche tourne en <b>simulation</b> : aucun ordre n\'est envoyé. Décoche « Mode simulation », puis réactive.</p>');
+  if (rep.mode === 'démo') p.push('<p class="neg">Les ordres partent sur le compte <b>DÉMO</b> : mets <code>CAPITAL_ENV</code> = <code>live</code> sur Vercel, puis Redeploy.</p>');
+  if (rep.leaders) {
+    p.push(`<div class="pills"><span class="pill ${rep.mode === 'réel' ? 'live' : ''}">${esc(rep.mode || '—')}</span>
+      <span class="pill ${rep.leaderErrors?.length ? 'warn' : 'ok'}">Leaders lisibles : ${esc(rep.leaders)}</span>
+      <span class="pill">${rep.leaderPositions} position(s) leaders · ${rep.mapped} sur tes marchés · ${rep.fresh} récente(s)</span>
+      <span class="pill">${rep.mine} position(s) chez toi</span>
+      <span class="pill ${rep.opened ? 'ok' : ''}">${rep.opened} ouverte(s)</span><span class="pill">${rep.closed} fermée(s)</span>
+      ${rep.stops ? `<span class="pill">${rep.stops} TP/SL alignés</span>` : ''}
+      <span class="pill">${rep.passes} vérification(s) · ${esc((rep.ms || []).map((x) => `${Math.round(x / 1000)} s`).join(', '))}</span></div>`);
+  }
+  for (const e of rep.leaderErrors || []) p.push(`<p class="neg">Hyperliquid : ${esc(e)}</p>`);
+  for (const f of rep.failed || []) p.push(`<p class="neg">Ordre refusé : ${esc(f)}</p>`);
+  for (const k of rep.skips || []) p.push(`<p>⏭ ${k.n}× ${esc(k.reason)}${k.epics?.length ? ` <span class="muted">(${k.epics.map(esc).join(', ')})</span>` : ''}</p>`);
+  if (rep.leaders && !rep.opened && !rep.failed?.length && !rep.fresh && !rep.mapped) p.push('<p class="muted">Aucun leader n\'a de position sur tes marchés copiés : coche plus de marchés dans « Marchés copiables ».</p>');
+  else if (rep.leaders && !rep.opened && !rep.failed?.length && !rep.fresh) p.push('<p class="muted">Les leaders n\'ont rien ouvert de récent : seules les nouvelles positions sont copiées. Pour prendre leurs positions déjà ouvertes, coche « Rejoindre aussi les positions déjà ouvertes du leader » puis réactive.</p>');
+  return outCard(`Dernier passage du serveur${when ? ` · ${when}` : ''}`, p.join('') || '<p class="muted">Rien à signaler.</p>', rep.error || rep.failed?.length ? 'bad' : '');
 }
 
 async function pauseBg() {

@@ -54,12 +54,19 @@ export class CronJobClient {
   async history(jobId) {
     const j = await this.request('GET', `/jobs/${jobId}/history`);
     return (j.history || []).slice(0, 15).map((h) => ({
+      id: h.identifier,
       at: (h.date || 0) * 1000,
       httpStatus: h.httpStatus,
       ok: h.status === 1 && h.httpStatus >= 200 && h.httpStatus < 300,
       duration: h.duration,
       text: h.statusText || '',
     }));
+  }
+
+  /** Réponse du serveur pour une exécution (conservée grâce à saveResponses). */
+  async detail(jobId, identifier) {
+    const j = await this.request('GET', `/jobs/${jobId}/history/${encodeURIComponent(identifier)}`);
+    return j.jobHistoryDetails?.body || '';
   }
 
   /** Crée ou met à jour la tâche. Renvoie { jobId, created }. */
@@ -88,4 +95,28 @@ export function buildJob({ url, secret, bypass, config, enabled = true }) {
     notification: { onFailure: true, onSuccess: false, onDisable: true },
     extendedData: { headers, body: JSON.stringify({ scheduled: true, config }) },
   };
+}
+
+/**
+ * Extrait le résumé du passage de la réponse du serveur, même tronquée
+ * (« summary » est la première clé de la réponse de /api/cron).
+ */
+export function extractSummary(body) {
+  if (!body) return null;
+  try { return JSON.parse(body).summary || null; } catch { /* réponse tronquée */ }
+  const i = body.indexOf('"summary":');
+  if (i < 0) return null;
+  const s = body.slice(i + 10);
+  let depth = 0;
+  let str = false;
+  for (let k = 0; k < s.length; k++) {
+    const ch = s[k];
+    if (str) { if (ch === '\\') k++; else if (ch === '"') str = false; continue; }
+    if (ch === '"') str = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) {
+      try { return JSON.parse(s.slice(0, k + 1)); } catch { return null; }
+    }
+  }
+  return null;
 }

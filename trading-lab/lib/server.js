@@ -340,6 +340,19 @@ export function tradingMode(copy, env = process.env, forceDry = false) {
   return capitalEnv(env) === 'live' ? 'réel' : 'démo';
 }
 
+/** File d'attente : au plus n appels en cours en même temps. */
+export function limiter(n) {
+  let active = 0;
+  const queue = [];
+  const next = () => {
+    if (active >= n || !queue.length) return;
+    active++;
+    const { fn, res, rej } = queue.shift();
+    Promise.resolve().then(fn).then(res, rej).finally(() => { active--; next(); });
+  };
+  return (fn) => new Promise((res, rej) => { queue.push({ fn, res, rej }); next(); });
+}
+
 export async function runCopy(cfg, { env = process.env, now = Date.now(), forceDry = false, deps = {} } = {}) {
   const copy = normalizeCopy(cfg.copy); // idempotent : bornes et liste des leaders garanties
   if (!copy.enabled) return { status: 'désactivé', actions: [] };
@@ -353,23 +366,32 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
   const getState = deps.hlState || hlState;
   const getFills = deps.hlFills || hlFills;
   const getOrders = deps.hlOrders || hlTriggerOrders;
-  // tous les leaders en parallèle ; un leader injoignable n'empêche pas de copier les autres
+  // Hyperliquid limite le débit par adresse IP (et l'IP Vercel est partagée) : au plus
+  // 4 requêtes simultanées, et les ordres TP/SL ne sont lus que là où ils servent.
+  const lim = limiter(deps.concurrency || 4);
   const leaderErrors = [];
   const perLeader = await Promise.all(copy.leaders.map(async (addr) => {
     try {
-      // une plateforme illisible rend le leader illisible : surtout pas « aucune position »
-      const [states, lf, orders] = await Promise.all([
-        Promise.all(['', ...dexes].map((d) => getState(addr, d))),
-        getFills(addr, now - Math.max(copy.freshMinutes, 5) * 60e3),
-        copy.stopsMode === 'leader'
-          ? Promise.all(['', ...dexes].map((d) => getOrders(addr, d).catch(() => []))).then((x) => x.flat())
-          : [],
+      const since = now - Math.max(copy.freshMinutes, copy.closeWindowMin || 3, 5) * 60e3;
+      const [main, lf, ...dexStates] = await Promise.all([
+        lim(() => getState(addr, '')),
+        lim(() => getFills(addr, since)),
+        ...dexes.map((d) => lim(() => getState(addr, d)).catch((e) => ({ failed: `${d} : ${e.message}` }))),
       ]);
+      // une plateforme HIP-3 illisible : ses positions manquent, donc aucune clôture pour ce
+      // leader pendant ce passage, mais ses autres signaux sont copiés normalement
+      const failed = dexStates.filter((st) => st.failed).map((st) => st.failed);
+      if (failed.length) leaderErrors.push({ leader: addr, partial: true, error: failed.join(' ; ') });
+      const states = [main, ...dexStates.filter((st) => !st.failed)];
       const account = states.reduce((a, st) => a + (+st.accountValue || 0), 0);
-      return {
-        positions: states.flatMap((st) => st.positions || []).map((p) => ({ ...p, leader: addr, account, ...leaderStops(p, orders) })),
-        fills: lf.map((f) => ({ ...f, leader: addr })),
-      };
+      let positions = states.flatMap((st) => st.positions || []).map((p) => ({ ...p, leader: addr, account }));
+      if (copy.stopsMode === 'leader') {
+        const useful = positions.filter((p) => copy.markets[p.coin] && Math.abs(+p.value || 0) >= (copy.minLeaderNotional || 0));
+        const need = [...new Set(useful.map((p) => (p.coin.includes(':') ? p.coin.split(':')[0] : '')))];
+        const orders = (await Promise.all(need.map((d) => lim(() => getOrders(addr, d)).catch(() => [])))).flat();
+        positions = positions.map((p) => ({ ...p, ...leaderStops(p, orders) }));
+      }
+      return { positions, fills: lf.map((f) => ({ ...f, leader: addr })) };
     } catch (e) {
       leaderErrors.push({ leader: addr, error: e.message });
       return null;
@@ -379,8 +401,11 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
   if (!ok.length) return { status: 'erreur', mode, error: `Aucun leader lisible sur Hyperliquid (${leaderErrors[0]?.error || 'erreur'}).`, actions: [] };
   const state = { positions: ok.flatMap((x) => x.positions) };
   const fills = ok.flatMap((x) => x.fills);
-  // un leader illisible : on ne ferme pas tes positions à cause de lui
-  const unreadable = leaderErrors.length > 0;
+  // un leader illisible : on ne ferme pas tes positions à cause de lui (toutes s'il est
+  // entièrement illisible, seulement celles de la plateforme HIP-3 illisible sinon)
+  const blindAll = leaderErrors.some((e) => !e.partial);
+  const blindDex = new Set(leaderErrors.filter((e) => e.partial).flatMap((e) => e.error.split(' ; ').map((x) => x.split(' : ')[0])));
+  const blind = (coin) => blindAll || (coin.includes(':') && blindDex.has(coin.split(':')[0]));
 
   let client = null;
   let mine = [];
@@ -392,9 +417,10 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
   }
 
   let actions = planCopy({ copy, leaderPositions: state.positions, leaderFills: fills, mine, now });
-  if (unreadable) {
-    actions = actions.filter((a) => a.type !== 'close');
-    actions.push({ type: 'skip', coin: '', epic: '—', dir: 0, reason: `${leaderErrors.length} leader(s) illisible(s) : aucune clôture pendant ce passage` });
+  if (leaderErrors.length) {
+    const held = actions.filter((a) => a.type === 'close' && blind(a.coin));
+    actions = actions.filter((a) => !held.includes(a));
+    actions.push({ type: 'skip', coin: '', epic: '—', dir: 0, reason: `${leaderErrors.length} leader(s) illisible(s) sur Hyperliquid${held.length ? ` : ${held.length} clôture(s) reportée(s) au prochain passage` : ''}` });
   }
 
   for (const a of actions) {
