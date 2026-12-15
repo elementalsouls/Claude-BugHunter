@@ -214,15 +214,25 @@ def _write_rollup(host, tech_stack, tested, confirmed):
             prev = json.load(open(p, encoding="utf-8"))
         except Exception:
             prev = {}
+    if not isinstance(prev, dict):
+        prev = {}
     hc_conf = [f for f in confirmed if _host(f.get("url", "")) == host]
+    # The rollup is the host's history across sessions (/pickup reads it), so
+    # this run's tested items and findings are added to the earlier ones. A run
+    # that only touches part of the host must not erase what earlier runs found.
+    old_tested = [k for k in (prev.get("tested") or []) if isinstance(k, str)]
+    tested_here = list(dict.fromkeys(old_tested + [k for k in tested if _parse_key(k)[0] == host]))
+    confirmed_here = {}    # one row per finding; a re-confirmation updates its severity
+    for f in [c for c in (prev.get("confirmed") or []) if isinstance(c, dict)] + hc_conf:
+        key = (f.get("url"), f.get("param", ""), f.get("vuln_class"))
+        confirmed_here[key] = {"url": f.get("url"), "param": f.get("param", ""),
+                               "vuln_class": f.get("vuln_class"), "severity": f.get("severity", "")}
     doc = {
         "schema_version": SCHEMA_VERSION, "host": host,
         "first_seen": prev.get("first_seen", _now()), "last_seen": _now(),
         "sessions": prev.get("sessions", 0) + 1, "tech_stack": list(tech_stack or []),
-        "tested": [k for k in tested if _parse_key(k)[0] == host],
-        "confirmed": [{"url": f.get("url"), "param": f.get("param", ""),
-                       "vuln_class": f.get("vuln_class"), "severity": f.get("severity", "")}
-                      for f in hc_conf],
+        "tested": tested_here,
+        "confirmed": list(confirmed_here.values()),
     }
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
