@@ -98,7 +98,9 @@ REL_API = re.compile(
     r'''["'`](/(?:api|rest|graphql|v\d[\w.]*|auth|oauth|users?|account|admin|internal|webhook|'''
     r'''upload|download|files?|proxy|fetch|search|query|email|chat|ai|llm|gateway|service|'''
     r'''session|token|export|import|report|invoice|order)[A-Za-z0-9/_.\-]*)["'`]''')
-ABS_URL = re.compile(r'https?://[A-Za-z0-9.\-]+(?:/[A-Za-z0-9/_.\-]*)?')
+# The port is part of the URL: without it a backend on :8443 was mined as the
+# same host on 443, and the path after the port was dropped with it.
+ABS_URL = re.compile(r'https?://[A-Za-z0-9.\-]+(?::\d{1,5})?(?:/[A-Za-z0-9/_.\-]*)?')
 NEXT_DATA = re.compile(r'/_next/data/[A-Za-z0-9/_.\-]+')
 FORM_BLOCK = re.compile(r'<form[\s\S]{0,600}?</form>', re.I)
 FORM_OPEN = re.compile(r'''<form(?:"[^"]*"|'[^']*'|[^>"'])*>''', re.I)
@@ -139,10 +141,12 @@ def _mine(text, found_rel, found_abs, base=""):
 
 
 # high-signal secret patterns (subset of the offensive-osint catalog) for JS-bundle scanning
+# Keys drawn from [A-Za-z0-9_-] can hold `_` and end in `-`, where a closing \b does
+# not match; such patterns end on the character class instead.
 SECRET_PATTERNS = [
     ("AWS access key", re.compile(r'\bAKIA[0-9A-Z]{16}\b')),
-    ("Google/Firebase API key", re.compile(r'\bAIza[0-9A-Za-z_\-]{35}\b')),
-    ("Anthropic key", re.compile(r'\bsk-ant-[0-9A-Za-z\-]{20,}\b')),
+    ("Google/Firebase API key", re.compile(r'\bAIza[0-9A-Za-z_\-]{35}(?![0-9A-Za-z_\-])')),
+    ("Anthropic key", re.compile(r'\bsk-ant-[0-9A-Za-z_\-]{20,}')),
     ("OpenAI key", re.compile(r'\bsk-(?:proj-)?[A-Za-z0-9_\-]{20,}T3BlbkFJ[A-Za-z0-9_\-]{20,}\b')),
     ("Slack token", re.compile(r'\bxox[baprs]-[0-9A-Za-z\-]{10,}\b')),
     ("GitHub token", re.compile(r'\bgh[pousr]_[0-9A-Za-z]{36,}\b')),
@@ -201,7 +205,7 @@ def spa_recon(scope, seeds=None, max_js=20, interesting_only=True, log=print):
         _mine(html, found_rel, found_abs, base)
         secrets += scan_secrets(html, final)
         for m in JS_SRC.findall(html):
-            ju = urljoin(base, m)
+            ju = urljoin(final, m)          # relative to the page, not the origin
             if scope.in_scope_host(ju):
                 js_urls.add(ju)
         for fm in FORM_BLOCK.findall(html):
@@ -210,7 +214,7 @@ def spa_recon(scope, seeds=None, max_js=20, interesting_only=True, log=print):
             om = FORM_OPEN.match(fm)
             head, body = (om.group(0), fm[om.end():]) if om else (fm, fm)
             act = FORM_ACTION.search(head)
-            forms.append({"action": urljoin(base, act.group(1)) if act else seed,
+            forms.append({"action": urljoin(final, act.group(1)) if act else final,
                           "params": INPUT_NAME.findall(body)})
 
     for ju in sorted(js_urls)[:max_js]:
@@ -622,9 +626,13 @@ def classes_for_openapi(path, method, op, secured):
     if any(k in pl for k in ("/admin", "permission", "role", "/users", "/orgs", "deactivate",
                              "reactivate", "/members")):
         add("auth-bypass")                # broken access control / privilege escalation
-    if any(k in pl for k in ("sso", "saml")):
+    # "sso" is also inside /lessons, /accessories and /processors, and "/auth"
+    # starts /authors. Match them as path words, the way classify() and
+    # classes_for_param() already do, so a false saml/auth-bypass cannot push a
+    # real class out of the three kept below.
+    if any(w.startswith(k) for w in _param_words(path) for k in ("sso", "saml")):
         add("saml")
-    if any(k in pl for k in ("oauth", "keycloak", "/auth", "/login", "token")):
+    if any(k in pl for k in ("oauth", "keycloak", "/login", "token")) or _has(pl, ("/auth",)):
         add("auth-bypass")
     has_param = any(isinstance(pr, dict) and pr.get("in") in ("query", "path")
                     for pr in (op.get("parameters") or []))   # parameters may be null or hold $ref entries (#278)
@@ -895,7 +903,7 @@ def gather_params(scope, log=print, max_items=80):
         base = u.split("?", 1)[0]
         if base.count("://") != 1 or re.search(r'https?:/', urlparse(u).path or ""):
             continue  # skip malformed entries (double-scheme, etc.)
-        for p in parse_qs(urlparse(u).query):
+        for p in parse_qs(urlparse(u).query, keep_blank_values=True):   # "?q=" still names q
             pl = p.lower()
             if pl in PARAM_NOISE or pl.startswith("utm_"):
                 continue
