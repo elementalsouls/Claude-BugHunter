@@ -6,6 +6,15 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-15
+
+Security + feature release. Ships the four published GitHub Security Advisories
+fixed on `main` after the v2.1.0 tag — scope-gate fail-open hardening, DNS-rebinding
+protection on the dashboard (GHSA-4wf7-g5hc-fwv5, GHSA-vf2h-gj32-wqpj), curl-probe
+shell-metacharacter neutralization (GHSA-pmmw-qpcm-xcgj), and the GraphQL-Cop
+install-from-source supply-chain fix (GHSA-7r2g-4cwq-g66g) — plus everything else
+accumulated since v2.1.0. See the Security section below for the full list.
+
 ### Added
 - **`grill-me` skill + `/grill-me` command — pre-engagement intake interrogation.** Closes
   the gap where a vague scope or goal burns the engagement on out-of-scope assets and

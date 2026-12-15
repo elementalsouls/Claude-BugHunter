@@ -444,7 +444,7 @@ def write_recon_summary(target: str, subs: set[str], resolved: dict, live: list,
 # ============================================================
 # recon→hunt manifest (the integration handoff contract)
 # ============================================================
-PRODUCER = "cbh-recon/2.1.0"
+PRODUCER = "cbh-recon/2.1.1"
 
 # subdomain keywords → triage priority + rationale for ranked_surface.
 # Each is a whole DNS label (or a dash-joined part of one: api-v2, dev-portal),

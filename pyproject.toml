@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claude-bughunter"
-version = "2.1.0"
+version = "2.1.1"
 description = "cbh — terminal-native recon/classify/triage/report runner for the Claude-BugHunter skill bundle"
 readme = "README.md"
 requires-python = ">=3.9"
