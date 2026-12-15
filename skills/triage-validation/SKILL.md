@@ -366,6 +366,7 @@ When a previously-claimed finding fails reproduction — **never silently drop i
 ## Related Skills & Chains
 
 - **`report-writing`** — When all 7 questions pass and the Pre-Severity Gate is clean. Workflow primitive: this skill is the gate that runs BEFORE `report-writing`; only findings that clear all 7Q + 4 pre-submission gates get the report-template handoff.
+- **`second-pass-qc`** — Optional for Low/Medium, recommended for **High/Critical** findings after clearing the 7Q gate and before submission: runs an independent fresh-context adversarial audit over a sanitized minimal-disclosure packet to verify facts vs. assumptions/missing evidence and calibrate severity.
 - **`bugcrowd-reporting`** — When a Bugcrowd VRT mapping is needed for an accepted finding. Workflow primitive: after this skill validates the finding, `bugcrowd-reporting` decides the VRT category and severity-request paragraph.
 - **`evidence-hygiene`** — When the validated finding needs PoC evidence captured. Workflow primitive: this skill says "Q6 requires proof of impact"; `evidence-hygiene` provides the capture-and-redact protocol for that proof.
 - **`security-arsenal`** — When checking the always-rejected / conditionally-valid tables. Workflow primitive: this skill's "Never Submit List" and `security-arsenal`'s "Always Rejected" table are aligned; either entry-point lookup decides whether a primitive is reportable alone or only with a chain.

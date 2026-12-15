@@ -6,6 +6,16 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
 
 ## [Unreleased]
 
+### Added
+- **`second-pass-qc` skill (new, 85 → 86 skills, #401)** — independent adversarial
+  second-pass quality control for High and Critical findings before submission (optional for
+  Low/Medium). Enforces fresh-context isolation, reviewer/model separation (with explicit
+  non-independence disclosure when falling back to same-model self-QC), sanitized
+  minimal-disclosure blind packets, five-axis adversarial review, strict separation of verified
+  facts vs. assumptions, missing evidence, and unsupported claims, and structured verdicts
+  (`PASS`, `NEEDS-RETEST`, `DOWNGRADE`, `RETRACT`). Composes with `triage-validation`,
+  `bb-methodology`, and `evidence-hygiene`.
+
 ### Fixed
 - **`engine/memory.py`: take the vuln class from the last key field and sanitize the rollup
   host.** `_parse_key` split on the first `|`, so a `|` in the URL shifted the fields and a
