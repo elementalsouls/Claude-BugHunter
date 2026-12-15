@@ -314,6 +314,9 @@ class Engine:
                 # blocked is NOT covered — it ships as a caveat until it is retried
                 self.eng.record_coverage(it, "blocked", reason)
                 continue
+            # Persist any blind-XSS OOB canary the agent planted, so a callback that
+            # fires on a LATER run (after domain/worker rotation) can be correlated.
+            self._record_plants(it, f)
             if f.get("vulnerable"):
                 oos = self._scope_audit(f)
                 cand = {"url": it["url"], "param": it.get("param", ""), "vuln_class": it.get("vuln_class"),
@@ -353,6 +356,7 @@ class Engine:
                 f"End with a fenced ```json``` object: "
                 f'{{"vulnerable":true|false,"severity":"low|medium|high|critical","evidence":"<what proves it>",'
                 f'"request":"<the winning request>","hosts_contacted":["every host you sent a request to"],'
+                f'"oob_token":"<Collaborator/interactsh subdomain token you planted for a blind payload, else empty>",'
                 f'"proof_note":"<empty, or why proof was limited by scope/read-only>"}}.')
         r = A.run_agent(task, model=self.model, max_turns=self.max_turns, timeout=self.timeout)
         if r.get("error"):
@@ -367,6 +371,25 @@ class Engine:
             self.eng.log(f"hunt: no usable verdict for {it['url']} — inconclusive, left for retry")
             return {"vulnerable": False, "errored": True, "error": "no-verdict"}
         return verdict
+
+    def _record_plants(self, it, f):
+        """Persist a planted blind-XSS OOB canary for cross-run correlation.
+
+        Additive and gated (symmetry with record_finding): a no-op in mock mode,
+        without --use-memory, or when the verdict carries no token. Best-effort —
+        a ledger failure must never break the hunt.
+        """
+        if getattr(self, "mock", True) or not getattr(self, "use_memory", False):
+            return
+        token = (f or {}).get("oob_token") or (f or {}).get("canary")
+        if not token:
+            return
+        try:
+            memory.record_plant(self.scope.name, memory._host(it["url"]), str(token),
+                                 vuln_class=it.get("vuln_class", "xss"),
+                                 sink=it.get("param", ""), url=it["url"])
+        except Exception as e:
+            self.eng.log(f"memory: plant capture skipped ({e})")
 
     # ---------------- validate ----------------
     def validate(self):

@@ -76,6 +76,7 @@ class HuntLoopSurvivesMalformedHosts(unittest.TestCase):
             use_memory=False, mock=True, _tech=lambda: [])
         stub._scope_audit = lambda f: Engine._scope_audit(stub, f)
         stub._run_parallel = lambda fn, items: Engine._run_parallel(stub, fn, items)
+        stub._record_plants = lambda it, f: Engine._record_plants(stub, it, f)
         stub._hunt_agent = lambda it: {"vulnerable": True, "severity": "high", "evidence": "x",
                                        "request": "GET /a?id=2", "hosts_contacted": ["evil.com", None]}
         Engine.hunt(stub)

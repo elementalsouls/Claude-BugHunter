@@ -1028,6 +1028,54 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 
 # ============================================================
+# correlate — match observed blind-XSS OOB callbacks to planted canaries
+# ============================================================
+def _load_memory():
+    """engine/memory.py is a flat script (clone-mode only). Returns the module or None."""
+    engine_dir = REPO_ROOT / "engine"
+    if not (engine_dir / "memory.py").is_file():
+        return None
+    if str(engine_dir) not in sys.path:
+        sys.path.insert(0, str(engine_dir))
+    import memory as memory_mod  # noqa: PLC0415 (lazy, clone-mode-only import)
+    return memory_mod
+
+
+def cmd_correlate(args: argparse.Namespace) -> int:
+    mem = _load_memory()
+    if mem is None:
+        say(color("  correlate needs engine/memory.py (clone mode only)", "red"))
+        return 2
+    if args.dir:
+        os.environ["BUGHUNTER_MEMORY_DIR"] = args.dir
+    if args.tokens in (None, "-"):
+        raw = sys.stdin.read()
+    else:
+        p = Path(args.tokens)
+        if not p.exists():
+            say(color(f"  tokens file not found: {p}", "red"))
+            return 2
+        raw = p.read_text(encoding="utf-8")
+    observed = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    findings = mem.correlate_callbacks(observed)
+    section("correlate — blind-XSS OOB callbacks")
+    if not findings:
+        pend = mem.pending_plants()
+        say(f"  No new callbacks matched. {len(pend)} plant(s) still outstanding.")
+        return 0
+    for f in findings:
+        say(f"  {color('CALLBACK', 'green')} {f['vuln_class']} @ {f['url']} "
+            f"(canary {f['canary']}, sink {f['param'] or '-'}, engagement {f['engagement']})")
+        if args.record:
+            mem.record_finding(f["engagement"], f["host"], [], f,
+                               {"severity": f["severity"], "reason": f["evidence"]})
+    say()
+    say(f"  {len(findings)} new finding(s)"
+        + (" recorded to the ledger." if args.record else " (use --record to file them)."))
+    return 0
+
+
+# ============================================================
 # surface — consume a recon manifest, print the ranked surface
 # ============================================================
 def _load_diff_engine():
@@ -1361,6 +1409,15 @@ def main() -> int:
                           help="import a truncated HackerOne export anyway (dangerous: missing "
                                "out-of-scope rules can leave excluded hosts testable)")
     p_import.set_defaults(func=cmd_scope_import)
+
+    p_corr = sub.add_parser("correlate",
+                            help="match observed blind-XSS OOB callbacks to planted canaries (cross-run)")
+    p_corr.add_argument("tokens", nargs="?", default="-",
+                        help="file of observed canary tokens, one per line ('-' or omitted = stdin)")
+    p_corr.add_argument("--record", action="store_true",
+                        help="also file matched callbacks into the findings ledger")
+    p_corr.add_argument("--dir", help="ledger dir (default ~/.claude/bughunter/memory)")
+    p_corr.set_defaults(func=cmd_correlate)
 
     args = parser.parse_args()
     return args.func(args)
