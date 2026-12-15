@@ -575,8 +575,12 @@ URL_PATTERN_TO_SKILLS = [
     (r"/search\?", ["hunt-xss", "hunt-sqli"]),
     (r"[?&]q=|[?&]query=|[?&]s=", ["hunt-xss"]),
     (r"\.(php|aspx?|cgi|jsp)", ["hunt-rce", "hunt-aspnet"]),
-    (r"/(admin|management|debug|test|staging|dev|internal)", ["hunt-auth-bypass"]),
-    (r"/jenkins|jnlpJars|/cli", ["hunt-rce"]),  # CVE-2024-23897
+    # "test", "dev" and "cli" are also the start of /testimonials, /devices and
+    # /clients, so they count only where the path word ends ("/dev", "/tests",
+    # "/cli?remoting=false"); /administrator and /debugger still match.
+    (r"/(admin|management|debug|staging|internal|test(?:s|ing)?(?![a-z])|dev(?![a-z]))",
+     ["hunt-auth-bypass"]),
+    (r"/jenkins|jnlpJars|/cli(?=[/?#;]|$)", ["hunt-rce"]),  # CVE-2024-23897
     (r"/functionRouter|/uppercase|/lowercase", ["hunt-rce", "hunt-ssti"]),  # Spring Cloud Function
     (r"/(2fa|mfa|otp|verify)", ["hunt-mfa-bypass"]),
     (r"/(coupon|promo|cart|checkout)", ["hunt-business-logic", "hunt-race-condition"]),
@@ -720,10 +724,16 @@ _Q3_SCOPE_KEYS = ("scope", "asset", "target", "affected asset", "in scope", "out
 
 
 def _signal_hit(signal, text: str) -> bool:
-    """One triage signal: a compiled pattern searches, a string is a substring."""
+    """One triage signal: a compiled pattern searches, a string matches as whole words.
+
+    As plain substrings, "low" was found in "follow" and "rce" in "source", so
+    ordinary prose answered Q2 and Q6. A plural still counts ("credentials"), and
+    "-" or "_" ends a word ("in-scope", "session_id")."""
     if isinstance(signal, re.Pattern):
         return signal.search(text) is not None
-    return signal.lower() in text
+    sig = signal.lower()
+    end = r"s?(?![a-z0-9])" if sig[-1].isalnum() else ""
+    return re.search(r"(?<![a-z0-9])" + re.escape(sig) + end, text) is not None
 
 
 _Q3_NEGATORS = ("not", "never", "no")
@@ -862,13 +872,14 @@ def parse_finding_metadata(text: str) -> dict:
         "remediation": ("remediation", "fix", "mitigation", "recommendation", "recommendations"),
     }
     for key, headings in sections.items():
-        # keyword may be followed by more words on the heading line (e.g.
-        # "## Steps to reproduce"); require a space before them so it does not
-        # match mid-word ("## Stepsister"). It may also follow one qualifier:
+        # keyword may be followed by more words or punctuation on the heading
+        # line ("## Steps to reproduce", "## Impact:", "## Proof-of-Concept");
+        # it must not be followed by a word character, so it does not match
+        # mid-word ("## Stepsister"). It may also follow one qualifier:
         # the report-writing skill's templates use "## Recommended Fix", and
         # this command's own drafts use "## Suggested remediation".
         pattern = (r"^##[ \t]*(?:(?:suggested|recommended|proposed)[ \t]+)?(?:" + "|".join(headings)
-                   + r")(?:[ \t][^\n]*)?[ \t]*\n(.*?)(?=^#{1,2}(?!#)|\Z)")
+                   + r")(?!\w)[^\n]*\n(.*?)(?=^#{1,2}(?!#)|\Z)")
         match = re.search(pattern, headings_only, re.I | re.M | re.S)
         if match and not md.get(key):
             start, end = match.span(1)
