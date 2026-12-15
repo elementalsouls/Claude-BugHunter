@@ -200,6 +200,12 @@ supply-chain-attack-recon
 apk-redteam-pipeline
 ```
 
+support (load on demand — only when the run has a scanner/CVE lead):
+
+```
+exploit-research
+```
+
 high-impact hunt-* set (load third):
 
 ```
@@ -377,4 +383,5 @@ never echo back, log, or persist:
 - **`redteam-mindset`** + **`mid-engagement-ir-detection`** — When `mode=redteam` is loaded. Workflow primitive: these are the always-on skills loaded first by step 2 of the redteam flow before any platform skill or hunt-* skill.
 - **`okta-attack`** / **`m365-entra-attack`** / **`enterprise-vpn-attack`** / **`vmware-vcenter-attack`** / **`cloud-iam-deep`** / **`supply-chain-attack-recon`** / **`apk-redteam-pipeline`** — When fingerprint signals match. Workflow primitive: step 1's curl fingerprint scan against `recon/<target>/live-hosts.txt` maps banner / domain signals to one or more of these platform skills.
 - **`hunt-rce`** / **`hunt-sqli`** / **`hunt-ssrf`** / **`hunt-ato`** / **all other hunt-* skills`** — When the mode-specific skill set is being printed. Workflow primitive: this skill is the loader; it names the hunt-* skills but does not run probes — actual hunting happens after step 4 returns control to `/hunt`.
+- **`exploit-research`** — When the run has a scanner/CVE lead (Nessus/OpenVAS result, banner-to-CVE match, public PoC to adapt). Workflow primitive: loaded on demand from the redteam support block; it drives the scan → research → adapt → prove loop, then hands the attempt to `exploit-completion` or the finding to `triage-validation`.
 - **`report-writing`** vs **`redteam-report-template`** — When the taxonomy print specifies the report format. Workflow primitive: `mode=wapt` ends with `report-writing` as the deliverable format; `mode=redteam` ends with `redteam-report-template` instead.

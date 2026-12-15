@@ -6,6 +6,16 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
 
 ## [Unreleased]
 
+### Added
+- **`exploit-research` skill — scanner/CVE output to a scoped, working proof.** New
+  external-surface tradecraft skill covering scan normalization, an applicability gate
+  (backported patches, banner spoofing, auth prerequisites), public-exploit sourcing
+  (Exploit-DB/searchsploit, Metasploit, GitHub PoCs), read-before-run provenance checks,
+  the adaptation/compile/port checklist, and minimal-impact execution with a named success
+  marker before handoff to `exploit-completion` / `triage-validation`. Wired into
+  `hunt-dispatch` (`mode=redteam` support block), the generated skill catalog/index, and the
+  docs count guards. Bundle: 85 → 86 skills.
+
 ### Fixed
 - **`engine/memory.py`: take the vuln class from the last key field and sanitize the rollup
   host.** `_parse_key` split on the first `|`, so a `|` in the URL shifted the fields and a
