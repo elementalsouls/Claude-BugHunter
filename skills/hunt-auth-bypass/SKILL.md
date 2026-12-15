@@ -440,6 +440,32 @@ app.post('/api/admin/delete', deleteUser);         // no server-side check
 
 ---
 
+## Trusted-Header Auth Bypass (header-spray class)
+
+A distinct, high-frequency class separate from the SSO/SAML/JWT taxonomy above: an internal trust header the edge is *supposed* to strip but doesn't, so an external request carrying it is treated as pre-authenticated. Found by spraying a header catalogue across the whole infra, then fuzzing the identity value. Two axes — the header alone is only half the test.
+
+**Header catalogue to spray** (on any endpoint that returns 401/403 unauthenticated):
+```
+X-Forwarded-User / X-Forwarded-Email / X-Forwarded-Preferred-Username
+X-Remote-User / X-Authenticated-User / X-User / X-User-Id / X-Uid
+X-Customer-Id / X-Account-Id / X-Tenant-Id
+X-Admin / X-Is-Admin / X-Role / X-Auth-Request-User
+X-Consumer-Username / X-Consumer-Custom-Id        (Kong gateway)
+X-WEBAUTH-USER                                    (reverse-proxy SSO)
+```
+
+**Identity-value fuzzing** (the second axis):
+- your own account's UID / username / email on the program — baseline that proves the header is honored at all
+- another user's UID / username / email — cross-user read (→ IDOR/ATO)
+- sequential numeric IDs (`1`, `2`, …) and `admin` / `administrator` / `root` / `0`
+- empty and wildcard values — some backends treat `*` or empty as superuser
+
+**Why it pays:** the header is trusted at the app tier that assumes the proxy stripped it, and the strip rule is frequently per-route — one unstripped route authenticates you as anyone. Spray it across *every* host and route family and it becomes a standing, repeatable sweep, not a one-off.
+
+**Validation:** a differential — the same request with vs without the header flips 401/403 → 200 and returns *that identity's* data. Confirm with two identities (yours plus a second) so it is provably cross-user, not merely "a header changed the response." Critical when it reaches another user's data or an admin function; otherwise High.
+
+---
+
 ## Related Skills & Chains
 
 - **`hunt-idor`** — Auth bypass without object-level access is half a finding; pair them. Chain primitive: legacy `/v1/users/{id}` route missing both auth middleware AND ownership check = unauthenticated cross-tenant data read via direct ID substitution → full PII dump from "I am nobody" starting position.
