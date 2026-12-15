@@ -24,6 +24,7 @@ Stdlib only — no pip install needed in CI.
 Usage:
     python3 scripts/check_doc_counts.py
 """
+import hashlib
 import os
 import re
 import sys
@@ -31,6 +32,15 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS_DIR = os.path.join(REPO, "skills")
 COMMANDS_DIR = os.path.join(REPO, "commands")
+
+# The banner rasters (PNG/JPG) are rendered from banner-v2.svg but carry the
+# counts as pixels, so the text checks above cannot read them. A count bump edits
+# the SVG; GitHub's social/app preview uses the raster, which then silently shows
+# the old number. The sidecar hash records which SVG the rasters were rendered
+# from; scripts/render_banner.py re-renders them and rewrites it.
+BANNER_SVG = "assets/banner-v2.svg"
+BANNER_RASTERS = ("assets/banner-v2.png", "assets/banner-v2.jpg")
+BANNER_SIDECAR = "assets/banner-v2.svg.sha256"
 
 
 def count_skills():
@@ -166,6 +176,34 @@ def check_catalog_section_sum(errors, actual):
         errors.append(f"docs/skills.md: section headers sum to {total}, actual total is {actual['total']}")
 
 
+def check_banner_rasters(errors):
+    """The PNG/JPG banners are rendered from banner-v2.svg; the count checks only
+    read the SVG's text. Enforce that the rasters were re-rendered after the last
+    SVG change, by comparing the sidecar hash to the current SVG hash. This is why
+    a count bump cannot land with a stale banner preview (it happened once)."""
+    svg_path = os.path.join(REPO, BANNER_SVG)
+    if not os.path.exists(svg_path):
+        return
+    for r in BANNER_RASTERS:
+        if not os.path.exists(os.path.join(REPO, r)):
+            errors.append(f"{r}: banner raster missing — run `python3 scripts/render_banner.py`")
+    sidecar = os.path.join(REPO, BANNER_SIDECAR)
+    if not os.path.exists(sidecar):
+        errors.append(f"{BANNER_SIDECAR}: missing — run `python3 scripts/render_banner.py` "
+                      "to render the rasters and record the SVG hash")
+        return
+    with open(svg_path, "rb") as f:
+        current = hashlib.sha256(f.read()).hexdigest()
+    with open(sidecar, encoding="utf-8") as f:
+        parts = f.read().split()
+    stored = parts[0] if parts else ""
+    if stored != current:
+        errors.append(
+            f"banner rasters are stale: {BANNER_SVG} changed since the PNG/JPG were rendered "
+            f"(sidecar {stored[:12]}… != svg {current[:12]}…) — run `python3 scripts/render_banner.py`"
+        )
+
+
 def main():
     total, hunt = count_skills()
     commands = count_commands()
@@ -174,12 +212,14 @@ def main():
     errors = check_assertions(actual)
     check_readme_table_sum(errors, actual)
     check_catalog_section_sum(errors, actual)
+    check_banner_rasters(errors)
 
     for e in errors:
         print(f"::error:: {e}" if os.environ.get("GITHUB_ACTIONS") else f"ERROR {e}")
 
     print(f"\nGround truth: {total} skills ({hunt} hunt-*), {commands} slash commands.")
-    print(f"Checked {len(CHECKS)} doc assertions + 2 structural sums: {len(errors)} error(s).")
+    print(f"Checked {len(CHECKS)} doc assertions + 2 structural sums + banner raster freshness: "
+          f"{len(errors)} error(s).")
     return 1 if errors else 0
 
 

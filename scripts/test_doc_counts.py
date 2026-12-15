@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Regression tests for the documentation count checker and its CI triggers."""
+import hashlib
+import os
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -99,6 +102,10 @@ class DocCountTests(unittest.TestCase):
             "scripts/check_doc_counts.py",
             "scripts/test_doc_counts.py",
             ".github/workflows/doc-count-check.yml",
+            "assets/banner-v2.png",
+            "assets/banner-v2.jpg",
+            "assets/banner-v2.svg.sha256",
+            "scripts/render_banner.py",
         }
         # The workflow deliberately uses explicit, quoted path filters for
         # both events. Check that contract without adding a YAML dependency.
@@ -110,6 +117,52 @@ class DocCountTests(unittest.TestCase):
                 self.assertIsNotNone(block)
                 paths = set(re.findall(r'^      - "([^"]+)"$', block.group(1), re.MULTILINE))
                 self.assertEqual(required - paths, set())
+
+
+class BannerRasterFreshnessTests(unittest.TestCase):
+    """check_banner_rasters: the rasters must be re-rendered after the SVG changes."""
+
+    def _make(self, d, svg=b"<svg/>", sidecar_hash=None, png=True, jpg=True):
+        assets = os.path.join(d, "assets")
+        os.makedirs(assets, exist_ok=True)
+        with open(os.path.join(assets, "banner-v2.svg"), "wb") as f:
+            f.write(svg)
+        if png:
+            open(os.path.join(assets, "banner-v2.png"), "wb").write(b"\x89PNG")
+        if jpg:
+            open(os.path.join(assets, "banner-v2.jpg"), "wb").write(b"\xff\xd8")
+        if sidecar_hash is not None:
+            h = hashlib.sha256(svg).hexdigest() if sidecar_hash == "match" else sidecar_hash
+            open(os.path.join(assets, "banner-v2.svg.sha256"), "w").write(f"{h}  banner-v2.svg\n")
+
+    def _run(self, **kw):
+        with tempfile.TemporaryDirectory() as d:
+            self._make(d, **kw)
+            with patch.object(counts, "REPO", d):
+                errors = []
+                counts.check_banner_rasters(errors)
+                return errors
+
+    def test_in_sync_passes(self):
+        self.assertEqual(self._run(sidecar_hash="match"), [])
+
+    def test_stale_sidecar_is_reported(self):
+        errors = self._run(sidecar_hash="0" * 64)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("stale", errors[0])
+
+    def test_missing_sidecar_is_reported(self):
+        errors = self._run(sidecar_hash=None)
+        self.assertTrue(any("missing" in e for e in errors))
+
+    def test_missing_raster_is_reported(self):
+        errors = self._run(sidecar_hash="match", png=False)
+        self.assertTrue(any("banner raster missing" in e for e in errors))
+
+    def test_real_repo_is_in_sync(self):
+        errors = []
+        counts.check_banner_rasters(errors)
+        self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":
