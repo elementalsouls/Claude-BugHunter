@@ -7,6 +7,15 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
 ## [Unreleased]
 
 ### Added
+- **`grill-me` skill + `/grill-me` command — pre-engagement intake interrogation.** Closes
+  the gap where a vague scope or goal burns the engagement on out-of-scope assets and
+  produces N/A submissions. Grills the operator one question at a time (conditioned on each
+  answer, refusing to exit on a blank required field) into a complete `scope.md` + engagement
+  brief; batteries diverge for bug-bounty (accepted-impact list) vs red-team (crown-jewel),
+  plus a `skill-spec` intent that interrogates a new-skill idea before authoring. Pre-engagement
+  only — it does not stall `redteam-mindset`'s DO-NOT-STOP loop. Grouped under "Methodology &
+  mindset" in the generated catalog/index and wired through every count guard. Bundle:
+  86 → 87 skills, 16 → 17 slash commands.
 - **`exploit-research` skill — scanner/CVE output to a scoped, working proof.** New
   external-surface tradecraft skill covering scan normalization, an applicability gate
   (backported patches, banner spoofing, auth prerequisites), public-exploit sourcing
