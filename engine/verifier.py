@@ -27,7 +27,7 @@ Hard rules:
     Everything else passes through as n/a with no demotion.
 """
 import re
-from urllib.parse import urljoin, urlparse, parse_qs
+from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit, parse_qs
 
 MAX_BODY = 1024
 COVERED = {"lfi", "sqli", "open-redirect", "xss"}
@@ -106,6 +106,18 @@ _SHORT_WITH_VALUE = {o[1] for o in _CURL_WITH_VALUE if len(o) == 2}
 _SHORT_NON_GET = {o[1] for o in _CURL_NON_GET if len(o) == 2}
 
 
+def _has_dot_segments(path):
+    return any(seg in (".", "..") for seg in path.split("/"))
+
+
+def _collapse_dots(url):
+    """`url` as curl sends it without --path-as-is: `/a/../b` becomes `/b`."""
+    u = urlsplit(url)
+    if not _has_dot_segments(u.path) or u.path.startswith("//"):
+        return url
+    return urlunsplit(u._replace(path=urlsplit(urljoin("http://h/", u.path)).path))
+
+
 def _parse_curl_get(request_str):
     """The URL of a `curl` command that issues one plain GET, else None.
 
@@ -128,6 +140,7 @@ def _parse_curl_get(request_str):
     if not tokens or re.split(r"[/\\]", tokens[0])[-1].lower() not in ("curl", "curl.exe"):
         return None
     urls = []
+    as_is = False
     i = 1
     while i < len(tokens):
         tok = tokens[i]
@@ -140,6 +153,8 @@ def _parse_curl_get(request_str):
             name, eq, val = tok.partition("=")
             if name in _CURL_NON_GET:
                 return None
+            if name == "--path-as-is":
+                as_is = True
             if name in _CURL_WITH_VALUE:
                 if not eq:
                     i += 1
@@ -167,7 +182,12 @@ def _parse_curl_get(request_str):
         return None
     url = urls[0]
     # curl treats a scheme-less URL as http://; it is never relative to the finding.
-    return url if _ABSOLUTE_RE.match(url) else "http://" + url
+    if not _ABSOLUTE_RE.match(url):
+        url = "http://" + url
+    try:
+        return url if as_is else _collapse_dots(url)
+    except ValueError:
+        return url
 
 
 def parse_get(request_str, base_url=None):
@@ -192,6 +212,12 @@ def parse_get(request_str, base_url=None):
     if _ABSOLUTE_RE.match(target):
         return target, request_line
     if base_url:
+        if target.startswith("/") and not target.startswith("//"):
+            # Origin-form: keep the path exactly as sent. urljoin would collapse
+            # `/static/../../etc/passwd` to `/etc/passwd`, a different request.
+            b = urlsplit(base_url)
+            if b.scheme and b.netloc:
+                return f"{b.scheme}://{b.netloc}{target}", request_line
         return urljoin(base_url, target), request_line
     return None  # relative path with no base → not reconstructable
 
@@ -311,13 +337,28 @@ def corroborate(finding):
     return tag("n/a", "class not fact-checkable")
 
 
+def _requests_get(requests, url, timeout):
+    """requests.get without redirects, sending dot segments in the path as written.
+
+    requests normalizes `/static/../../etc/passwd` to `/etc/passwd` while it
+    prepares the URL, so a path-traversal proof was replayed as another request."""
+    path = urlsplit(url).path
+    if not _has_dot_segments(path):
+        return requests.get(url, timeout=timeout, allow_redirects=False)
+    with requests.Session() as s:
+        req = s.prepare_request(requests.Request("GET", url))
+        req.url = urlunsplit(urlsplit(req.url)._replace(path=requests.utils.requote_uri(path)))
+        env = s.merge_environment_settings(req.url, {}, None, None, None)
+        return s.send(req, timeout=timeout, allow_redirects=False, **env)
+
+
 def default_fetch(url, timeout=15):
     """Read-only single GET, redirects NOT followed (so Location is readable).
     Returns (status, headers, location, body). Never raises — on any error
     returns (0, {}, None, "") so capture degrades to a skipped exchange."""
     try:
         import requests
-        r = requests.get(url, timeout=timeout, allow_redirects=False)
+        r = _requests_get(requests, url, timeout)
         return (r.status_code, {k: v for k, v in r.headers.items()},
                 r.headers.get("location"), r.text[:200000])
     except ImportError:
