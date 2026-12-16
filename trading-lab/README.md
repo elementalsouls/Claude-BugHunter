@@ -182,7 +182,7 @@ automatique (mode, leaders lisibles, positions vues, ordres ouverts ou refusés,
 signale une tâche désactivée par cron-job.org après des échecs.
 
 **Réactivité :** cron-job.org appelle le serveur une fois par minute ; chaque appel fait 1 à 3 vérifications
-(« Vérification » : toutes les 60, 30 ou 20 s), sans jamais dépasser 24 s pour rester sous les 30 s de cron-job.org. Une copie strictement instantanée n'est pas possible sans serveur
+(« Vérification » : toutes les 60, 30 ou 20 s), sans jamais dépasser 25 s au total (alertes lues en parallèle, délais sur Hyperliquid, Capital.com et Telegram) pour rester sous les 30 s de cron-job.org ; une erreur passagère est renvoyée en HTTP 200 avec son message pour ne pas faire désactiver la tâche. Une copie strictement instantanée n'est pas possible sans serveur
 permanent ; le délai typique est de 10 à 30 s. À l'activation, les autres tâches cron-job.org qui appellent aussi
 `/api/cron` (anciennes tâches, autres réglages) sont mises en pause : elles pouvaient fermer les positions.
 

@@ -170,8 +170,9 @@ export async function telegram(text, env = process.env, fetchImpl = globalThis.f
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true }),
-  });
-  return r.ok;
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => null);
+  return Boolean(r?.ok);
 }
 
 // ------------------------------------------------------------ alertes
@@ -186,12 +187,16 @@ export function alertWindow(now, periodMs = 60e3) {
   return { from: to - periodMs, to };
 }
 
-export async function runAlerts(cfg, { now = Date.now(), periodMs = 60e3, deps = {} } = {}) {
+export async function runAlerts(cfg, { now = Date.now(), periodMs = 60e3, deps = {}, deadline = 0 } = {}) {
   const fetchHl = deps.hlFills || hlFills;
   const fetchPm = deps.pmTrades || pmTrades;
   const { from, to } = alertWindow(now, periodMs);
   const out = [];
-  for (const w of cfg.alerts.wallets) {
+  // portefeuilles lus en parallèle (4 à la fois) : lus un par un, une longue liste faisait
+  // dépasser les 30 s de cron-job.org. Ceux qui ne répondent pas à temps sont ignorés.
+  const lim = limiter(4);
+  await Promise.all(cfg.alerts.wallets.map((w) => lim(async () => {
+    if (deadline && Date.now() > deadline) return;
     try {
       const events = w.platform === 'polymarket' ? await fetchPm(w.address, 50) : await fetchHl(w.address, from);
       for (const e of events) {
@@ -200,7 +205,7 @@ export async function runAlerts(cfg, { now = Date.now(), periodMs = 60e3, deps =
     } catch (err) {
       out.push({ wallet: w, error: err.message, text: `⚠️ ${w.label || w.address} : ${err.message}` });
     }
-  }
+  })));
   return out.sort((a, b) => (a.event?.time || 0) - (b.event?.time || 0));
 }
 
@@ -378,7 +383,7 @@ export function limiter(n) {
   return (fn) => new Promise((res, rej) => { queue.push({ fn, res, rej }); next(); });
 }
 
-export async function runCopy(cfg, { env = process.env, now = Date.now(), forceDry = false, deps = {}, deadline = 0 } = {}) {
+export async function runCopy(cfg, { env = process.env, now = Date.now(), forceDry = false, deps = {}, deadline = 0, readDeadline = 0 } = {}) {
   const t0 = Date.now();
   const copy = normalizeCopy(cfg.copy); // idempotent : bornes et liste des leaders garanties
   if (!copy.enabled) return { status: 'désactivé', actions: [] };
@@ -397,7 +402,19 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
   const lim = limiter(deps.concurrency || 5);
   const leaderErrors = [];
   const perLeader = await Promise.all(copy.leaders.map(async (addr) => {
+    // un leader trop lent est traité comme illisible pour ce passage (aucune clôture à cause de lui)
+    let timer;
+    const late = readDeadline ? new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('lecture Hyperliquid trop lente, reportée au passage suivant')), Math.max(0, readDeadline - Date.now())); }) : null;
     try {
+      return await (late ? Promise.race([readLeader(addr), late]) : readLeader(addr));
+    } catch (e) {
+      leaderErrors.push({ leader: addr, error: e.message });
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+  async function readLeader(addr) {
       const since = now - Math.max(copy.freshMinutes, copy.closeWindowMin || 3, 5) * 60e3;
       const [main, lf, ...dexStates] = await Promise.all([
         lim(() => getState(addr, '')),
@@ -418,11 +435,7 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
         positions = positions.map((p) => ({ ...p, ...leaderStops(p, orders) }));
       }
       return { positions, fills: lf.map((f) => ({ ...f, leader: addr })) };
-    } catch (e) {
-      leaderErrors.push({ leader: addr, error: e.message });
-      return null;
-    }
-  }));
+  }
   const ok = perLeader.filter(Boolean);
   if (!ok.length) return { status: 'erreur', mode, error: `Aucun leader lisible sur Hyperliquid (${leaderErrors[0]?.error || 'erreur'}).`, actions: [] };
   const state = { positions: ok.flatMap((x) => x.positions) };
@@ -438,7 +451,12 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
   let mine = [];
   if (capitalConfigured(env)) {
     client = deps.capital || new CapitalClient(env);
-    mine = (await client.positions()).filter((p) => Object.values(copy.markets).includes(p.epic));
+    try {
+      mine = (await client.positions()).filter((p) => Object.values(copy.markets).includes(p.epic));
+    } catch (e) {
+      // Capital.com injoignable : rien n'est fait pendant ce passage, on réessaie à la minute suivante
+      return { status: 'erreur', mode, error: `Capital.com injoignable (${e.message}) : nouvel essai au prochain passage.`, actions: [] };
+    }
   } else if (mode !== 'simulation') {
     return { status: 'erreur', mode, error: 'Identifiants Capital.com absents : impossible de trader.', actions: [] };
   }

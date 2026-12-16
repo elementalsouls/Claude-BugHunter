@@ -43,6 +43,7 @@ export class CapitalClient {
       method: 'POST',
       headers: { 'X-CAP-API-KEY': this.key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ identifier: this.identifier, password: this.password, encryptedPassword: false }),
+      signal: AbortSignal.timeout(10000),
     });
     if (!r.ok) throw new Error(`Connexion Capital.com refusée (${r.status}) : ${await errorText(r)}`);
     const cst = r.headers.get('CST');
@@ -58,6 +59,8 @@ export class CapitalClient {
       method,
       headers: { ...this.tokens, 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
+      // une réponse qui traîne ne doit pas faire dépasser les 30 s de cron-job.org
+      signal: AbortSignal.timeout(10000),
     });
     if (!r.ok) throw new Error(`Capital.com ${method} ${path} → ${r.status} : ${await errorText(r)}`);
     const txt = await r.text();

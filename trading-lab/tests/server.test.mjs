@@ -313,3 +313,38 @@ test('runCopy : passé l\'échéance, les ouvertures attendent le passage suivan
   assert.match(r.actions.find((a) => a.epic === 'BTCUSD').reason, /reporté/);
   assert.ok(r.diag.timing.total >= 0);
 });
+
+test('runAlerts : portefeuilles lus en parallèle, échéance respectée', async () => {
+  const wallets = Array.from({ length: 12 }, (_, i) => ({ address: '0x' + String(i % 10).repeat(40), platform: 'hyperliquid', label: `W${i}` }));
+  let active = 0;
+  let peak = 0;
+  const slow = async () => { active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 30)); active--; return []; };
+  const t = Date.now();
+  await runAlerts({ alerts: { minNotional: 0, wallets } }, { deps: { hlFills: slow } });
+  assert.equal(peak, 4);
+  assert.ok(Date.now() - t < 12 * 30); // bien plus rapide qu'un par un
+  let calls = 0;
+  await runAlerts({ alerts: { minNotional: 0, wallets } }, { deadline: Date.now() - 1, deps: { hlFills: async () => { calls++; return []; } } });
+  assert.equal(calls, 0);
+});
+
+test('runCopy : un leader trop lent est reporté, les autres sont copiés', async () => {
+  const slowLeader = '0x' + 'ee'.repeat(20);
+  const log = [];
+  const r = await runCopy({ copy: copyCfg({ dryRun: false, leaders: [LEADER, slowLeader] }) }, {
+    env: ENV, now, readDeadline: Date.now() + 80,
+    deps: {
+      ...deps(log),
+      hlState: async (addr) => { if (addr === slowLeader) await new Promise((res) => setTimeout(res, 2000)); return { positions: [{ coin: 'BTC', size: 1, value: 1e5 }] }; },
+    },
+  });
+  assert.match(r.diag.leaderErrors[0].error, /trop lente/);
+  assert.ok(log.some((l) => l[0] === 'open'));
+  assert.ok(!log.some((l) => l[0] === 'close')); // aucune clôture tant qu'un leader est illisible
+});
+
+test('cron : withTimeout rend la main à l\'échéance', async () => {
+  const { withTimeout } = await import('../api/cron.js');
+  assert.equal(await withTimeout(new Promise(() => {}), 20, 'trop tard'), 'trop tard');
+  assert.equal(await withTimeout(Promise.resolve('ok'), 1000, 'x'), 'ok');
+});

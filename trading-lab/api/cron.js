@@ -40,6 +40,8 @@ export function summarize(report) {
     error: c.error || null,
     passes: (report.passes || []).length,
     ms: (report.passes || []).map((p) => p.at),
+    totalMs: report.ms || null,
+    alerts: (report.alerts || []).length,
     leaders: c.leaders ? `${c.leaders.length - (d.leaderErrors || []).filter((x) => !x.partial).length}/${c.leaders.length}` : null,
     leaderErrors: (d.leaderErrors || []).slice(0, 3).map((x) => `${String(x.leader).slice(0, 8)}… ${String(x.error).slice(0, 120)}`),
     leaderPositions: (d.leaderPositions || []).length,
@@ -55,7 +57,19 @@ export function summarize(report) {
   };
 }
 
+const HARD_MS = 25000;
+
+/** Résultat de la promesse, ou `fallback` si elle n'a pas abouti à temps. */
+export function withTimeout(promise, ms, fallback) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((resolve) => { timer = setTimeout(() => resolve(fallback), Math.max(0, ms)); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 export default async function handler(req, res) {
+  const t0 = Date.now();
   const auth = checkAuth(req);
   if (!auth.ok) {
     res.status(auth.status).json({ error: auth.error });
@@ -78,57 +92,67 @@ export default async function handler(req, res) {
       cfg = loadConfig();
       if (manual) cfg.copy = manualCopy(body);
     }
-    report.alerts = manual ? [] : (await runAlerts(cfg)).map((a) => a.text);
-    if (!dry) for (const text of report.alerts) await telegram(text).catch(() => false);
+    // Tout l'appel tient en 25 s, comptées dès la réception : cron-job.org abandonne à 30 s
+    // (« Échec (délai d'attente) ») et désactive la tâche après une série d'échecs.
+    const deadline = t0 + HARD_MS;
+    const left = () => deadline - Date.now();
+    const notifyAll = (texts) => (dry || !texts.length ? null
+      : Promise.allSettled(texts.map((t) => telegram(t))));
+    const pending = [];
 
-    // Plusieurs passes par appel (cron-job.org n'appelle qu'une fois par minute) : un trade
-    // du leader est copié en ~10-20 s au lieu d'une minute. Le tout tient dans les 30 s
-    // accordées par cron-job.org.
+    // alertes en parallèle de la première passe, jamais plus de 12 s
+    const alertsP = manual ? Promise.resolve([])
+      : withTimeout(runAlerts(cfg, { deadline: t0 + 12000 }), 12500, []).catch(() => []);
+
     const passes = scheduled ? Math.min(3, Math.max(1, Math.floor(+cfg.copy?.passes || 1))) : 1;
-    const start = Date.now();
-    // cron-job.org abandonne après 30 s et désactive la tâche après trop d'échecs :
-    // une passe supplémentaire n'est lancée que si elle se termine avant 24 s.
-    const BUDGET = 24000;
     let last = 0;
     const remind = manual || new Date().getUTCMinutes() % 30 === 0;
     report.passes = [];
     for (let i = 0; i < passes; i++) {
       if (i > 0) {
-        const at = (i * 30000) / passes; // 2 passes : 0 s et 15 s ; 3 passes : 0, 10 et 20 s
-        const wait = Math.max(0, at - (Date.now() - start));
-        if (Date.now() - start + wait + Math.max(last, 3000) > BUDGET) break;
+        // passes suivantes (toutes les 30 / 20 s) seulement si elles finissent à temps
+        const at = (i * 30000) / passes;
+        const wait = Math.max(0, at - (Date.now() - t0));
+        if (wait + Math.max(last, 4000) > left() - 2000) break;
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       }
-      const t0 = Date.now();
-      // les ordres non encore envoyés à 22 s attendent le passage suivant (cron-job.org : 30 s)
-      const copy = await runCopy(cfg, { forceDry: dry, deadline: start + 22000 });
-      last = Date.now() - t0;
-      const messages = copy.actions.map((a) => describeAction(a, copy.mode));
+      const p0 = Date.now();
+      // Hyperliquid : 12 s au plus après le début de la passe ; ordres : jusqu'à 21 s
+      const copy = await runCopy(cfg, { forceDry: dry, deadline: t0 + 21000, readDeadline: Math.min(p0 + 12000, t0 + 17000) });
+      last = Date.now() - p0;
+      const messages = copy.actions.map((x) => describeAction(x, copy.mode));
       if (copy.error) messages.push(`⚠️ Copy-trading : ${copy.error}`);
       if (i === 0) report.copy = { ...copy, messages };
       else {
         // seules les actions réelles des passes suivantes sont ajoutées au rapport
-        const acts = copy.actions.filter((a) => a.type !== 'skip');
+        const acts = copy.actions.filter((x) => x.type !== 'skip');
         report.copy.actions.push(...acts);
-        report.copy.messages.push(...acts.map((a) => describeAction(a, copy.mode)));
+        report.copy.messages.push(...acts.map((x) => describeAction(x, copy.mode)));
       }
-      report.passes.push({ at: Date.now() - start, actions: copy.actions.filter((a) => a.type !== 'skip').length });
+      report.passes.push({ at: Date.now() - t0, actions: copy.actions.filter((x) => x.type !== 'skip').length });
 
-      if (!dry) {
-        // une erreur persistante se répète à chaque minute : en automatique, on ne la signale
-        // qu'à :00 et :30 (et une seule fois) ; les ordres réussis partent toujours.
-        const acts = copy.actions.filter((a) => a.type !== 'skip' && (!a.error || (remind && i === 0)));
-        const notify = acts.map((a) => describeAction(a, copy.mode));
-        if (copy.error && remind && i === 0) notify.push(`⚠️ Copy-trading : ${copy.error}`);
-        for (const text of notify) await telegram(text).catch(() => false);
-      }
+      // une erreur persistante se répète à chaque minute : en automatique, on ne la signale
+      // qu'à :00 et :30 (et une seule fois) ; les ordres réussis partent toujours.
+      const acts = copy.actions.filter((x) => x.type !== 'skip' && (!x.error || (remind && i === 0)));
+      const notify = acts.map((x) => describeAction(x, copy.mode));
+      if (copy.error && remind && i === 0) notify.push(`⚠️ Copy-trading : ${copy.error}`);
+      const n = notifyAll(notify);
+      if (n) pending.push(n);
       if (copy.error || copy.status !== 'ok') break;
     }
+    report.alerts = (await withTimeout(alertsP, Math.max(0, left() - 2500), [])).map((x) => x.text);
+    const na = notifyAll(report.alerts);
+    if (na) pending.push(na);
+    // les messages Telegram partent en parallèle, sans dépasser l'échéance
+    await withTimeout(Promise.allSettled(pending), Math.max(0, left() - 500), null);
+    report.ms = Date.now() - t0;
     report.summary = summarize(report);
     res.status(200).json(report);
   } catch (e) {
     report.summary = { error: e.message };
-    if (!dry && !manual && new Date().getUTCMinutes() % 30 === 0) await telegram(`⚠️ Trading Lab : ${e.message}`).catch(() => false);
-    res.status(manual ? 400 : 500).json({ ...report, error: e.message });
+    if (!dry && !manual && new Date().getUTCMinutes() % 30 === 0) await withTimeout(telegram(`⚠️ Trading Lab : ${e.message}`).catch(() => false), 4000, false);
+    // en automatique, une erreur passagère ne doit pas compter comme un échec pour cron-job.org
+    // (qui désactive la tâche après une série d'échecs) : elle figure dans le rapport et Telegram
+    res.status(manual ? 400 : scheduled ? 200 : 500).json({ ...report, error: e.message });
   }
 }
