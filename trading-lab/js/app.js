@@ -11,7 +11,7 @@ import {
 import { simulateCopy, copyScore, DEFAULT_COSTS } from './copysim.js';
 
 /** Affichée en bas de page : permet de vérifier que la dernière version est chargée. */
-const APP_VERSION = '2026-12-16b · Polymarket API v2';
+const APP_VERSION = '2026-12-16c · délai cron-job.org respecté';
 
 // ================================================================= utilitaires
 
