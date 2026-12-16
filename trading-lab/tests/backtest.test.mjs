@@ -149,3 +149,17 @@ test('Polymarket : classement v1 et v2 lus de façon tolérante', () => {
   assert.deepEqual(v2[0], { address: '0xbb', name: 'B', pnl: 5.5, volume: 9, rank: 1 });
   assert.deepEqual(normalizePmLeaderboard({ error: 'x' }), []);
 });
+
+test('Polymarket API v2 : positions, ordres et noms par défaut', async () => {
+  const { normalizePmPosition, normalizePmTrade, pmName } = await import('../js/smartmoney.js');
+  // formats réels de data-api.polymarket.com/v2 (la v1 répond 410 « retired »)
+  const pos = normalizePmPosition({ title: 'Will X win?', outcome: 'No', current_size: 100, avg_price: 0.5, current_price: 0.8, current_value: 80, unrealized_pnl: 30, percent_pnl: 60, event_slug: 'x' });
+  assert.deepEqual(pos, { title: 'Will X win?', outcome: 'No', size: 100, avg: 0.5, cur: 0.8, value: 80, pnl: 30, pnlPct: 60, slug: 'x' });
+  const t = normalizePmTrade({ transaction_hash: '0xh', token_id: '7', side: 'BUY', size: 10, price: 0.4, timestamp: 1797456234, title: 'T', outcome: 'Yes', event_slug: 'e' });
+  assert.equal(t.id, '0xh-7-BUY');
+  assert.equal(t.time, 1797456234000);
+  assert.equal(t.notional, 4);
+  assert.equal(pmName('0x2c335066FE58fe9237c3d3Dc7b275C2a034a0563-1759935795465'), '');
+  assert.equal(pmName('xtxpleasecallme'), 'xtxpleasecallme');
+  assert.equal(normalizePmLeaderboard({ data: [{ user_id: '0xcc', user_name: '0x2c335066FE58fe9237c3d3Dc7b275C2a034a0563-1759935795465' }] })[0].name, '');
+});

@@ -214,31 +214,36 @@ export function fillStats(fills) {
 
 // ------------------------------------------------------------ Polymarket
 
+/** Message d'erreur lisible (l'API v2 renvoie { error, code }). */
+async function pmError(r) {
+  const j = await r.json().catch(() => ({}));
+  return `Polymarket ${r.status}${j.error ? ` : ${String(j.error).slice(0, 160)}` : ''}`;
+}
+
 async function pmGet(path, params) {
   const qs = new URLSearchParams(params).toString();
   // 1) relais Vercel (évite les blocages CORS), 2) appel direct en repli
   try {
     const r = await fetch(`api/polymarket?${new URLSearchParams({ path, ...params })}`);
     if (r.ok && (r.headers.get('content-type') || '').includes('json')) return await r.json();
-    if (r.status !== 404) throw new Error(`Polymarket ${r.status}`);
+    if (r.status !== 404) throw new Error(await pmError(r));
   } catch (e) {
     if (!(e instanceof TypeError) && !(e instanceof SyntaxError)) throw e;
   }
   const r = await fetch(`${PM_DATA}${path}?${qs}`);
-  if (!r.ok) throw new Error(`Polymarket ${r.status}`);
+  if (!r.ok) throw new Error(await pmError(r));
   return r.json();
 }
 
 /**
- * Classement Polymarket. Polymarket a retiré /v1/leaderboard (HTTP 410) au profit
- * de /v2/leaderboard (paramètres time_period / sort_by). On tente la v2, puis la
- * v1 en secours, et on lit la réponse de façon tolérante (noms de champs variables).
+ * Classement Polymarket (API v2 : /v2/leaderboard, paramètres time_period / sort_by).
+ * La v1 est retirée (HTTP 410). Réponse lue de façon tolérante (noms de champs variables).
  */
 export async function pmLeaderboard(period = 'MONTH', limit = 50) {
   const v2period = { DAY: 'day', WEEK: 'week', MONTH: 'month', ALL: 'all' }[period] || 'month';
+  // la v1 de l'API Polymarket est retirée (HTTP 410 « Data API v1 has been retired »)
   const attempts = [
     ['/v2/leaderboard', { time_period: v2period, sort_by: 'PNL', category: 'overall', limit }],
-    ['/v1/leaderboard', { timePeriod: period, orderBy: 'PNL', limit }],
   ];
   let lastErr;
   for (const [path, params] of attempts) {
@@ -266,7 +271,7 @@ export function normalizePmLeaderboard(json) {
     const user = r.user && typeof r.user === 'object' ? r.user : {};
     return {
       address: String(pick(r, ['proxyWallet', 'proxy_wallet', 'user_id', 'userId', 'wallet', 'address']) ?? pick(user, ['proxyWallet', 'proxy_wallet', 'address', 'id']) ?? ''),
-      name: String(pick(r, ['userName', 'username', 'user_name', 'name', 'pseudonym', 'display_name']) ?? pick(user, ['username', 'name', 'pseudonym']) ?? ''),
+      name: pmName(pick(r, ['userName', 'username', 'user_name', 'name', 'pseudonym', 'display_name']) ?? pick(user, ['username', 'name', 'pseudonym'])),
       pnl: +(pick(r, ['pnl', 'profit', 'amount', 'pnl_usd']) ?? 0),
       volume: +(pick(r, ['vol', 'volume', 'volume_usd']) ?? 0),
       rank: +(pick(r, ['rank', 'position']) ?? i + 1),
@@ -274,37 +279,54 @@ export function normalizePmLeaderboard(json) {
   }).filter((r) => r.address);
 }
 
+/** Nom affichable : Polymarket donne par défaut « 0xAdresse-horodatage », illisible. */
+export function pmName(n) {
+  const v = String(n ?? '').trim();
+  return /^0x[0-9a-f]{40}(-\d+)?$/i.test(v) ? '' : v;
+}
+
+/** Liste d'une réponse de l'API v2 ({ data: [...], pagination }) ou d'un tableau brut. */
+const pmList = (j) => (Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : []);
+
 export async function pmPositions(address) {
-  const rows = await pmGet('/positions', { user: address, sizeThreshold: 1, limit: 100, sortBy: 'CURRENT' });
-  return rows.map((p) => ({
+  // v2 : positions ouvertes triées par valeur actuelle (tri par défaut), 100 au plus
+  const rows = pmList(await pmGet('/v2/positions', { user: address, limit: 100 }));
+  return rows.map(normalizePmPosition).filter((p) => p.size > 0);
+}
+
+export function normalizePmPosition(p) {
+  const num = (...k) => +(pick(p, k) ?? 0);
+  return {
     title: p.title,
     outcome: p.outcome,
-    size: +p.size,
-    avg: +p.avgPrice,
-    cur: +p.curPrice,
-    value: +p.currentValue,
-    pnl: +p.cashPnl,
-    pnlPct: +p.percentPnl,
-    slug: p.eventSlug || p.slug,
-  }));
+    size: num('current_size', 'size'),
+    avg: num('avg_price', 'avgPrice'),
+    cur: num('current_price', 'curPrice'),
+    value: num('current_value', 'currentValue'),
+    pnl: num('unrealized_pnl', 'total_pnl', 'cashPnl'),
+    pnlPct: num('percent_pnl', 'percentPnl'),
+    slug: p.event_slug || p.eventSlug || p.slug,
+  };
 }
 
 export async function pmTrades(address, limit = 100) {
-  const rows = await pmGet('/trades', { user: address, limit });
+  const rows = pmList(await pmGet('/v2/trades', { user: address, limit }));
   return rows.map(normalizePmTrade).sort((a, b) => b.time - a.time);
 }
 
 export function normalizePmTrade(t) {
+  const hash = t.transaction_hash || t.transactionHash;
+  const asset = t.token_id || t.asset;
   return {
-    id: `${t.transactionHash}-${t.asset}-${t.side}`,
-    time: t.timestamp * 1000,
+    id: `${hash}-${asset}-${t.side}`,
+    time: +t.timestamp * 1000,
     title: t.title,
     outcome: t.outcome,
     side: t.side,
     px: +t.price,
     sz: +t.size,
     notional: +t.price * +t.size,
-    slug: t.eventSlug || t.slug,
+    slug: t.event_slug || t.eventSlug || t.slug,
   };
 }
 
