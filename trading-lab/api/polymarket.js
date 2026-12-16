@@ -4,7 +4,8 @@
 
 import { PM_DATA } from '../js/smartmoney.js';
 
-const ALLOWED = new Set(['/v2/leaderboard', '/v1/leaderboard', '/positions', '/trades']);
+// API v2 uniquement : la v1 est retirée par Polymarket (HTTP 410)
+const ALLOWED = new Set(['/v2/leaderboard', '/v2/positions', '/v2/trades']);
 
 export default async function handler(req, res) {
   const { path, ...params } = req.query || {};
