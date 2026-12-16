@@ -467,6 +467,28 @@ footer {
   .kv li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .tabs button { padding: 9px 11px; }
 }
+/*
+ * Téléphones et tablettes : Safari iOS ferme la page (« Un problème récurrent est survenu »)
+ * quand elle dépasse sa mémoire graphique. Les flous en direct (backdrop-filter) de chaque
+ * carte au-dessus de halos animés eux-mêmes floutés en consomment énormément pendant le
+ * défilement. On garde le même rendu avec des fonds pleins et des halos fixes en dégradé.
+ */
+@media (pointer: coarse), (max-width: 860px) {
+  .bg-glow {
+    filter: none; animation: none !important; will-change: auto;
+    background: radial-gradient(closest-side, var(--glow-1), transparent) !important;
+  }
+  .bg-glow.g2 { background: radial-gradient(closest-side, var(--glow-2), transparent) !important; }
+  .card, .top { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .card { background: var(--surface-solid); transition: none; }
+  .card::before { display: none; } /* liseré dégradé masqué : un calque de plus par carte */
+  .top { background: var(--bg); }
+  .tab.enter .card, .tab.enter .kpi { animation: none; }
+  /* pas de zone qui défile dans la page qui défile : le glissement vertical fait toujours
+     défiler la page (le tableau ne défile qu'horizontalement) */
+  .table-wrap, .table-wrap[style] { max-height: none !important; overflow-y: visible; overscroll-behavior: auto; }
+  th { position: static; }
+}
 /* iOS zoome sur un champ dont la police fait moins de 16 px : on l'évite */
 @media (pointer: coarse) {
   input, select, textarea { font-size: 16px; }

@@ -11,7 +11,7 @@ import {
 import { simulateCopy, copyScore, DEFAULT_COSTS } from './copysim.js';
 
 /** Affichée en bas de page : permet de vérifier que la dernière version est chargée. */
-const APP_VERSION = '2026-12-14c · 24h/24 permanent, réglages repris du serveur';
+const APP_VERSION = '2026-12-16 · défilement mobile stabilisé';
 
 // ================================================================= utilitaires
 
@@ -83,7 +83,14 @@ function moveInk() {
   if (nav.scrollLeft > left) nav.scrollLeft = left;
   else if (nav.scrollLeft < right) nav.scrollLeft = right;
 }
-window.addEventListener('resize', moveInk);
+// iOS déclenche « resize » en continu pendant le défilement (barre d'adresse qui se replie) :
+// on ne recalcule que si la largeur change, une fois par image
+let inkW = window.innerWidth;
+let inkRaf = 0;
+window.addEventListener('resize', () => {
+  if (window.innerWidth === inkW || inkRaf) return;
+  inkRaf = requestAnimationFrame(() => { inkRaf = 0; inkW = window.innerWidth; moveInk(); });
+}, { passive: true });
 for (const b of $$('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 
 // ================================================================= graphiques
