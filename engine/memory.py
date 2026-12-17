@@ -278,6 +278,10 @@ def skip_decision(host, tech_stack, item):
             return {"skip": True, "reason": "known-confirmed", "carry": carry}
     # 2) dead-class: >= threshold negatives for (stack_sig, cls) AND zero confirmations for it
     sig = _stack_sig(tech_stack)
+    if not sig:
+        # Recon fingerprinted nothing, so "" is not a stack: negatives from unrelated
+        # un-fingerprinted targets must not pool into one dead class.
+        return {"skip": False, "reason": "", "carry": None}
     negatives = _read(os.path.join(root, "negatives.jsonl"))
     distinct = {
         (entry.get("engagement") or index, entry.get("host"))
