@@ -1,0 +1,32 @@
+# Déclenche le trading automatique d'AI Market Analyst toutes les 5 minutes.
+# Ne fait rien tant que le secret AUTOTRADE_CRON_SECRET n'est pas défini dans
+# Settings > Secrets and variables > Actions (même valeur que CRON_SECRET sur Vercel).
+name: ai-market-analyst autotrade
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ai-market-analyst-autotrade
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Appeler /api/autotrade
+        env:
+          SECRET: ${{ secrets.AUTOTRADE_CRON_SECRET }}
+          URL: ${{ vars.AUTOTRADE_URL || 'https://ai-market-analyst-theta.vercel.app/api/autotrade' }}
+        run: |
+          if [ -z "$SECRET" ]; then echo "AUTOTRADE_CRON_SECRET non défini : rien à faire."; exit 0; fi
+          # Le dépôt est public : le rapport (solde, positions) n'est PAS affiché ici.
+          # Il est consultable dans les journaux de la fonction sur Vercel.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $SECRET" "$URL")
+          echo "Réponse HTTP : $code"
+          test "$code" = 200

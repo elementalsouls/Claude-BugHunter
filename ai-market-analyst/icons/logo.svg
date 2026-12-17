@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="AI Market Analyst">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d2433"/>
+      <stop offset="1" stop-color="#0b0d12"/>
+    </linearGradient>
+    <linearGradient id="ln" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#4f8cff"/>
+      <stop offset="1" stop-color="#8fb4ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- bougies -->
+  <g stroke-linecap="round">
+    <line x1="150" y1="236" x2="150" y2="392" stroke="#0aac23" stroke-width="12"/>
+    <rect x="122" y="268" width="56" height="96" rx="10" fill="#0aac23"/>
+    <line x1="256" y1="196" x2="256" y2="344" stroke="#dc3c3d" stroke-width="12"/>
+    <rect x="228" y="222" width="56" height="88" rx="10" fill="#dc3c3d"/>
+    <line x1="362" y1="132" x2="362" y2="300" stroke="#0aac23" stroke-width="12"/>
+    <rect x="334" y="160" width="56" height="112" rx="10" fill="#0aac23"/>
+  </g>
+  <!-- tendance analysée par l'IA -->
+  <polyline points="92,330 200,250 300,282 420,140" fill="none" stroke="url(#ln)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="420" cy="140" r="30" fill="#0b0d12" stroke="#8fb4ff" stroke-width="16"/>
+  <circle cx="420" cy="140" r="9" fill="#ffffff"/>
+</svg>

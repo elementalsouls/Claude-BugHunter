@@ -19,7 +19,8 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--ink); font-size: 14px; line-height: 1.45; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; overflow-x: clip; overscroll-behavior-x: none; background: var(--page); color: var(--ink); font-size: 14px; line-height: 1.45; }
 h1 { font-size: 20px; margin: 4px 0 8px; }
 h2 { font-size: 15px; margin: 0 0 10px; }
 h3 { font-size: 13px; margin: 16px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
@@ -29,8 +30,8 @@ h3 { font-size: 13px; margin: 16px 0 6px; color: var(--ink-2); text-transform: u
 .down { color: var(--sell-text); }
 
 .topbar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; flex-wrap: wrap; }
-.brand { font-weight: 700; font-size: 16px; white-space: nowrap; }
-.logo { color: var(--accent); }
+.brand { font-weight: 700; font-size: 16px; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+.logo { width: 26px; height: 26px; display: block; flex: none; }
 .tabs { display: flex; gap: 2px; overflow-x: auto; }
 .tabs button { background: none; border: 0; color: var(--ink-2); padding: 8px 10px; border-radius: 6px; cursor: pointer; font: inherit; white-space: nowrap; }
 .tabs button:hover { background: var(--surface-2); color: var(--ink); }
@@ -59,8 +60,8 @@ input[type="number"] { width: 110px; }
 .btn:disabled { opacity: .5; cursor: wait; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-top: 12px; }
-.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; margin-top: 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; margin-top: 12px; }
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
 .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
@@ -140,3 +141,20 @@ input[type="number"] { width: 110px; }
 
 /* Tooltip simple pour la carte de chaleur et les graphiques */
 [data-tip] { position: relative; }
+
+/* Stabilité de la mise en page (mobile) : rien ne doit élargir la page. */
+.grid2 > *, .grid3 > *, .kpis > *, .analysis-layout > * { min-width: 0; }
+.card { min-width: 0; }
+#dashTop, #dashMovers, #anMtf, #anIndicators, #anLevelsBox { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.topbar { padding-top: max(10px, env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.tabs { scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.tabs::-webkit-scrollbar { display: none; }
+img, canvas, svg { max-width: 100%; }
+@media (max-width: 700px) {
+  .topbar { gap: 6px; padding-bottom: 0; }
+  .tabs { width: 100%; }
+  main { padding: 12px; }
+  /* iOS agrandit la page si un champ a une police < 16 px : on l'évite. */
+  select, input, textarea { font-size: 16px; }
+  .heatmap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

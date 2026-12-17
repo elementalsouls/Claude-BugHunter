@@ -1,9 +1,24 @@
 {
   "functions": {
-    "api/ai.js": { "maxDuration": 60 },
-    "api/forex.js": { "maxDuration": 15 }
+    "api/ai.js": {
+      "maxDuration": 60
+    },
+    "api/forex.js": {
+      "maxDuration": 15
+    },
+    "api/autotrade.js": {
+      "maxDuration": 60
+    }
   },
   "headers": [
-    { "source": "/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }] }
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    }
   ]
 }

@@ -188,3 +188,51 @@ test('modèle de secours léger quand le principal est saturé', async () => {
   assert.equal(pickFastModel(['gemini-3.8-flash', 'gemini-3.5-flash'], 'gemini', 'gemini-3.8-flash'), 'gemini-3.5-flash');
   assert.equal(pickFastModel(['gemini-3.8-flash'], 'gemini', 'gemini-3.8-flash'), null);
 });
+
+test('trading auto : bougies Capital.com, bougie en cours retirée', async () => {
+  const { capitalToCandles, closedOnly } = await import('../js/autotrade.js');
+  const pt = (t, v) => ({ snapshotTimeUTC: t, openPrice: { bid: v, ask: v + 2 }, closePrice: { bid: v, ask: v + 2 }, highPrice: { bid: v + 1, ask: v + 3 }, lowPrice: { bid: v - 1, ask: v + 1 } });
+  const c = capitalToCandles({ prices: [pt('2026-12-17T10:00:00', 100), pt('2026-12-17T11:00:00', 102)] });
+  assert.equal(c.length, 2);
+  assert.equal(c[0].close, 101);
+  assert.equal(c[0].time, Date.parse('2026-12-17T10:00:00Z') / 1000);
+  assert.equal(closedOnly(c, '1h', Date.parse('2026-12-17T11:30:00Z')).length, 1);
+  assert.equal(closedOnly(c, '1h', Date.parse('2026-12-17T12:00:00Z')).length, 2);
+});
+
+test('trading auto : taille selon le risque et deux positions TP1 / TP2', async () => {
+  const { positionSize, buildOrders, minStopDistance } = await import('../js/autotrade.js');
+  // 10 000 de solde, 1 % => 100 risqués ; stop à 0,0050 => 20 000 unités
+  const s = positionSize({ balance: 10000, riskPct: 1, stopDistance: 0.005, step: 100, min: 100 });
+  assert.equal(s.size, 20000);
+  assert.ok(Math.abs(s.risk - 100) < 1e-6);
+  assert.equal(positionSize({ balance: 100, riskPct: 1, stopDistance: 50, step: 0.01, min: 0.1 }).size, 0);
+  const sig = { side: 'BUY', plan: { entry: 1.1, stop: 1.095, tp1: 1.1075, tp2: 1.115 } };
+  const { orders } = buildOrders({ epic: 'EURUSD', signal: sig, size: 20000, step: 100, min: 100, priceDecimals: 5 });
+  assert.equal(orders.length, 2);
+  assert.deepEqual(orders.map((o) => [o.size, o.stopDistance, o.profitDistance, o.direction]), [[10000, 0.005, 0.0075, 'BUY'], [10000, 0.005, 0.015, 'BUY']]);
+  assert.equal(buildOrders({ epic: 'X', signal: sig, size: 150, step: 100, min: 100 }).orders.length, 1);
+  assert.equal(buildOrders({ epic: 'X', signal: sig, size: 20000, step: 100, min: 100, minDistance: 0.01 }).orders.length, 0);
+  assert.equal(minStopDistance({ minStopOrProfitDistance: { unit: 'PERCENTAGE', value: 1 } }, 200), 2);
+});
+
+test('trading auto : un signal fort n\'est exécuté qu\'à son apparition', async () => {
+  const { newStrongSignal } = await import('../js/autotrade.js');
+  const candles = [];
+  let p = 100;
+  for (let i = 0; i < 400; i++) { const d = i < 300 ? Math.sin(i / 5) * 0.3 : 0.6 + Math.sin(i) * 0.1; const o = p; p += d; candles.push({ time: i * 3600, open: o, high: Math.max(o, p) + 0.2, low: Math.min(o, p) - 0.2, close: p, volume: 1 }); }
+  let fired = 0;
+  for (let n = 290; n <= 400; n++) { const s = newStrongSignal(candles.slice(0, n)); if (s?.side) { fired++; assert.equal(s.side, 'BUY'); assert.ok(s.plan.stop < s.plan.entry); } }
+  assert.equal(fired, 1, `déclenchements : ${fired}`);
+});
+
+test('trading auto : configuration sûre par défaut', async () => {
+  const { readConfig } = await import('../api/autotrade.js');
+  const c = readConfig({});
+  assert.equal(c.live, false);
+  assert.equal(c.enabled, false);
+  assert.equal(c.riskPct, 1);
+  assert.equal(c.markets.length, 21);
+  assert.equal(readConfig({ RISK_PERCENT: '40' }).riskPct, 5);
+  assert.deepEqual(readConfig({ TRADE_MARKETS: 'eurusd, XAUUSD' }).markets.map((m) => m.id), ['EURUSD', 'XAUUSD']);
+});
