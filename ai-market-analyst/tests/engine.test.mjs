@@ -253,3 +253,14 @@ test('trading auto : RISK_PERCENT accepte la virgule', async () => {
   assert.equal(readConfig({ RISK_PERCENT: ' 0.5 ' }).riskPct, 0.5);
   assert.equal(readConfig({ MAX_OPEN_MARKETS: '3' }).maxOpen, 3);
 });
+
+test('robot : analyse seulement juste après une clôture de bougie', async () => {
+  const { inAnalysisWindow } = await import('../api/autotrade.js');
+  const h = Date.parse('2026-12-18T10:00:00Z');
+  assert.equal(inAnalysisWindow('1h', h + 30e3), true);
+  assert.equal(inAnalysisWindow('1h', h + 5 * 60e3), true);
+  assert.equal(inAnalysisWindow('1h', h + 7 * 60e3), false);
+  assert.equal(inAnalysisWindow('15m', h + 16 * 60e3), true);
+  assert.equal(inAnalysisWindow('15m', h + 22 * 60e3), false);
+  assert.equal(inAnalysisWindow('4h', h + 2 * 60e3), true);
+});

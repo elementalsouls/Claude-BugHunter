@@ -905,6 +905,7 @@ function init() {
   views.journal = () => { renderJournal(); refreshJournal(); };
   views.tools = () => renderCalc();
   views.assistant = () => renderChat();
+  views.robot = () => loadRobot();
 
   $('dashTf').addEventListener('change', () => renderDashboard());
   $('dashRefresh').addEventListener('click', () => renderDashboard(true));
@@ -987,6 +988,10 @@ function init() {
   });
   $('asReset').addEventListener('click', () => { state.chat = []; renderChat(); });
   $('asMarket').addEventListener('change', () => { state.chat = []; renderChat(); });
+  $('rbKey').value = store('robotKey', '');
+  $('rbKeySave').addEventListener('click', () => { save('robotKey', $('rbKey').value.trim()); loadRobot(); });
+  $('rbToggle').addEventListener('click', toggleRobot);
+  $('rbRefresh').addEventListener('click', loadRobot);
   $('asToken').value = store('token', '');
   $('asToken').addEventListener('change', () => save('token', $('asToken').value));
 
@@ -996,6 +1001,67 @@ function init() {
 
   const start = location.hash.slice(1);
   show(views[start] ? start : 'dashboard');
+}
+
+// --- Robot Capital.com : bouton marche / arrêt ---
+async function robotApi(method, body) {
+  const key = store('robotKey', '');
+  if (!key) throw new Error('Saisissez d\'abord la clé du robot (CRON_SECRET).');
+  const r = await fetch('/api/robot', {
+    method,
+    headers: { 'Content-Type': 'application/json', 'x-robot-key': key },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `Erreur ${r.status}`);
+  return j;
+}
+
+function renderRobot(st, err) {
+  const state = $('rbState'); const btn = $('rbToggle');
+  $('rbKeyCard').hidden = !!st && !err;
+  if (err || !st) {
+    state.className = 'robot-state'; state.textContent = err ? `⚠ ${err}` : 'État inconnu';
+    btn.disabled = true; btn.className = 'btn robot-toggle'; btn.textContent = '…';
+    $('rbKeyCard').hidden = false;
+    return;
+  }
+  state.className = `robot-state ${st.actif ? 'on' : 'off'}`;
+  state.textContent = st.actif ? '● Robot EN MARCHE' : '○ Robot ARRÊTÉ';
+  btn.disabled = false;
+  btn.className = `btn robot-toggle ${st.actif ? 'stop' : 'start'}`;
+  btn.textContent = st.actif ? 'Arrêter le robot' : 'Démarrer le robot';
+  btn.dataset.next = st.actif ? 'off' : 'on';
+  $('rbInfo').innerHTML = `Compte <strong>${esc(st.mode)}</strong> · ${st.ordres ? 'ordres autorisés' : '<span class="down">ordres bloqués par AUTOTRADE_ENABLED (simulation)</span>'}
+    · risque ${num(st.risque, 1)} % par signal · ${st.maxMarches} marchés max · signaux en ${esc(st.timeframe)} sur ${st.marches} marchés`;
+  const c = st.compte || {};
+  $('rbKpis').innerHTML = [
+    ['Solde', `${num(c.solde)} ${esc(c.devise || '')}`],
+    ['Disponible', `${num(c.disponible)} ${esc(c.devise || '')}`],
+    ['P&L latent', `<span class="${(c.pnl || 0) >= 0 ? 'up' : 'down'}">${num(c.pnl)} ${esc(c.devise || '')}</span>`],
+    ['Positions', String(st.positions.length)],
+  ].map(([k, v]) => `<div class="kpi"><div class="label">${k}</div><div class="value">${v}</div></div>`).join('');
+  $('rbPositions').innerHTML = st.positions.length
+    ? `<thead><tr><th>Marché</th><th>Sens</th><th class="num">Taille</th><th class="num">Entrée</th><th class="num">Stop</th><th class="num">Objectif</th><th class="num">P&amp;L</th></tr></thead><tbody>${st.positions.map((p) => `<tr>
+      <td>${esc(p.marche)}</td><td><span class="pill ${p.sens === 'BUY' ? 'BUY' : 'SELL'}">${p.sens === 'BUY' ? 'Achat' : 'Vente'}</span></td>
+      <td class="num">${esc(p.taille)}</td><td class="num">${esc(p.entree)}</td><td class="num">${esc(p.stop ?? '—')}</td><td class="num">${esc(p.objectif ?? '—')}</td>
+      <td class="num ${(p.pnl || 0) >= 0 ? 'up' : 'down'}">${num(p.pnl)} ${esc(p.devise || '')}</td></tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="muted">Aucune position ouverte.</td></tr></tbody>';
+}
+
+async function loadRobot() {
+  $('rbState').textContent = 'Chargement…';
+  try { renderRobot(await robotApi('GET')); } catch (e) { renderRobot(null, e.message); }
+}
+
+async function toggleRobot() {
+  const on = $('rbToggle').dataset.next === 'on';
+  const msg = on
+    ? 'Démarrer le robot ? Il passera automatiquement des ordres sur votre compte Capital.com à chaque nouveau signal « Achat fort » ou « Vente forte ».'
+    : 'Arrêter le robot ? Aucun nouvel ordre ne sera passé ; les positions ouvertes restent en place.';
+  if (!confirm(msg)) return;
+  $('rbToggle').disabled = true; $('rbToggle').textContent = on ? 'Démarrage…' : 'Arrêt…';
+  try { renderRobot(await robotApi('POST', { actif: on })); } catch (e) { renderRobot(null, e.message); }
 }
 
 init();
