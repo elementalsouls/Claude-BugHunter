@@ -246,3 +246,10 @@ test('fournisseurs : Groq puis Gemini en secours', async () => {
   assert.equal(g.model, 'x'); assert.equal(g.baseUrl, 'http://h/v1'); assert.equal(g.fixedModel, true);
   assert.equal(m.model, 'gemini-2.5-flash'); assert.match(m.baseUrl, /googleapis/); assert.equal(m.fixedModel, false);
 });
+
+test('trading auto : RISK_PERCENT accepte la virgule', async () => {
+  const { readConfig } = await import('../api/autotrade.js');
+  assert.equal(readConfig({ RISK_PERCENT: '0,5' }).riskPct, 0.5);
+  assert.equal(readConfig({ RISK_PERCENT: ' 0.5 ' }).riskPct, 0.5);
+  assert.equal(readConfig({ MAX_OPEN_MARKETS: '3' }).maxOpen, 3);
+});

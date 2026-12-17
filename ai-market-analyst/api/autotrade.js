@@ -32,17 +32,20 @@ export function readConfig(env = process.env) {
   return {
     live: env.CAPITAL_ENV === 'live',
     enabled: env.AUTOTRADE_ENABLED === 'true',
-    riskPct: Math.min(Math.max(+env.RISK_PERCENT || 1, 0.1), 5),
-    maxOpen: Math.max(1, Math.floor(+env.MAX_OPEN_MARKETS || 5)),
+    riskPct: Math.min(Math.max(num(env.RISK_PERCENT) || 1, 0.1), 5), // « 0,5 » accepté comme « 0.5 »
+    maxOpen: Math.max(1, Math.floor(num(env.MAX_OPEN_MARKETS) || 5)),
     tf,
     markets: MARKETS.filter((m) => EPICS[m.id] && (!wanted.length || wanted.includes(m.id))),
     accountId: env.CAPITAL_ACCOUNT_ID || '',
   };
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const num = (v) => parseFloat(String(v ?? '').replace(',', '.'));
+
 class Capital {
   constructor(base) { this.base = base; this.h = {}; }
-  async req(method, path, body) {
+  async req(method, path, body, attempt = 0) {
     const r = await fetch(`${this.base}/api/v1${path}`, {
       method,
       headers: { 'Content-Type': 'application/json', ...this.h },
@@ -51,6 +54,11 @@ class Capital {
     });
     const txt = await r.text();
     let j; try { j = txt ? JSON.parse(txt) : {}; } catch { j = { raw: txt }; }
+    // Limite de requêtes Capital.com (429) : on patiente puis on réessaie (2 fois au plus).
+    if (r.status === 429 && attempt < 2) {
+      await sleep(1000 * (attempt + 1));
+      return this.req(method, path, body, attempt + 1);
+    }
     if (!r.ok) {
       const e = new Error(`Capital.com ${method} ${path.split('?')[0]} ${r.status} : ${j.errorCode || txt.slice(0, 150)}`);
       e.status = r.status;
@@ -114,8 +122,10 @@ export async function run(env = process.env) {
   report.marches_ouverts = [...openEpics];
 
   // 1. Signaux sur bougies closes
-  const signals = (await pool(cfg.markets, 4, async (m) => {
+  // Un marché à la fois, espacés de 150 ms : sous la limite de Capital.com (429 sinon).
+  const signals = (await pool(cfg.markets, 1, async (m) => {
     const epic = EPICS[m.id];
+    await sleep(150);
     try {
       const { j } = await cap.req('GET', `/prices/${epic}?resolution=${RESOLUTION[cfg.tf]}&max=500`);
       const sig = newStrongSignal(closedOnly(capitalToCandles(j), cfg.tf));
