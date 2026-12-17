@@ -1,1 +1,4 @@
 node_modules/
+
+# Icônes de l'application (le .gitignore racine exclut les *.png)
+!icons/*.png
