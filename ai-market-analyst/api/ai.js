@@ -131,14 +131,23 @@ async function listModels(pv) {
   return (j.data || j.models || []).map((m) => m.id || m.name);
 }
 
+// Délai d'un appel au modèle : sous la limite de 60 s de la fonction Vercel (vercel.json),
+// pour laisser à l'analyste local le temps de répondre en secours.
+const CALL_TIMEOUT_MS = 50000;
+
 async function chatCompletion(pv, model, payload) {
   const r = await fetch(`${pv.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pv.key}` },
     body: JSON.stringify({ ...payload, model }),
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   });
   const txt = await r.text();
+  // Réglage de réflexion refusé par ce modèle : on réessaie une fois sans lui.
+  if (r.status === 400 && payload.reasoning_effort && /reason|thinking/i.test(txt)) {
+    const { reasoning_effort: _drop, ...rest } = payload;
+    return chatCompletion(pv, model, rest);
+  }
   if (!r.ok) {
     const e = new Error(`${pv.name} ${r.status} : ${txt.slice(0, 200)}`);
     e.status = r.status;
@@ -151,6 +160,9 @@ async function chatCompletion(pv, model, payload) {
 async function openAiCompatible(pv, body, context) {
   const messages = [{ role: 'system', content: SYSTEM }];
   const payload = { temperature: 0.3, max_tokens: 2000 };
+  // Les modèles Gemini récents réfléchissent longuement par défaut (plus de 40 s mesurées
+  // en production) : on demande une réflexion courte pour rester sous le délai.
+  if (pv.name === 'gemini') payload.reasoning_effort = 'low';
   if (body.mode === 'analysis') {
     messages.push({
       role: 'user',
