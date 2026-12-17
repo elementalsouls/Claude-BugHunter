@@ -65,8 +65,10 @@ La fonction `api/ai.js` choisit le fournisseur selon les variables d'environneme
 | `AI_API_KEY` + `AI_BASE_URL` + `AI_MODEL` | Tout service compatible OpenAI (Mistral, Ollama sur votre machine…) | Selon le service |
 | `ANTHROPIC_API_KEY` | Claude | Payant, utilisé seulement si aucune clé gratuite n'est définie |
 
-- `AI_MODEL` remplace le modèle par défaut. Les fournisseurs renomment souvent leurs modèles gratuits :
-  si l'IA renvoie une erreur de modèle inconnu, consultez leur liste de modèles et mettez le nom à jour ici.
+- Les fournisseurs retirent ou renomment souvent leurs modèles gratuits. Si le modèle par défaut n'existe plus,
+  le serveur demande au fournisseur la liste de ses modèles et choisit le plus adapté (par exemple le dernier
+  « flash » chez Gemini), sans action de votre part.
+- `AI_MODEL` impose un modèle précis ; il n'est alors jamais remplacé automatiquement.
 - `AI_PROVIDER` force un choix (`groq`, `gemini`, `openrouter`, `custom`, `anthropic` ou `local`).
 - Si le fournisseur ne répond pas (quota gratuit épuisé, panne, modèle renommé), **l'analyste local prend le
   relais** et l'interface l'indique.
