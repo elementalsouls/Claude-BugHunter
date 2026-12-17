@@ -1,11 +1,12 @@
 // Interface de l'application. Tout tourne dans le navigateur ; seules les
-// fonctions /api/forex (données forex) et /api/ai (analyste Claude) sont côté serveur.
+// fonctions /api/forex (données forex) et /api/ai (analyste IA) sont côté serveur.
 
 import { MARKETS, TIMEFRAMES, TF_MS, market, getCandles, fmtPrice } from './data.js';
 import {
   analyze, computeSeries, scoreAt, multiTimeframe, backtestSignals, ratingLabel, SIGNAL_THRESHOLD,
 } from './engine.js';
 import { firstTouch, rMultiple } from './outcome.js';
+import { localAnalysis, localChat } from './localAnalyst.js';
 
 const $ = (id) => document.getElementById(id);
 const LC = window.LightweightCharts;
@@ -415,15 +416,26 @@ function aiContext(cur) {
   };
 }
 
+/**
+ * Appelle /api/ai. Si la fonction serveur n'existe pas (site statique, serveur local
+ * sans fonctions), l'analyste local du navigateur répond : il est gratuit et sans clé.
+ */
 async function callAi(payload) {
   const headers = { 'Content-Type': 'application/json' };
   const token = store('token', '');
   if (token) headers['x-app-token'] = token;
-  const r = await fetch('/api/ai', { method: 'POST', headers, body: JSON.stringify(payload) });
-  let j;
-  try { j = await r.json(); } catch { throw new Error(`Le serveur IA a répondu ${r.status} sans JSON (fonction /api/ai absente ? Lancez l'application sur Vercel ou avec « vercel dev »).`); }
-  if (!r.ok) throw new Error(j.error || `Erreur ${r.status}`);
-  return j;
+  let r;
+  let j = null;
+  try {
+    r = await fetch('/api/ai', { method: 'POST', headers, body: JSON.stringify(payload) });
+    j = await r.json();
+  } catch { /* pas de fonction serveur */ }
+  if (r?.ok && j) return j;
+  if (j?.error && (r.status === 400 || r.status === 401)) throw new Error(j.error);
+  const out = payload.mode === 'analysis'
+    ? { analysis: localAnalysis(payload.context) }
+    : { reply: localChat(payload.context, payload.messages[payload.messages.length - 1].content) };
+  return { provider: 'local', model: 'Analyste local (dans le navigateur)', ...out };
 }
 
 async function askAi() {
@@ -433,11 +445,12 @@ async function askAi() {
   btn.disabled = true;
   $('anAi').innerHTML = '<span class="muted">L\'IA analyse le marché…</span>';
   try {
-    const { analysis: a, model } = await callAi({ mode: 'analysis', context: aiContext(cur) });
+    const { analysis: a, model, warning } = await callAi({ mode: 'analysis', context: aiContext(cur) });
     const d = a.verdict === 'ACHAT' ? 'BUY' : a.verdict === 'VENTE' ? 'SELL' : 'NEUTRAL';
     const list = (xs) => `<ul>${(xs || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
     $('anAi').innerHTML = `<div class="ai-out">
       <div class="row">${pill(d, a.verdict)} <span>Conviction : <strong>${esc(a.conviction)} / 100</strong></span> <span class="muted small">${esc(model)}</span></div>
+      ${warning ? `<p class="small" style="color:var(--warn)">${esc(warning)}</p>` : ''}
       <p>${esc(a.summary)}</p>
       <div class="grid2" style="margin-top:0"><div><h3>Scénario haussier</h3>${list(a.bull_case)}</div><div><h3>Scénario baissier</h3>${list(a.bear_case)}</div></div>
       <h3>Plan</h3><p>${esc(a.plan)}</p>
@@ -855,8 +868,8 @@ async function sendChat(text) {
     await Promise.all(TIMEFRAMES.map(async (t) => { try { mtf[t] = await analyzeMarket(id, t); } catch { mtf[t] = null; } }));
     const main = mtf['1h'] || Object.values(mtf).find(Boolean);
     const ctx = aiContext({ id, tf: main.tf, data: main.data, res: main.res, mtf });
-    const { reply } = await callAi({ mode: 'chat', context: ctx, messages: state.chat.slice(-20) });
-    state.chat.push({ role: 'assistant', content: reply });
+    const { reply, warning } = await callAi({ mode: 'chat', context: ctx, messages: state.chat.slice(-20) });
+    state.chat.push({ role: 'assistant', content: warning ? `${reply}\n\n(${warning})` : reply });
   } catch (e) {
     state.chat.pop();
     renderChat();

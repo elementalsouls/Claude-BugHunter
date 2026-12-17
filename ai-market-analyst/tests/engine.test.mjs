@@ -110,3 +110,64 @@ test('API IA : validation des requêtes', () => {
   assert.match(validateBody({ mode: 'chat', messages: [{ role: 'assistant', content: 'a' }] }), /commencer/);
   assert.equal(validateBody({ mode: 'chat', messages: [{ role: 'user', content: 'Bonjour' }] }), null);
 });
+
+// --- Analyste local et choix du fournisseur d'IA -----------------------------
+import { localAnalysis, localChat, normalizeAnalysis } from '../js/localAnalyst.js';
+import { pickProvider, extractJson } from '../api/ai.js';
+
+function ctxFor(candles, extra = {}) {
+  const r = analyze(candles);
+  const pick = (x) => ({
+    score: x.score, note: x.rating, confiance: x.confidence, regime: x.regime.label,
+    indicateurs: x.snapshot, plan: x.plan,
+    supports: x.levels.supports.map((l) => ({ prix: l.price, contacts: l.touches })),
+    resistances: x.levels.resistances.map((l) => ({ prix: l.price, contacts: l.touches })),
+    figures: x.patterns.map((p) => p.name),
+  });
+  return { marche: 'TEST', type: 'crypto', unite_principale: '1h', prix: r.price, donnees_simulees: false, analyse: pick(r), autres_unites: {}, ...extra };
+}
+const trend = (k) => Array.from({ length: 300 }, (_, i) => {
+  const p = 100 * k ** i * (1 + 0.004 * Math.sin(i / 3));
+  return { time: i * 3600, open: p * (k > 1 ? 0.999 : 1.001), high: p * 1.004, low: p * 0.996, close: p, volume: 1 };
+});
+
+test('analyste local : verdict cohérent avec le moteur', () => {
+  const up = localAnalysis(ctxFor(trend(1.003)));
+  assert.ok(['ACHAT', 'ATTENDRE'].includes(up.verdict));
+  assert.ok(up.conviction >= 0 && up.conviction <= 100);
+  assert.ok(up.summary.includes('TEST'));
+  const down = localAnalysis(ctxFor(trend(0.997)));
+  assert.ok(['VENTE', 'ATTENDRE'].includes(down.verdict));
+  const demo = localAnalysis(ctxFor(trend(1.003), { donnees_simulees: true }));
+  assert.ok(demo.conviction <= 10);
+  assert.match(demo.risks[0], /simulées/);
+});
+
+test('analyste local : répond aux questions sur le stop', () => {
+  const ctx = ctxFor(trend(1.003));
+  assert.match(localChat(ctx, 'Où placer mon stop ?'), /Stop proposé|Pas de plan/);
+});
+
+test('normalisation d\'une réponse de modèle approximative', () => {
+  const n = normalizeAnalysis({ verdict: 'achat', conviction: '120', bull_case: 'un seul', key_levels: [{ label: 'S', price: '1.1' }, { price: 'x' }] });
+  assert.equal(n.verdict, 'ACHAT');
+  assert.equal(n.conviction, 100);
+  assert.deepEqual(n.bull_case, ['un seul']);
+  assert.deepEqual(n.key_levels, [{ label: 'S', price: 1.1 }]);
+  assert.equal(normalizeAnalysis({ verdict: '??' }).verdict, 'ATTENDRE');
+  assert.deepEqual(extractJson('```json\n{"a":1}\n```'), { a: 1 });
+});
+
+test('choix du fournisseur d\'IA selon les variables d\'environnement', () => {
+  assert.equal(pickProvider({}).name, 'local');
+  assert.equal(pickProvider({ GROQ_API_KEY: 'k' }).name, 'groq');
+  assert.equal(pickProvider({ GEMINI_API_KEY: 'k' }).name, 'gemini');
+  assert.equal(pickProvider({ OPENROUTER_API_KEY: 'k' }).name, 'openrouter');
+  assert.equal(pickProvider({ ANTHROPIC_API_KEY: 'k' }).name, 'anthropic');
+  assert.equal(pickProvider({ GROQ_API_KEY: 'k', ANTHROPIC_API_KEY: 'k' }).name, 'groq'); // le gratuit d'abord
+  assert.equal(pickProvider({ GROQ_API_KEY: 'k', AI_PROVIDER: 'local' }).name, 'local');
+  assert.equal(pickProvider({ GROQ_API_KEY: 'k', AI_MODEL: 'autre' }).model, 'autre');
+  const c = pickProvider({ AI_API_KEY: 'k', AI_BASE_URL: 'http://localhost:11434/v1/', AI_MODEL: 'llama3' });
+  assert.equal(c.name, 'custom');
+  assert.equal(c.baseUrl, 'http://localhost:11434/v1');
+});

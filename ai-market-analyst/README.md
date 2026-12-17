@@ -2,7 +2,8 @@
 
 Application web d'**analyse du forex et de la crypto** qui aide à prendre des décisions :
 un moteur de signaux calcule un score, un plan de trade (entrée, stop, objectifs) et un niveau de confiance
-pour 21 marchés, et un **analyste IA (Claude)** relit cette analyse pour rendre un verdict argumenté.
+pour 21 marchés, et un **analyste IA** relit cette analyse pour rendre un verdict argumenté. L'IA peut être
+**gratuite** : analyste local intégré (sans clé), ou offre gratuite de Groq, Gemini ou OpenRouter.
 
 > ⚠️ Outil d'aide à la décision, pas un conseil en investissement. Un signal ou un backtest positif ne garantit
 > rien pour la suite ; le trading à effet de levier peut faire perdre plus que la mise.
@@ -13,14 +14,14 @@ pour 21 marchés, et un **analyste IA (Claude)** relit cette analyse pour rendre
 |---|---|
 | **Tableau de bord** | Carte de chaleur du sentiment (score de −100 à +100) des 10 cryptos et 11 paires forex/or, nombre de signaux d'achat/vente, sentiment moyen crypto et forex, meilleures opportunités, plus fortes variations sur 24 h. |
 | **Analyse** | Graphique en chandeliers (EMA 20/50/200, Bollinger, RSI, supports/résistances, stop et objectifs tracés, flèches des signaux passés), verdict et jauge, confiance, régime de marché, plan de trade, synthèse multi-unités de temps (15m, 1h, 4h, 1d), raisons du signal, résumé technique par famille d'indicateurs, niveaux clés, figures de chandeliers. |
-| **Avis de l'IA** | Claude reçoit l'analyse de toutes les unités de temps et rend un verdict structuré : ACHAT / VENTE / ATTENDRE, conviction, scénarios haussier et baissier, plan, niveaux clés, conditions d'invalidation, risques. |
+| **Avis de l'IA** | L'IA reçoit l'analyse de toutes les unités de temps et rend un verdict structuré : ACHAT / VENTE / ATTENDRE, conviction, scénarios haussier et baissier, plan, niveaux clés, conditions d'invalidation, risques. |
 | **Scanner** | Tous les marchés sur une unité de temps, triables et filtrables (type, sens, confiance minimale). |
 | **Signaux** | Cartes de signaux prêts à l'emploi (entrée, stop, TP1, TP2, R:R) et **historique** des signaux avec leur issue réelle (TP1/TP2 atteint, stop touché, expiré). |
 | **Backtest** | Rejoue exactement les signaux que l'application aurait affichés à chaque bougie, sans regard vers le futur : taux de réussite, résultat en R, espérance, profit factor, drawdown, comparaison à l'achat-conservation, courbe et liste des trades. |
 | **Alertes** | Prix au-dessus / en dessous, RSI, ou nouveau signal IA ; vérifiées chaque minute, notification du navigateur. |
 | **Journal** | Paper trading en un clic depuis un signal, ou position manuelle ; suivi du latent, clôture automatique au stop ou à l'objectif, statistiques, export CSV. |
 | **Calculateur** | Taille de position selon le capital et le risque (unités, lots forex, pips), notionnel, marge selon le levier, R:R, taux de réussite minimal. |
-| **Assistant IA** | Conversation avec Claude sur le marché choisi, avec l'analyse technique en contexte. |
+| **Assistant IA** | Conversation avec l'IA sur le marché choisi, avec l'analyse technique en contexte. |
 
 ## Comment le moteur décide
 
@@ -51,14 +52,38 @@ le backtest mesure donc exactement ce que l'application aurait affiché.
 
 Aucune clé n'est nécessaire pour les données. Alertes, journal et historique restent dans le `localStorage` du navigateur.
 
+## Choisir l'IA (gratuite par défaut)
+
+La fonction `api/ai.js` choisit le fournisseur selon les variables d'environnement présentes :
+
+| Variable | Fournisseur | Coût |
+|---|---|---|
+| *(aucune)* | **Analyste local** intégré : avis rédigé à partir du moteur, réponses aux questions courantes (stop, objectifs, unités de temps, risque, régime) | Gratuit, sans compte, sans appel réseau |
+| `GROQ_API_KEY` | Groq, modèle par défaut `llama-3.3-70b-versatile` | Offre gratuite avec quotas |
+| `GEMINI_API_KEY` | Google Gemini, modèle par défaut `gemini-2.5-flash` | Offre gratuite avec quotas |
+| `OPENROUTER_API_KEY` | OpenRouter, modèle par défaut `meta-llama/llama-3.3-70b-instruct:free` | Modèles « :free » limités en nombre de requêtes |
+| `AI_API_KEY` + `AI_BASE_URL` + `AI_MODEL` | Tout service compatible OpenAI (Mistral, Ollama sur votre machine…) | Selon le service |
+| `ANTHROPIC_API_KEY` | Claude | Payant, utilisé seulement si aucune clé gratuite n'est définie |
+
+- `AI_MODEL` remplace le modèle par défaut. Les fournisseurs renomment souvent leurs modèles gratuits :
+  si l'IA renvoie une erreur de modèle inconnu, consultez leur liste de modèles et mettez le nom à jour ici.
+- `AI_PROVIDER` force un choix (`groq`, `gemini`, `openrouter`, `custom`, `anthropic` ou `local`).
+- Si le fournisseur ne répond pas (quota gratuit épuisé, panne, modèle renommé), **l'analyste local prend le
+  relais** et l'interface l'indique.
+- Sans fonction serveur (site statique), le navigateur utilise directement l'analyste local.
+- Les offres gratuites changent : vérifiez leurs quotas et leurs conditions sur le site de chaque fournisseur.
+  Certaines offres gratuites autorisent le fournisseur à réutiliser les données envoyées ; ici, seule l'analyse
+  technique du marché est envoyée, aucune donnée personnelle.
+
 ## Lancer l'application
 
 ### Sur Vercel (recommandé)
 
 1. Importer le dépôt dans Vercel avec `ai-market-analyst` comme dossier racine du projet.
-2. Ajouter la variable d'environnement `ANTHROPIC_API_KEY` (clé créée sur console.anthropic.com) pour l'analyste IA.
-3. Facultatif : `APP_TOKEN` pour exiger un jeton d'accès (à saisir dans Assistant IA › Réglages), afin que des inconnus
-   ne consomment pas votre crédit d'API ; `AI_MODEL` pour changer de modèle (par défaut `claude-opus-5-5`).
+2. Facultatif : ajouter une clé d'IA gratuite (`GROQ_API_KEY` ou `GEMINI_API_KEY`, voir ci-dessus). Sans clé,
+   l'analyste local fonctionne déjà.
+3. Facultatif : `APP_TOKEN` pour exiger un jeton d'accès (à saisir dans Assistant IA › Réglages), afin que des
+   inconnus n'épuisent pas votre quota d'API.
 
 ### En local
 
@@ -66,7 +91,7 @@ Aucune clé n'est nécessaire pour les données. Alertes, journal et historique 
 cd ai-market-analyst
 npm install
 npx vercel dev          # sert la page ET les fonctions /api (forex, IA)
-# ou, sans les fonctions serveur (crypto seulement, forex en 1d via la BCE, pas d'IA) :
+# ou, sans les fonctions serveur (crypto, forex en 1d via la BCE, analyste local) :
 python3 -m http.server 8000
 ```
 
@@ -81,14 +106,15 @@ js/data.js            marchés, sources de données, série de démonstration
 js/indicators.js      SMA, EMA, RSI, MACD, Bollinger, ATR, stochastique, ADX, CCI, Williams %R, ROC
 js/engine.js          moteur de signaux, régimes, supports/résistances, figures, plan de trade, backtest
 js/outcome.js         issue d'un signal ou d'une position (stop / objectifs)
+js/localAnalyst.js    analyste local gratuit (avis et réponses sans IA générative)
 js/app.js             interface : tableau de bord, analyse, scanner, signaux, backtest, alertes, journal, calculateur, assistant
 api/forex.js          relais forex (Yahoo Finance)
-api/ai.js             analyste IA (Claude, sortie JSON structurée + conversation)
+api/ai.js             analyste IA : Groq, Gemini, OpenRouter, compatible OpenAI, Claude, ou local
 vendor/               Lightweight Charts (Apache 2.0)
 tests/                tests node --test
 ```
 
 ## Coût de l'IA
 
-Chaque clic sur « Demander l'avis de l'IA » ou message de l'assistant est un appel à l'API Anthropic, facturé à
-l'usage sur votre compte. L'analyse envoie un contexte compact (quelques milliers de jetons).
+Gratuit avec l'analyste local ou une offre gratuite (dans la limite de ses quotas). Avec Claude, chaque avis ou
+message est facturé à l'usage sur votre compte Anthropic. L'analyse envoie un contexte compact (quelques milliers de jetons).
