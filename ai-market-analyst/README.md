@@ -68,6 +68,8 @@ La fonction `api/ai.js` choisit le fournisseur selon les variables d'environneme
 - Les fournisseurs retirent ou renomment souvent leurs modèles gratuits. Si le modèle par défaut n'existe plus,
   le serveur demande au fournisseur la liste de ses modèles et choisit le plus adapté (par exemple le dernier
   « flash » chez Gemini), sans action de votre part.
+- Si ce modèle est saturé (erreur 503 ou 429) ou ne répond pas en 32 s, le serveur réessaie aussitôt
+  avec une version plus légère de la même famille (par exemple « flash-lite »), pour cet appel seulement.
 - `AI_MODEL` impose un modèle précis ; il n'est alors jamais remplacé automatiquement.
 - `AI_PROVIDER` force un choix (`groq`, `gemini`, `openrouter`, `custom`, `anthropic` ou `local`).
 - Si le fournisseur ne répond pas (quota gratuit épuisé, panne, modèle renommé), **l'analyste local prend le

@@ -124,34 +124,59 @@ export function pickModel(ids, provider) {
   return ok.sort((a, b) => score(b) - score(a))[0] || null;
 }
 
+/**
+ * Modèle de secours rapide quand le modèle principal est saturé (503) ou trop lent :
+ * même famille préférée, mais les versions légères (« lite », « mini »…) passent devant.
+ */
+export function pickFastModel(ids, provider, exclude) {
+  const score = (id) => {
+    let sc = 0;
+    if (PREFER[provider]?.test(id)) sc += 100;
+    if (/lite|mini|nano|instant|8b/i.test(id)) sc += 30;
+    const v = id.match(/(\d+(?:\.\d+)?)/);
+    if (v) sc += Math.min(+v[1], 50);
+    if (/preview|exp|beta/i.test(id)) sc -= 5;
+    return sc;
+  };
+  const ok = ids.map((x) => String(x).replace(/^models\//, '')).filter((id) => id && id !== exclude && !EXCLUDE.test(id));
+  return ok.sort((a, b) => score(b) - score(a))[0] || null;
+}
+
+const modelLists = new Map();
 async function listModels(pv) {
+  if (modelLists.has(pv.name)) return modelLists.get(pv.name);
   const r = await fetch(`${pv.baseUrl}/models`, { headers: { Authorization: `Bearer ${pv.key}` }, signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error(`liste des modèles ${r.status}`);
   const j = await r.json();
-  return (j.data || j.models || []).map((m) => m.id || m.name);
+  const ids = (j.data || j.models || []).map((m) => m.id || m.name);
+  modelLists.set(pv.name, ids);
+  return ids;
 }
 
-// Délai d'un appel au modèle : sous la limite de 60 s de la fonction Vercel (vercel.json),
-// pour laisser à l'analyste local le temps de répondre en secours.
-const CALL_TIMEOUT_MS = 50000;
+// Budget total sous la limite de 60 s de la fonction Vercel (vercel.json), pour laisser
+// à l'analyste local le temps de répondre en secours. Le premier modèle a 32 s ; s'il est
+// saturé ou trop lent, un modèle plus léger utilise le temps restant.
+const TOTAL_BUDGET_MS = 54000;
+const FIRST_TRY_MS = 32000;
 
-async function chatCompletion(pv, model, payload) {
+async function chatCompletion(pv, model, payload, timeoutMs = FIRST_TRY_MS) {
   const r = await fetch(`${pv.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pv.key}` },
     body: JSON.stringify({ ...payload, model }),
-    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const txt = await r.text();
   // Réglage de réflexion refusé par ce modèle : on réessaie une fois sans lui.
   if (r.status === 400 && payload.reasoning_effort && /reason|thinking/i.test(txt)) {
     const { reasoning_effort: _drop, ...rest } = payload;
-    return chatCompletion(pv, model, rest);
+    return chatCompletion(pv, model, rest, timeoutMs);
   }
   if (!r.ok) {
     const e = new Error(`${pv.name} ${r.status} : ${txt.slice(0, 200)}`);
     e.status = r.status;
-    e.modelProblem = r.status === 404 || /model/i.test(txt);
+    e.overloaded = r.status === 503 || r.status === 429 || r.status === 529;
+    e.modelProblem = !e.overloaded && (r.status === 404 || /model/i.test(txt));
     throw e;
   }
   return JSON.parse(txt).choices?.[0]?.message?.content ?? '';
@@ -176,19 +201,32 @@ async function openAiCompatible(pv, body, context) {
   }
   payload.messages = messages;
 
+  const started = Date.now();
+  const left = () => TOTAL_BUDGET_MS - (Date.now() - started);
   let model = resolvedModels.get(pv.name) || pv.model;
   let content;
   try {
     content = await chatCompletion(pv, model, payload);
   } catch (e) {
-    // Modèle retiré ou renommé : on demande au fournisseur ses modèles et on réessaie une fois.
     // Un modèle choisi explicitement avec AI_MODEL n'est pas remplacé.
-    if (!e.modelProblem || process.env.AI_MODEL) throw e;
-    const alt = pickModel(await listModels(pv), pv.name);
-    if (!alt || alt === model) throw e;
-    model = alt;
-    content = await chatCompletion(pv, model, payload);
-    resolvedModels.set(pv.name, model);
+    if (process.env.AI_MODEL) throw e;
+    const timedOut = e.name === 'TimeoutError' || e.name === 'AbortError';
+    if (e.modelProblem) {
+      // Modèle retiré ou renommé : on demande au fournisseur ses modèles et on réessaie une fois.
+      const alt = pickModel(await listModels(pv), pv.name);
+      if (!alt || alt === model) throw e;
+      model = alt;
+      content = await chatCompletion(pv, model, payload, Math.max(left(), 5000));
+      resolvedModels.set(pv.name, model);
+    } else if (e.overloaded || timedOut) {
+      // Modèle saturé ou trop lent : un modèle plus léger, pour ce seul appel.
+      const alt = pickFastModel(await listModels(pv), pv.name, model);
+      if (!alt || left() < 8000) throw e;
+      model = alt;
+      content = await chatCompletion(pv, model, payload, left());
+    } else {
+      throw e;
+    }
   }
   if (body.mode === 'analysis') return { analysis: normalizeAnalysis(extractJson(content)), model };
   return { reply: content.trim(), model };
