@@ -91,6 +91,33 @@ Actual impact.
         t = "# T\n\n## Proof of concept\ndo the thing\n"
         self.assertEqual(cli.parse_finding_metadata(t)["steps"], "do the thing")
 
+    def test_qualified_remediation_headings_are_parsed(self):
+        # "## Recommended Fix" is the report-writing skill's H1/Immunefi heading;
+        # "## Suggested remediation" is what render_report itself writes.
+        for heading in ("Recommended Fix", "Suggested remediation", "Proposed mitigation",
+                        "Recommendations", "Remediation"):
+            with self.subTest(heading=heading):
+                t = f"# T\n\n## Impact\nPII.\n\n## {heading}\nCheck ownership.\n"
+                md = cli.parse_finding_metadata(t)
+                self.assertEqual(md["remediation"], "Check ownership.")
+                self.assertEqual(md["impact"], "PII.")
+
+    def test_report_draft_round_trips_its_own_sections(self):
+        notes = ("---\ntitle: IDOR\nseverity: High\nasset: api.example.test\n---\n## Summary\nOrders leak.\n\n"
+                 "## Steps to Reproduce\n1. GET /api/users/456/orders\n\n"
+                 "## Impact\nPII.\n\n## Recommended Fix\nCheck ownership.\n")
+        draft = cli.render_report(cli.parse_finding_metadata(notes), "h1", reporter="me")
+        again = cli.parse_finding_metadata(draft)
+        for key, value in (("summary", "Orders leak."), ("steps", "1. GET /api/users/456/orders"),
+                           ("impact", "PII."), ("remediation", "Check ownership.")):
+            with self.subTest(section=key):
+                self.assertEqual(again[key], value)
+        self.assertNotIn("(fill in)", draft)
+
+    def test_qualifier_alone_is_not_a_section(self):
+        md = cli.parse_finding_metadata("# T\n\n## Suggested reading\nnope\n\n## Recommended Fixtures\nnope\n")
+        self.assertEqual((md["remediation"], md["summary"]), ("", ""))
+
     def test_steps_keyword_not_matched_midword(self):
         # '## Stepsister' must not be treated as a steps section.
         md = cli.parse_finding_metadata("# T\n\n## Stepsister\nnope\n")

@@ -8,6 +8,10 @@ Two helpers, both **behaviour-neutral to promotion**:
       and stores the real exchange (status, redacted headers, redacted+truncated
       body excerpt) in finding["exchange"]. No verdict, no severity, no confirm.
 
+      The oracle facts corroborate() needs are read off the FULL response here,
+      before redaction and truncation, and stored as exchange["oracle"]: booleans,
+      a fixed-vocabulary DB error signature and the Location host. Never body text.
+
   corroborate(finding)
       Pure function over the already-captured exchange. Sets
       finding["corroboration"] ∈ {confirmed, failed, n/a} and a short
@@ -23,7 +27,7 @@ Hard rules:
     Everything else passes through as n/a with no demotion.
 """
 import re
-from urllib.parse import urljoin, urlparse, parse_qs
+from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit, parse_qs
 
 MAX_BODY = 1024
 COVERED = {"lfi", "sqli", "open-redirect", "xss"}
@@ -63,6 +67,7 @@ _SENSITIVE_HEADERS = {"set-cookie", "cookie", "authorization",
                       "proxy-authorization", "x-auth-token", "x-api-key"}
 
 _REQ_RE = re.compile(r"^\s*(GET)\s+(\S+)", re.I)
+_ABSOLUTE_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://")
 
 
 def _redact(text):
@@ -84,23 +89,174 @@ def _redact_headers(headers):
     return out
 
 
+# curl options that send a body, upload, or change the method away from GET.
+# Any of them makes the request non-idempotent (or not a plain GET): never replay.
+_CURL_NON_GET = {"-d", "--data", "--data-ascii", "--data-binary", "--data-raw",
+                 "--data-urlencode", "-F", "--form", "--form-string", "--json",
+                 "-T", "--upload-file", "-I", "--head", "-G", "--get"}
+# curl options that take a value (the next token, or the rest of a short cluster).
+_CURL_WITH_VALUE = {"-H", "--header", "-A", "--user-agent", "-b", "--cookie", "-c",
+                    "--cookie-jar", "-e", "--referer", "-o", "--output", "-u", "--user",
+                    "-x", "--proxy", "-m", "--max-time", "--connect-timeout", "-w",
+                    "--write-out", "--resolve", "--connect-to", "--retry", "-r", "--range",
+                    "-E", "--cert", "--cacert", "--key", "-U", "--proxy-user", "-K",
+                    "--config", "--max-redirs", "--interface", "--limit-rate", "-D",
+                    "--dump-header", "-X", "--request", "--url"}
+_SHORT_WITH_VALUE = {o[1] for o in _CURL_WITH_VALUE if len(o) == 2}
+_SHORT_NON_GET = {o[1] for o in _CURL_NON_GET if len(o) == 2}
+
+
+def _has_dot_segments(path):
+    return any(seg in (".", "..") for seg in path.split("/"))
+
+
+def _collapse_dots(url):
+    """`url` as curl sends it without --path-as-is: `/a/../b` becomes `/b`."""
+    u = urlsplit(url)
+    if not _has_dot_segments(u.path) or u.path.startswith("//"):
+        return url
+    return urlunsplit(u._replace(path=urlsplit(urljoin("http://h/", u.path)).path))
+
+
+def _parse_curl_get(request_str):
+    """The URL of a `curl` command that issues one plain GET, else None.
+
+    The hunt agent works curl-first, so its winning request is usually a curl
+    command rather than an HTTP request line. Accept it only when it is
+    unambiguous: exactly one URL, no body/upload/HEAD flag, and no -X other
+    than GET. Headers, cookies and other options are not replayed, exactly as
+    for a `GET /path` line. Anything after a shell operator (| ; && > ...) is
+    ignored."""
+    import shlex
+    text = request_str.replace("\\\r\n", " ").replace("\\\n", " ")
+    try:
+        lex = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        tokens = list(lex)
+    except ValueError:      # unbalanced quotes
+        return None
+    if tokens and tokens[0] == "$":
+        tokens = tokens[1:]
+    if not tokens or re.split(r"[/\\]", tokens[0])[-1].lower() not in ("curl", "curl.exe"):
+        return None
+    urls = []
+    as_is = False
+    i = 1
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok and all(c in "();<>|&" for c in tok):
+            break                                   # end of the curl command
+        if tok == "--":
+            urls += tokens[i + 1:]
+            break
+        if tok.startswith("--"):
+            name, eq, val = tok.partition("=")
+            if name in _CURL_NON_GET:
+                return None
+            if name == "--path-as-is":
+                as_is = True
+            if name in _CURL_WITH_VALUE:
+                if not eq:
+                    i += 1
+                    val = tokens[i] if i < len(tokens) else ""
+                if name == "--request" and val.upper() != "GET":
+                    return None
+                if name == "--url":
+                    urls.append(val)
+        elif tok.startswith("-") and len(tok) > 1:
+            for j, c in enumerate(tok[1:], 1):
+                if c in _SHORT_NON_GET:
+                    return None
+                if c in _SHORT_WITH_VALUE:
+                    val = tok[j + 1:]
+                    if not val:
+                        i += 1
+                        val = tokens[i] if i < len(tokens) else ""
+                    if c == "X" and val.upper() != "GET":
+                        return None
+                    break
+        else:
+            urls.append(tok)
+        i += 1
+    if len(urls) != 1 or not urls[0]:
+        return None
+    url = urls[0]
+    # curl treats a scheme-less URL as http://; it is never relative to the finding.
+    if not _ABSOLUTE_RE.match(url):
+        url = "http://" + url
+    try:
+        return url if as_is else _collapse_dots(url)
+    except ValueError:
+        return url
+
+
 def parse_get(request_str, base_url=None):
     """(absolute_url, request_line) for a clean GET, else None.
 
     Never returns anything for a non-GET — that is how the idempotence rule is
-    enforced: only a GET is ever handed back to be replayed."""
+    enforced: only a GET is ever handed back to be replayed. Accepts an HTTP
+    request line (`GET /path`) or a curl command that issues one plain GET."""
     if not request_str:
         return None
+    curl_url = _parse_curl_get(request_str)
+    if curl_url is not None:
+        request_str = f"GET {curl_url}"
     m = _REQ_RE.match(request_str)
     if not m:
         return None
     target = m.group(2)
     request_line = f"GET {target}"
-    if "://" in target:
+    # Absolute only when the target STARTS with a scheme. `/go?next=https://evil/`
+    # is origin-form with a URL in its query; taking it as absolute left it with no
+    # host, so scope refused the replay and every such open-redirect tagged n/a.
+    if _ABSOLUTE_RE.match(target):
         return target, request_line
     if base_url:
+        if target.startswith("/") and not target.startswith("//"):
+            # Origin-form: keep the path exactly as sent. urljoin would collapse
+            # `/static/../../etc/passwd` to `/etc/passwd`, a different request.
+            b = urlsplit(base_url)
+            if b.scheme and b.netloc:
+                return f"{b.scheme}://{b.netloc}{target}", request_line
         return urljoin(base_url, target), request_line
     return None  # relative path with no base → not reconstructable
+
+
+def _host(value):
+    if not value:
+        return ""
+    v = value if ("://" in value or value.startswith("//")) else "//" + value
+    try:
+        return (urlparse(v).hostname or "").lower()
+    except ValueError:      # e.g. a bracketed non-IP authority
+        return ""
+
+
+def _query_values(url):
+    try:
+        return [v for vals in parse_qs(urlparse(url).query).values() for v in vals]
+    except ValueError:
+        return []
+
+
+def _oracle(url, location, body):
+    """The facts corroborate() judges, read off one response.
+
+    capture_exchange() calls this on the response as received. The stored excerpt
+    is redacted and cut to max_body for the report, which makes it the wrong thing
+    to judge: a DB error, a reflected payload or a passwd line past the cut reads
+    as absent, and redaction rewrites text the checks compare against (a
+    `//in-scope@evil.example/` Location is email-shaped). Only booleans, a
+    signature from _SQL_ERR_RE's fixed vocabulary and a hostname are returned, so
+    nothing here can carry a secret into state."""
+    body = body or ""
+    m = _SQL_ERR_RE.search(body)
+    return {
+        "lfi": bool(_LFI_RE.search(body)),
+        "sqli": m.group(0) if m else "",
+        "reflected": any(("<" in v or '"' in v) and v in body for v in _query_values(url)),
+        "location_host": _host(location),
+    }
 
 
 def capture_exchange(finding, fetch_once, scope, max_body=MAX_BODY):
@@ -128,16 +284,10 @@ def capture_exchange(finding, fetch_once, scope, max_body=MAX_BODY):
         "response_headers": _redact_headers(headers),
         "body_excerpt": excerpt,
         "truncated": len(body) > max_body,
+        "oracle": _oracle(url, location, body),   # judged on the full response, not the excerpt
         "replayed": True,
     }
     return finding
-
-
-def _host(value):
-    if not value:
-        return ""
-    v = value if ("://" in value or value.startswith("//")) else "//" + value
-    return (urlparse(v).hostname or "").lower()
 
 
 def corroborate(finding):
@@ -156,41 +306,50 @@ def corroborate(finding):
     if not ex.get("replayed"):
         return tag("n/a", ex.get("skipped", "no idempotent-GET replay"))
 
-    body = ex.get("body_excerpt", "") or ""
+    facts = ex.get("oracle")
+    if not isinstance(facts, dict):
+        # An exchange saved before the facts were recorded (a resumed engagement):
+        # the excerpt is all that is left of that response.
+        facts = _oracle(ex.get("final_url", ""), ex.get("location"), ex.get("body_excerpt"))
 
     if vc == "lfi":
-        return tag("confirmed", "root:x: present in body") if _LFI_RE.search(body) \
+        return tag("confirmed", "root:x: present in body") if facts.get("lfi") \
             else tag("failed", "no /etc/passwd signature in body")
 
     if vc == "sqli":
-        m = _SQL_ERR_RE.search(body)
-        return tag("confirmed", f"DB error signature: {m.group(0)!r}") if m \
+        sig = facts.get("sqli")
+        return tag("confirmed", f"DB error signature: {sig!r}") if sig \
             else tag("failed", "no DB error signature in body")
 
     if vc == "open-redirect":
-        want = ""
-        for vals in parse_qs(urlparse(ex.get("final_url", "")).query).values():
-            for v in vals:
-                if v.startswith("//") or "://" in v:
-                    want = _host(v)
-                    break
-            if want:
-                break
-        got = _host(ex.get("location"))
+        want = next((_host(v) for v in _query_values(ex.get("final_url", ""))
+                     if (v.startswith("//") or "://" in v) and _host(v)), "")
+        got = facts.get("location_host") or ""
         return tag("confirmed", f"Location host == {got}") if want and got == want \
             else tag("failed", f"Location host {got!r} != payload host {want!r}")
 
     if vc == "xss":
         # the agent's OWN injected value, checked verbatim+unencoded in the body.
         # confirmed here means reflected-unencoded, NOT execution.
-        for vals in parse_qs(urlparse(ex.get("final_url", "")).query).values():
-            for v in vals:
-                if ("<" in v or '"' in v) and v in body:
-                    return tag("confirmed",
-                               "canary reflected-unencoded (reflection != execution)")
-        return tag("failed", "injected value not reflected unencoded")
+        return tag("confirmed", "canary reflected-unencoded (reflection != execution)") \
+            if facts.get("reflected") else tag("failed", "injected value not reflected unencoded")
 
     return tag("n/a", "class not fact-checkable")
+
+
+def _requests_get(requests, url, timeout):
+    """requests.get without redirects, sending dot segments in the path as written.
+
+    requests normalizes `/static/../../etc/passwd` to `/etc/passwd` while it
+    prepares the URL, so a path-traversal proof was replayed as another request."""
+    path = urlsplit(url).path
+    if not _has_dot_segments(path):
+        return requests.get(url, timeout=timeout, allow_redirects=False)
+    with requests.Session() as s:
+        req = s.prepare_request(requests.Request("GET", url))
+        req.url = urlunsplit(urlsplit(req.url)._replace(path=requests.utils.requote_uri(path)))
+        env = s.merge_environment_settings(req.url, {}, None, None, None)
+        return s.send(req, timeout=timeout, allow_redirects=False, **env)
 
 
 def default_fetch(url, timeout=15):
@@ -199,7 +358,7 @@ def default_fetch(url, timeout=15):
     returns (0, {}, None, "") so capture degrades to a skipped exchange."""
     try:
         import requests
-        r = requests.get(url, timeout=timeout, allow_redirects=False)
+        r = _requests_get(requests, url, timeout)
         return (r.status_code, {k: v for k, v in r.headers.items()},
                 r.headers.get("location"), r.text[:200000])
     except ImportError:
@@ -219,8 +378,16 @@ def default_fetch(url, timeout=15):
         return (resp.status, hdrs, hdrs.get("Location"),
                 resp.read(200000).decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
+        # urllib raises on every 3xx/4xx/5xx, but the response body is still on the
+        # error object. A DB error page is usually a 500 and a reflected payload is
+        # often a 404/400: dropping the body here judged those exchanges as empty
+        # (sqli/xss/lfi tagged failed) only when `requests` is not installed.
         hdrs = {k: v for k, v in (e.headers or {}).items()}
-        return (e.code, hdrs, hdrs.get("Location"), "")
+        try:
+            body = e.read(200000).decode("utf-8", "replace")
+        except Exception:
+            body = ""
+        return (e.code, hdrs, hdrs.get("Location"), body)
     except Exception:
         return (0, {}, None, "")
 

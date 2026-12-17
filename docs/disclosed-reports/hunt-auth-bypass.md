@@ -17,3 +17,11 @@ Authentication bypass is the highest-severity access class — reach an authenti
 - **Pattern shape:** An alternate authentication path — account recovery, a trusted subdomain, a device-trust flow — validates identity more weakly than the primary login, so an attacker reaches an authenticated state without the primary credential (or by controlling a trusted-but-danging asset).
 - **Key trick:** Map every path that yields authentication besides the main login; test each for weaker validation. Chained subdomain-takeover → cookie/trust abuse is a recurring auth-bypass primitive (pairs with `hunt-subdomain`).
 - **Why it matters:** The weakest auth path defines the account's real security; recovery/trust flows are consistently it.
+
+## Count convention
+
+`report_count: 5` counts the distinct report URLs cited above. Seven further
+cases in this class are cited by CVE or vendor advisory rather than a public
+report URL (GitHub Enterprise CVE-2025-25291/25292, samlify CVE-2025-47949,
+Argo CD CVE-2023-22482, and four named disclosures), so they are not counted:
+the count stays grep-auditable and every number points at a clickable report.

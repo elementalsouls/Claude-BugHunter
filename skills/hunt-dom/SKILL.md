@@ -238,6 +238,19 @@ grep -rnE "angular|vue|handlebars|mustache|nunjucks|alpinejs|\bv-|ng-app" recon/
 
 ---
 
+## Replicate the target locally — deterministic payload dev for hard client-side bugs
+
+When a client-side bug (DOM-XSS, clobbering, postMessage gadget, CSTI) is too fiddly to develop against the live target — timing, auth, rate limits, or a payload that needs many iterations — pull the full client and rebuild the target locally:
+
+1. Harvest every JS bundle and inline script the page loads (from `recon/$TARGET/` or a fresh crawl); grab the HTML skeleton and any referenced `*.js.map` for readable source.
+2. Serve the static copy locally (`python3 -m http.server`); stub the backend responses the client code reads with fixtures, never live credentials.
+3. Iterate the payload against the local copy under a debugger — breakpoint the sink, watch the source→sink flow, land the exploit deterministically.
+4. Replay the finished payload ONCE against the live in-scope target to confirm, and capture that live hit as the PoC.
+
+Reusable rule: *whenever a client-side bug resists live iteration, replicate the whole thing locally and develop the payload there.* The local copy is a dev harness, never the evidence — the live hit is the finding.
+
+---
+
 ## Chain Table
 
 | DOM finding | Chain to | Impact |

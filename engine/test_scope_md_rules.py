@@ -141,6 +141,90 @@ class ReconSeededHeadingTests(unittest.TestCase):
         finally:
             os.remove(path)
 
+# ---- out-of-scope bullets written in common markdown forms must still deny ----
+def _out_md(bullet, extra=""):
+    return "# t\n\n## In scope\n\n- *.example.com\n\n## Out of scope\n\n%s\n%s" % (bullet, extra)
+
+
+class OutOfScopeBulletFormTests(unittest.TestCase):
+    def _scope(self, text):
+        path = _write_tmp(text)
+        try:
+            return _scope_from_md(path)
+        finally:
+            os.remove(path)
+
+    def test_denied_host_is_out_for_each_markdown_form(self):
+        forms = [
+            "- [evil.example.com](https://evil.example.com/admin)",
+            "- [Admin panel](https://evil.example.com)",
+            "- (evil.example.com)",
+            "1. evil.example.com",
+            "2) evil.example.com",
+            "+ evil.example.com",
+            "- <evil.example.com>",
+            "- <https://evil.example.com/x>",
+            "- ~~evil.example.com~~",
+            "- **evil.example.com**",
+            "- //evil.example.com",
+            "- http:/evil.example.com",
+            "- evil.example.com,other.test",
+            "- other.test, evil.example.com — legacy",
+        ]
+        for bullet in forms:
+            scope = self._scope(_out_md(bullet))
+            self.assertFalse(scope.in_scope_host("https://evil.example.com/"),
+                             "denied host stayed in scope for %r" % bullet)
+            self.assertTrue(scope.in_scope_host("https://ok.example.com/"), bullet)
+            self.assertFalse([w for w in scope.warnings if "host ''" in w or "host 'http'" in w],
+                             "misleading widened warning for %r" % bullet)
+
+    def test_comma_list_denies_every_host(self):
+        scope = self._scope(_out_md("- a.example.com,b.example.com"))
+        self.assertFalse(scope.in_scope_host("https://a.example.com/"))
+        self.assertFalse(scope.in_scope_host("https://b.example.com/"))
+
+    def test_regex_rule_with_comma_is_not_split(self):
+        scope = self._scope(_out_md("- re:^lab[0-9]{1,3}\\.example\\.com$"))
+        self.assertFalse(scope.in_scope_host("https://lab42.example.com/"))
+        self.assertTrue(scope.in_scope_host("https://ok.example.com/"))
+
+    def test_unusable_out_bullet_warns_instead_of_vanishing(self):
+        scope = self._scope(_out_md("- $$$"))
+        self.assertTrue(any("$$$" in w and "out-of-scope" in w for w in scope.warnings),
+                        scope.warnings)
+
+    def test_placeholder_bullets_stay_silent(self):
+        for bullet in ("- (paste OOS list here, including any bug classes)",
+                       "- (no out-of-scope host rules)", "- (none)", "- [TBD]"):
+            scope = self._scope(_out_md(bullet))
+            self.assertEqual(scope.out_of_scope, [], bullet)
+            self.assertEqual(scope.warnings, [], bullet)
+
+    def test_wrapped_regex_with_comma_is_not_split(self):
+        rx = r"re:^adm[0-9]{1,3}\.example\.com$"
+        for bullet in ("- `%s`" % rx, '- "%s"' % rx, "- '%s'" % rx, "- **%s**" % rx, "- %s" % rx):
+            scope = self._scope(_out_md(bullet))
+            self.assertEqual(scope.out_of_scope, [rx], bullet)
+            self.assertFalse(scope.in_scope_host("https://adm12.example.com/"), bullet)
+            self.assertTrue(scope.in_scope_host("https://ok.example.com/"), bullet)
+
+    def test_wrapped_comma_list_denies_every_host(self):
+        for bullet in ("- **a.example.com,b.example.com**", "- `a.example.com,b.example.com`"):
+            scope = self._scope(_out_md(bullet))
+            self.assertEqual(scope.out_of_scope, ["a.example.com", "b.example.com"], bullet)
+
+    def test_unclosed_link_is_not_quadratic(self):
+        import time
+        start = time.time()
+        self._scope(_out_md("- [a](" + "x" * 50000))
+        self.assertLess(time.time() - start, 0.5)
+
+    def test_in_scope_side_is_unchanged(self):
+        md = "## In scope\n\n1. numbered.example.com\n+ plus.example.com\n- ok.example.com\n"
+        scope = self._scope(md)
+        self.assertEqual(scope.in_scope, ["ok.example.com"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,13 @@
+{
+  "name": "ai-market-analyst",
+  "private": true,
+  "type": "module",
+  "description": "Analyse forex et crypto avec un moteur de signaux et un analyste IA (Claude)",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
+  }
+}

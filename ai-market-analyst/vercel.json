@@ -1,0 +1,9 @@
+{
+  "functions": {
+    "api/ai.js": { "maxDuration": 60 },
+    "api/forex.js": { "maxDuration": 15 }
+  },
+  "headers": [
+    { "source": "/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }] }
+  ]
+}

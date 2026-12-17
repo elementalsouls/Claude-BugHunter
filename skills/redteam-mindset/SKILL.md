@@ -30,6 +30,17 @@ These produce DIFFERENT decisions at every blocker. Internalize the difference b
 
 ---
 
+## Strategic context — where the edge is moving ("the purging")
+
+A working hypothesis to bias class selection, not a hard rule: automated agents are becoming very good at the on/off auth classes — BAC, IDOR, simple access-control — so on busy programs those collapse into a duplicate-fest with thin payout. The edge is moving to two places:
+
+1. **Unique context other agents don't have — deeper, better recon.** Owned-asset discovery, forgotten hosts, identity-fabric mapping, JS/secret harvest. Whoever maps the most surface wins the bugs nobody else can see. This is why `recon-scope-triage`, `offensive-osint`, and `hunt-spa-api` sit upstream of everything.
+2. **Speed on fresh core-internet bugs.** A new PHP/Java/nginx/Spring-class drop (Spring4Shell-style) is a short-lived, high-value window. Being set up to go scanner-line → applicability → working proof fast is the lane — see `exploit-research`.
+
+Triage by *probability-of-exploitation × payout*, not by how interesting the class is: a commoditized IDOR ten other agents will also file is worth less than one fresh-CVE proof or one bug only your recon surfaced. This sharpens Mindset correction #3 — skip the commoditized WAPT classes faster, and spend the reclaimed time on access-yielding bugs and unique context.
+
+---
+
 ## DO NOT STOP — primary directive (read this twice)
 
 The 9 corrections below are nuance. THIS is the core. If you only retain one thing from this skill, retain this.

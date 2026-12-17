@@ -9,8 +9,10 @@ asserts the three behaviors that matter:
   2. a clean file is not caught       -> main() returns 0
   3. an empty/missing denylist fails CLOSED -> main() returns 2
 """
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import importlib.util
+from io import StringIO
 import os
 import subprocess
 import sys
@@ -52,9 +54,29 @@ def main():
         assert mod.main([leak]) == 1, "expected hit (exit 1) on planted identifier"
         # 2. clean file passes
         assert mod.main([clean]) == 0, "expected clean (exit 0) on benign file"
+
+        missing = os.path.join(tmp, "missing.md")
+        for path in (scripts, missing):
+            err = StringIO()
+            with redirect_stderr(err):
+                rc = mod.main([path])
+            assert rc == 2, "expected a read failure for an unscannable explicit path"
+            assert os.path.basename(path) in err.getvalue(), "error must identify the path"
+
         # The staged snapshot can differ from the current working tree.
         subprocess.run(["git", "init", "-q", tmp], check=True)
         subprocess.run(["git", "-C", tmp, "add", "--", leak], check=True)
+
+        os.remove(leak)
+        out = StringIO()
+        with redirect_stdout(out):
+            rc = mod.main([])
+        assert rc == 0, "working-tree scan should tolerate unstaged deletions"
+        assert "scanned 0 file(s)" in out.getvalue(), "missing paths are not scanned"
+        os.mkdir(leak)
+        with redirect_stderr(StringIO()):
+            assert mod.main([]) == 2, "working-tree read errors must fail the scan"
+        os.rmdir(leak)
         with open(leak, "w", encoding="utf-8") as fh:
             fh.write("Working copy is clean.\n")
         assert mod.main([]) == 0, "working-tree scan should see the clean file"
@@ -108,6 +130,22 @@ def main():
         except SystemExit as e:
             rc3 = e.code
         assert rc3 == 2, "a 3+ word .local entry must FAIL CLOSED (#267)"
+        os.remove(local)
+
+        # 3d. concatenated/spaced symmetry (#340): a two-word name leaks both as
+        # "acme corp" and as a single token "acmecorp" (hostname/subdomain/package).
+        with open(deny, "w") as fh:
+            fh.write("# test denylist\n" + banned + "\n")   # hash of "acmecorp"
+        spaced = os.path.join(tmp, "spaced.md")
+        with open(spaced, "w") as fh:
+            fh.write("The acme corp staging box answered on 8080\n")
+        assert mod.main([spaced]) == 1, "spaced form of a concatenated name must be caught (#340)"
+        with open(local, "w", encoding="utf-8") as fh:
+            fh.write("Acme Corp\n")
+        concat = os.path.join(tmp, "concat.md")
+        with open(concat, "w") as fh:
+            fh.write("recon turned up acmecorp.example.com in the ASN\n")
+        assert mod.main([concat]) == 1, "concatenated two-word name must be caught (#340)"
         os.remove(local)
 
         # 4. fail-closed on empty denylist

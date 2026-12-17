@@ -11,8 +11,12 @@ Storage (~/.claude/bughunter/memory/, override BUGHUNTER_MEMORY_DIR):
   findings.jsonl       one row per confirmed finding (cross-target)
   negatives.jsonl      (host, stack_sig, vuln_class) hunted -> not confirmed
   targets/<host>.json  per-target rollup for /pickup
+  plants.jsonl         one row per planted blind-XSS OOB canary (survives runs)
+  callbacks.jsonl      one row per correlated callback (append-only fired-state)
 
-stdlib-only; imports nothing from sibling engine modules.
+stdlib-only; imports nothing from sibling engine modules. Correlation is
+deterministic and network-free: observed callbacks are passed in as data
+(mirrors verifier's injected fetch_once), never fetched here.
 """
 try:
     import fcntl
@@ -25,9 +29,10 @@ except ImportError:
     msvcrt = None
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 SCHEMA_VERSION = 1
 MAX_BYTES = 10 * 1024 * 1024        # rotate a JSONL past 10 MB
@@ -56,8 +61,47 @@ def _host(url):
     return (urlparse(u).hostname or "").lower().rstrip(".")
 
 
+def _rollup_path(root, host):
+    """targets/<host>.json, with the host made safe to use as a file name.
+
+    Ordinary hostnames map to themselves (a.com -> a.com.json), so existing
+    ledgers still resolve. Anything else is percent-encoded: an IPv6 literal
+    ('::1') cannot be a Windows file name, and a host given by hand (/pickup)
+    must not reach a separator or '..' that leaves the targets folder.
+    Returns None for a host that names no file.
+    """
+    h = (host or "").strip().lower()
+    if h.startswith("[") and h.endswith("]"):
+        h = h[1:-1]
+    h = h.rstrip(".")
+    if not h:
+        return None
+    return os.path.join(root, "targets", quote(h, safe="") + ".json")
+
+
+# Recon stores tech as raw fingerprints that carry versions: header values
+# ("nginx/1.18.0", "Apache/2.4.41 (Ubuntu)") and httpx -td names
+# ("Next.js:13.4.12"). The name ends at the first "/", ":" or "(", or at a space
+# before a version number (same split as attack_metrics._tech_token).
+_TECH_NAME_END = re.compile(r"[/:(]|\s+v?\d")
+
+
+def _tech_name(raw):
+    return _TECH_NAME_END.split(str(raw), 1)[0].strip().lower()
+
+
 def _stack_sig(tech_stack):
-    return "|".join(sorted({t.lower() for t in (tech_stack or []) if t}))
+    """Version-free stack signature: ["Nginx:1.18.0", "Next.js:13.4.12"] ->
+    "next.js|nginx". With the versions in it, two engagements on the same stack
+    one patch release apart never shared a signature, so dead-class negatives
+    never accumulated across them."""
+    return "|".join(sorted({n for n in (_tech_name(t) for t in (tech_stack or []) if t) if n}))
+
+
+def _norm_sig(sig):
+    """A stack_sig read back from negatives.jsonl, in today's version-free form.
+    Rows written before versions were stripped still count toward a dead class."""
+    return _stack_sig(sig.split("|")) if isinstance(sig, str) else ""
 
 
 def _rotate_if_needed(path, max_bytes=MAX_BYTES, keep=KEEP):
@@ -157,29 +201,42 @@ def record_finding(engagement, host, tech_stack, finding, verdict):
 
 def _parse_key(k):
     """state 'url|param|class' -> (host, vuln_class)."""
-    url, _, rest = k.partition("|")
-    _param, _, cls = rest.partition("|")
-    return _host(url), cls
+    head, _, cls = k.rpartition("|")   # class is the last field, so a '|' in the url can't shift it
+    if "|" not in head:                # fewer than 3 fields: no class
+        head, cls = k, ""
+    return _host(head.partition("|")[0]), cls
 
 
 def _write_rollup(host, tech_stack, tested, confirmed):
     root = _paths()
-    p = os.path.join(root, "targets", f"{host}.json")
+    p = _rollup_path(root, host)
+    if p is None:
+        return
     prev = {}
     if os.path.exists(p):
         try:
             prev = json.load(open(p, encoding="utf-8"))
         except Exception:
             prev = {}
+    if not isinstance(prev, dict):
+        prev = {}
     hc_conf = [f for f in confirmed if _host(f.get("url", "")) == host]
+    # The rollup is the host's history across sessions (/pickup reads it), so
+    # this run's tested items and findings are added to the earlier ones. A run
+    # that only touches part of the host must not erase what earlier runs found.
+    old_tested = [k for k in (prev.get("tested") or []) if isinstance(k, str)]
+    tested_here = list(dict.fromkeys(old_tested + [k for k in tested if _parse_key(k)[0] == host]))
+    confirmed_here = {}    # one row per finding; a re-confirmation updates its severity
+    for f in [c for c in (prev.get("confirmed") or []) if isinstance(c, dict)] + hc_conf:
+        key = (f.get("url"), f.get("param", ""), f.get("vuln_class"))
+        confirmed_here[key] = {"url": f.get("url"), "param": f.get("param", ""),
+                               "vuln_class": f.get("vuln_class"), "severity": f.get("severity", "")}
     doc = {
         "schema_version": SCHEMA_VERSION, "host": host,
         "first_seen": prev.get("first_seen", _now()), "last_seen": _now(),
         "sessions": prev.get("sessions", 0) + 1, "tech_stack": list(tech_stack or []),
-        "tested": [k for k in tested if _parse_key(k)[0] == host],
-        "confirmed": [{"url": f.get("url"), "param": f.get("param", ""),
-                       "vuln_class": f.get("vuln_class"), "severity": f.get("severity", "")}
-                      for f in hc_conf],
+        "tested": tested_here,
+        "confirmed": list(confirmed_here.values()),
     }
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -225,7 +282,7 @@ def skip_decision(host, tech_stack, item):
     distinct = {
         (entry.get("engagement") or index, entry.get("host"))
         for index, entry in enumerate(negatives)
-        if entry.get("stack_sig") == sig and entry.get("vuln_class") == cls
+        if _norm_sig(entry.get("stack_sig")) == sig and entry.get("vuln_class") == cls
     }
     negs = len(distinct)
     if negs >= DEAD_CLASS_THRESHOLD:
@@ -237,8 +294,110 @@ def skip_decision(host, tech_stack, item):
 
 
 def rollup(host):
-    p = os.path.join(_root(), "targets", f"{host}.json")
-    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+    p = _rollup_path(_root(), host)
+    return json.load(open(p, encoding="utf-8")) if p and os.path.exists(p) else None
+
+
+# --- Blind-XSS OOB callback persistence ------------------------------------
+# A beacon fires hours/days after it is planted, often on a later run after the
+# planting worker/domain has rotated away. These stores survive that rotation:
+# plants.jsonl records every planted canary; correlate_callbacks() matches an
+# externally-observed callback token back to its plant and emits a finding.
+
+def _canary(token):
+    return str(token or "").strip()
+
+
+def record_plant(engagement, host, canary, vuln_class="xss", sink="", url=""):
+    """Capture one planted blind-XSS canary. Dedup on the canary token."""
+    tok = _canary(canary)
+    if not tok:
+        return False
+    root = _paths()
+    pp = os.path.join(root, "plants.jsonl")
+    for e in _read(pp):
+        if _canary(e.get("canary")) == tok:
+            return False
+    _append(pp, {
+        "schema_version": SCHEMA_VERSION, "ts": _now(), "engagement": engagement,
+        "host": (host or _host(url)), "canary": tok,
+        "vuln_class": vuln_class or "xss", "sink": sink or "", "url": url or "",
+    })
+    return True
+
+
+def _fired_canaries(root):
+    return {_canary(e.get("canary")) for e in _read(os.path.join(root, "callbacks.jsonl"))}
+
+
+def _observed_tokens(observed):
+    """Normalize observed callbacks (tokens or dicts carrying `canary`) to a set."""
+    toks = set()
+    for o in (observed or []):
+        tok = _canary(o.get("canary")) if isinstance(o, dict) else _canary(o)
+        if tok:
+            toks.add(tok)
+    return toks
+
+
+def correlate_callbacks(observed):
+    """Match observed OOB callbacks to planted canaries; emit new findings.
+
+    `observed` is injected data — a list of canary tokens or dicts carrying a
+    `canary` key (plus optional source_ip / user_agent / ts). For each planted
+    canary seen in `observed` that has not already fired (callbacks.jsonl), a
+    callback row is appended and a finding-shaped dict is returned. Idempotent:
+    an already-fired canary is skipped, so a callback is never reported twice
+    across runs.
+    """
+    root = _paths()
+    toks = _observed_tokens(observed)
+    if not toks:
+        return []
+    by_canary = {}
+    for o in (observed or []):
+        if isinstance(o, dict) and _canary(o.get("canary")) in toks:
+            by_canary.setdefault(_canary(o["canary"]), o)
+    fired = _fired_canaries(root)
+    out = []
+    for plant in _read(os.path.join(root, "plants.jsonl")):
+        tok = _canary(plant.get("canary"))
+        if tok not in toks or tok in fired:
+            continue
+        fired.add(tok)                       # guard against duplicate canary rows in one call
+        meta = by_canary.get(tok, {})
+        _append(os.path.join(root, "callbacks.jsonl"), {
+            "schema_version": SCHEMA_VERSION, "ts": _now(), "canary": tok,
+            "host": plant.get("host", ""), "engagement": plant.get("engagement", ""),
+            "source_ip": meta.get("source_ip", "") if isinstance(meta, dict) else "",
+            "user_agent": meta.get("user_agent", "") if isinstance(meta, dict) else "",
+        })
+        sink = plant.get("sink", "")
+        out.append({
+            "host": plant.get("host", ""), "url": plant.get("url", ""),
+            "param": sink, "vuln_class": plant.get("vuln_class", "xss"),
+            "severity": "high", "technique": "blind-xss-oob-callback",
+            "canary": tok, "engagement": plant.get("engagement", ""),
+            "evidence": f"OOB callback received for planted canary {tok}"
+                        + (f" (sink: {sink})" if sink else ""),
+            "evidence_ref": tok,
+        })
+    return out
+
+
+def pending_plants(host=None):
+    """Planted canaries with no recorded callback yet. Filter by host if given."""
+    root = _paths()
+    fired = _fired_canaries(root)
+    want = (host or "").strip().lower().rstrip(".")
+    out = []
+    for plant in _read(os.path.join(root, "plants.jsonl")):
+        if _canary(plant.get("canary")) in fired:
+            continue
+        if want and (plant.get("host", "") or "").lower().rstrip(".") != want:
+            continue
+        out.append(plant)
+    return out
 
 
 def gc(action="report", max_mb=10, keep=KEEP, root=None):
@@ -289,6 +448,14 @@ def _selftest():
         # a confirmation on that (stack,class) revives it (not dead)
         record_finding("e", "b.com", ["django"], {"url": "http://b.com/z", "param": "q", "vuln_class": "csrf", "severity": "low"}, {"reason": "x"})
         assert skip_decision("b.com", ["django"], {"url": "http://b.com/z", "param": "q", "vuln_class": "csrf"})["reason"] == "known-confirmed"
+        # blind-XSS plant persistence: record, dedup, correlate once, idempotent
+        assert record_plant("e1", "c.com", "cbh-k1", sink="ErrorMessage", url="http://c.com/e") is True
+        assert record_plant("e1", "c.com", "cbh-k1", url="http://c.com/e") is False       # dedup
+        assert [p["canary"] for p in pending_plants("c.com")] == ["cbh-k1"]
+        hits = correlate_callbacks(["cbh-k1", "unknown-token"])
+        assert len(hits) == 1 and hits[0]["severity"] == "high" and hits[0]["host"] == "c.com"
+        assert correlate_callbacks(["cbh-k1"]) == []                                       # idempotent
+        assert pending_plants("c.com") == []                                               # fired -> not pending
         print("memory.py self-test: PASS")
     finally:
         shutil.rmtree(d)

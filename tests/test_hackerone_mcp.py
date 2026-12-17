@@ -175,6 +175,26 @@ class AuthPathTests(unittest.TestCase):
             h1.list_my_programs({"limit": 10_000})
         self.assertLessEqual(calls["n"], h1._MAX_PAGES)
 
+    def test_program_handle_cannot_escape_programs_path(self):
+        # A handle with "/" or ".." must stay one URL path segment: quote() leaves
+        # "/" unescaped by default, which would let a crafted handle steer the
+        # authenticated request to another /v1/hackers endpoint.
+        seen = []
+
+        def fake(req, timeout=None):
+            seen.append(req.full_url)
+            return _Resp({"attributes": {}, "relationships": {}})
+
+        for handle in ("../me/reports", "a/b", "..", "x/../../y"):
+            with patch.dict(os.environ, CREDS, clear=True), \
+                 patch.object(h1.urllib.request, "urlopen", fake):
+                h1.get_my_program({"program": handle})
+        for url in seen:
+            tail = url[len(h1.HACKER_API + "/programs/"):]
+            self.assertNotIn("/", tail)
+            self.assertTrue(url.startswith(h1.HACKER_API + "/programs/"))
+        self.assertEqual(len(seen), 4)
+
 
 _FULL_REPORT = {
     "id": 826361, "url": "https://hackerone.com/reports/826361",
@@ -267,4 +287,52 @@ class ScopePaginationTests(unittest.TestCase):
             r = h1.get_program_scope({"program": "acme"})
         self.assertEqual(r["scope_total"], 102)
         self.assertEqual(r["scope_returned"], 102)
+        self.assertFalse(r["scope_truncated"])
         self.assertTrue(any(s["asset_identifier"] == "deny.example.com" for s in r["out_of_scope"]))
+
+    @staticmethod
+    def _page(nodes, cursor, has_next, total):
+        return {"team": {"handle": "acme", "name": "Acme", "policy": None,
+                         "structured_scopes": {"total_count": total,
+                             "pageInfo": {"hasNextPage": has_next, "endCursor": cursor},
+                             "nodes": nodes}}}
+
+    @staticmethod
+    def _node(name, eligible=True):
+        return {"asset_type": "URL", "asset_identifier": name,
+                "eligible_for_submission": eligible}
+
+    def test_total_larger_than_returned_marks_truncated(self):
+        pages = [self._page([self._node("a.example.com")], None, False, 5)]
+        with patch.object(h1, "_graphql", side_effect=pages):
+            r = h1.get_program_scope({"program": "acme"})
+        self.assertEqual(r["scope_returned"], 1)
+        self.assertTrue(r["scope_truncated"])
+
+    def test_cap_marks_truncated_and_stops_at_fifty_pages(self):
+        pages = [self._page([self._node(f"a{i}.example.com")], f"c{i}", True, 100000)
+                 for i in range(50)]
+        with patch.object(h1, "_graphql", side_effect=pages) as gql:
+            r = h1.get_program_scope({"program": "acme"})
+        self.assertEqual(gql.call_count, 50)
+        self.assertEqual(r["scope_returned"], 50)
+        self.assertTrue(r["scope_truncated"])
+
+    def test_repeated_cursor_does_not_inflate_or_loop(self):
+        node = self._node("a.example.com")
+        pages = [self._page([node], "c1", True, 1000),
+                 self._page([node], "c1", True, 1000)]
+        with patch.object(h1, "_graphql", side_effect=pages) as gql:
+            r = h1.get_program_scope({"program": "acme"})
+        self.assertEqual(gql.call_count, 2)
+        self.assertEqual(r["scope_returned"], 1)      # deduped, not 50 copies
+        self.assertTrue(r["scope_truncated"])
+
+    def test_duplicate_assets_across_pages_are_counted_once(self):
+        a, b = self._node("a.example.com"), self._node("b.example.com")
+        pages = [self._page([a, b], "c1", True, 2),
+                 self._page([a, b], None, False, 2)]
+        with patch.object(h1, "_graphql", side_effect=pages):
+            r = h1.get_program_scope({"program": "acme"})
+        self.assertEqual(r["scope_returned"], 2)
+        self.assertFalse(r["scope_truncated"])

@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 
 def _asset_key(asset: dict) -> str:
@@ -25,11 +26,59 @@ def _asset_key(asset: dict) -> str:
 
 
 def _surface_key(row: dict) -> str:
-    return (row.get("url") or row.get("host") or "").lower()
+    url = row.get("url")
+    if not url:
+        return (row.get("host") or "").lower()
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # Preserve the existing fail-soft behavior for malformed URLs.
+        return url.lower()
+    if not parts.netloc:
+        # A bare hostname is case-insensitive; a relative path or query is not.
+        return url if any(c in url for c in "/?#") else url.lower()
+    userinfo, at, hostport = parts.netloc.rpartition("@")
+    if hostport.startswith("["):  # Bracketed IPv6 host; keep its port unchanged.
+        hostname, bracket, suffix = hostport.partition("]")
+        hostport = hostname.lower() + bracket + suffix
+    else:
+        hostname, colon, port = hostport.partition(":")
+        hostport = hostname.lower() + colon + port
+    # Rebuild from the original string so even empty ? and # markers survive.
+    netloc_start = len(parts.scheme) + 3 if parts.scheme else 2
+    prefix = url[:netloc_start]
+    if parts.scheme:
+        prefix = parts.scheme.lower() + prefix[len(parts.scheme):]
+    return prefix + userinfo + at + hostport + url[netloc_start + len(parts.netloc):]
 
 
 def _secret_key(secret: dict) -> str:
     return f"{secret.get('pattern', '')}|{secret.get('source', '')}|{secret.get('category', '')}"
+
+
+def _secret_match(secret: dict) -> str:
+    """The matched (truncated) value secret_scan.py records, or "" when absent."""
+    m = secret.get("match")
+    return m if isinstance(m, str) else ""
+
+
+def _new_secrets(old: list[dict], new: list[dict]) -> list[dict]:
+    """Secrets in `new` that the baseline did not already have.
+
+    pattern|source|category alone is not an identity: a key rotated in the same
+    bundle keeps all three, so the fresh credential read as already seen. When
+    both sides carry secret_scan.py's `match`, it is part of the identity. A
+    baseline row without one (older manifests) still covers its pattern|source|
+    category, so upgrading never re-flags every known secret at once."""
+    seen = {(_secret_key(s), _secret_match(s)) for s in old}
+    unmatched = {k for k, m in seen if not m}
+    known = {k for k, _ in seen}
+    out = []
+    for s in new:
+        key, match = _secret_key(s), _secret_match(s)
+        if key in unmatched or ((key, match) in seen if match else key in known):
+            continue
+        out.append(s)
+    return out
 
 
 def diff_manifests(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str, Any]:
@@ -68,8 +117,7 @@ def diff_manifests(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str,
     new_ranked_surface = [new_surface[k] for k in new_surface_keys]
     removed_surface_keys = sorted(set(old_surface) - set(new_surface))
 
-    old_secrets = {_secret_key(s) for s in _list(old, "secrets")}
-    new_secrets_list = [s for s in _list(new, "secrets") if _secret_key(s) not in old_secrets]
+    new_secrets_list = _new_secrets(_list(old, "secrets"), _list(new, "secrets"))
 
     return {
         "target": new.get("target") or old.get("target"),
@@ -159,6 +207,11 @@ def format_diff_report(diff: dict[str, Any]) -> str:
         lines.append(f"## New flagged secrets ({len(diff['new_secrets'])}) — verify immediately")
         for s in diff["new_secrets"]:
             lines.append(f"- {s.get('severity', '?')} · {s.get('category', '?')} · {s.get('source', '?')}")
+        lines.append("")
+
+    if diff["removed_surface"]:
+        lines.append(f"## Removed surface ({len(diff['removed_surface'])}) — no longer in the ranked list")
+        lines += [f"- `{k}`" for k in diff["removed_surface"]]
         lines.append("")
 
     if diff["removed_hosts"]:

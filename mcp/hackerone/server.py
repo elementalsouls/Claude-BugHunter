@@ -234,7 +234,7 @@ def get_program_scope(args):
     # tail for any program with >100 assets, and the dropped entries were often
     # out-of-scope deny rules — a missing deny rule leaves an excluded host
     # testable (#304). Follow pageInfo.endCursor to completion.
-    nodes, cursor, meta = [], None, {}
+    nodes, cursor, meta, seen, truncated = [], None, {}, set(), False
     for _ in range(50):                       # cap: 50 * 100 = 5000 assets
         after = f', after: "{_escape(cursor)}"' if cursor else ""
         team = _graphql(
@@ -246,16 +246,32 @@ def get_program_scope(args):
             raise ToolError(f"No public program '{handle}'. Private programs need the logged-in tools.")
         meta = team
         sc = team.get("structured_scopes") or {}
-        nodes.extend(sc.get("nodes") or [])
+        before = len(nodes)
+        for node in sc.get("nodes") or []:
+            ident = node.get("asset_identifier")
+            key = (node.get("asset_type"), ident)
+            if ident and key in seen:         # a retried cursor must not inflate the count
+                continue
+            if ident:
+                seen.add(key)
+            nodes.append(node)
         page = sc.get("pageInfo") or {}
         cursor = page.get("endCursor")
         if not page.get("hasNextPage") or not cursor:
             break
+        if len(nodes) == before:              # cursor made no progress: stop, flag it
+            truncated = True
+            break
+    else:
+        truncated = True                      # hit the 50-page cap with more pages pending
     total = ((meta.get("structured_scopes") or {}).get("total_count"))
+    if isinstance(total, int) and not isinstance(total, bool) and len(nodes) < total:
+        truncated = True
     result = {
         "program": meta.get("handle"), "name": meta.get("name"),
         "scope_total": total,
         "scope_returned": len(nodes),
+        "scope_truncated": truncated,
         "in_scope": [s for s in nodes if s.get("eligible_for_submission")],
         "out_of_scope": [s for s in nodes if not s.get("eligible_for_submission")],
     }
@@ -280,7 +296,7 @@ def list_my_programs(args):
 
 def get_my_program(args):
     handle = _handle(args)
-    item = _hacker_api(f"/programs/{urllib.parse.quote(handle)}")
+    item = _hacker_api(f"/programs/{urllib.parse.quote(handle, safe='')}")
     a = item.get("attributes") or {}
     scopes = [s.get("attributes") or {} for s in
               ((item.get("relationships") or {}).get("structured_scopes") or {}).get("data") or []]
@@ -378,7 +394,8 @@ PUBLIC_TOOLS = [
     ({"name": "get_program_scope",
       "description": "A public HackerOne program's structured scope (in-scope and out-of-scope assets, bounty "
                      "eligibility, max severity, per-asset instructions) and its policy text. Check this "
-                     "before touching any asset.",
+                     "before touching any asset. Pages through every scope and reports scope_total / "
+                     "scope_returned / scope_truncated.",
       "inputSchema": {"type": "object", "properties": {
           "program": _PROGRAM,
           "include_policy": {"type": "boolean", "default": True,
