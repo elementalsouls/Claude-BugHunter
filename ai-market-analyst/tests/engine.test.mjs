@@ -171,3 +171,12 @@ test('choix du fournisseur d\'IA selon les variables d\'environnement', () => {
   assert.equal(c.name, 'custom');
   assert.equal(c.baseUrl, 'http://localhost:11434/v1');
 });
+
+test('découverte du modèle quand celui par défaut est retiré', async () => {
+  const { pickModel } = await import('../api/ai.js');
+  const gemini = ['models/gemini-2.0-flash-lite', 'models/gemini-3.0-flash', 'models/gemini-3.0-pro-preview', 'models/text-embedding-004', 'models/gemini-3.0-flash-image', 'models/gemini-2.5-flash'];
+  assert.equal(pickModel(gemini, 'gemini'), 'gemini-3.0-flash');
+  assert.equal(pickModel(['whisper-large-v3', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'llama-guard-4'], 'groq'), 'openai/gpt-oss-120b');
+  assert.equal(pickModel(['a/b', 'meta/llama-4:free'], 'openrouter'), 'meta/llama-4:free');
+  assert.equal(pickModel([], 'groq'), null);
+});

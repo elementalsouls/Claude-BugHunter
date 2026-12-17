@@ -94,9 +94,63 @@ export function extractJson(text) {
 }
 
 // --- Fournisseurs compatibles OpenAI (Groq, Gemini, OpenRouter, Ollama…) ---
+
+// Modèle retenu après une découverte automatique (conservé tant que la fonction reste chaude)
+const resolvedModels = new Map();
+
+const EXCLUDE = /(embed|tts|image|imagen|veo|audio|speech|whisper|transcribe|live|guard|moderation|aqa|robotics|computer-use|search|deep-research|vision-only)/i;
+const PREFER = {
+  gemini: /flash/i,
+  groq: /(gpt-oss-120b|llama-3\.3-70b|llama-4|qwen|kimi)/i,
+  openrouter: /:free$/i,
+};
+
+/**
+ * Choisit le meilleur modèle de discussion dans une liste d'identifiants
+ * (réponse de GET /models). Préfère la famille adaptée au fournisseur,
+ * la version la plus récente, évite « lite », « preview » et « exp ».
+ */
+export function pickModel(ids, provider) {
+  const score = (id) => {
+    let sc = 0;
+    if (PREFER[provider]?.test(id)) sc += 100;
+    const v = id.match(/(\d+(?:\.\d+)?)/);
+    if (v) sc += Math.min(+v[1], 50);
+    if (/lite|mini|nano|8b|1b|3b/i.test(id)) sc -= 20;
+    if (/preview|exp|beta/i.test(id)) sc -= 5;
+    return sc;
+  };
+  const ok = ids.map((x) => String(x).replace(/^models\//, '')).filter((id) => id && !EXCLUDE.test(id));
+  return ok.sort((a, b) => score(b) - score(a))[0] || null;
+}
+
+async function listModels(pv) {
+  const r = await fetch(`${pv.baseUrl}/models`, { headers: { Authorization: `Bearer ${pv.key}` }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`liste des modèles ${r.status}`);
+  const j = await r.json();
+  return (j.data || j.models || []).map((m) => m.id || m.name);
+}
+
+async function chatCompletion(pv, model, payload) {
+  const r = await fetch(`${pv.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pv.key}` },
+    body: JSON.stringify({ ...payload, model }),
+    signal: AbortSignal.timeout(45000),
+  });
+  const txt = await r.text();
+  if (!r.ok) {
+    const e = new Error(`${pv.name} ${r.status} : ${txt.slice(0, 200)}`);
+    e.status = r.status;
+    e.modelProblem = r.status === 404 || /model/i.test(txt);
+    throw e;
+  }
+  return JSON.parse(txt).choices?.[0]?.message?.content ?? '';
+}
+
 async function openAiCompatible(pv, body, context) {
   const messages = [{ role: 'system', content: SYSTEM }];
-  const payload = { model: pv.model, temperature: 0.3, max_tokens: 2000 };
+  const payload = { temperature: 0.3, max_tokens: 2000 };
   if (body.mode === 'analysis') {
     messages.push({
       role: 'user',
@@ -109,17 +163,23 @@ async function openAiCompatible(pv, body, context) {
     messages.push(...ms);
   }
   payload.messages = messages;
-  const r = await fetch(`${pv.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pv.key}` },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(45000),
-  });
-  const txt = await r.text();
-  if (!r.ok) throw new Error(`${pv.name} ${r.status} : ${txt.slice(0, 200)}`);
-  const content = JSON.parse(txt).choices?.[0]?.message?.content ?? '';
-  if (body.mode === 'analysis') return { analysis: normalizeAnalysis(extractJson(content)) };
-  return { reply: content.trim() };
+
+  let model = resolvedModels.get(pv.name) || pv.model;
+  let content;
+  try {
+    content = await chatCompletion(pv, model, payload);
+  } catch (e) {
+    // Modèle retiré ou renommé : on demande au fournisseur ses modèles et on réessaie une fois.
+    // Un modèle choisi explicitement avec AI_MODEL n'est pas remplacé.
+    if (!e.modelProblem || process.env.AI_MODEL) throw e;
+    const alt = pickModel(await listModels(pv), pv.name);
+    if (!alt || alt === model) throw e;
+    model = alt;
+    content = await chatCompletion(pv, model, payload);
+    resolvedModels.set(pv.name, model);
+  }
+  if (body.mode === 'analysis') return { analysis: normalizeAnalysis(extractJson(content)), model };
+  return { reply: content.trim(), model };
 }
 
 // --- Claude (Anthropic) ---
