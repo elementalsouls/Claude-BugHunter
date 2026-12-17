@@ -180,3 +180,11 @@ test('découverte du modèle quand celui par défaut est retiré', async () => {
   assert.equal(pickModel(['a/b', 'meta/llama-4:free'], 'openrouter'), 'meta/llama-4:free');
   assert.equal(pickModel([], 'groq'), null);
 });
+
+test('modèle de secours léger quand le principal est saturé', async () => {
+  const { pickFastModel } = await import('../api/ai.js');
+  const gemini = ['models/gemini-3.8-flash', 'models/gemini-3.8-flash-lite', 'models/gemini-3.5-pro', 'models/text-embedding-004'];
+  assert.equal(pickFastModel(gemini, 'gemini', 'gemini-3.8-flash'), 'gemini-3.8-flash-lite');
+  assert.equal(pickFastModel(['gemini-3.8-flash', 'gemini-3.5-flash'], 'gemini', 'gemini-3.8-flash'), 'gemini-3.5-flash');
+  assert.equal(pickFastModel(['gemini-3.8-flash'], 'gemini', 'gemini-3.8-flash'), null);
+});
