@@ -25,23 +25,36 @@ export const PRESETS = {
 };
 
 /** Choisit le fournisseur à partir des variables d'environnement. */
-export function pickProvider(env = process.env) {
+/**
+ * Fournisseurs à essayer, dans l'ordre : le premier configuré est le principal, les autres
+ * (gratuits et configurés) servent de secours s'il échoue. AI_MODEL et AI_BASE_URL ne
+ * s'appliquent qu'au principal. AI_PROVIDER impose un fournisseur unique, sans secours.
+ */
+export function pickProviders(env = process.env) {
   const forced = (env.AI_PROVIDER || '').toLowerCase();
-  if (forced === 'local') return { name: 'local' };
+  if (forced === 'local') return [{ name: 'local' }];
   if (forced === 'anthropic' || (!forced && !env.GROQ_API_KEY && !env.GEMINI_API_KEY && !env.OPENROUTER_API_KEY && !env.AI_API_KEY && env.ANTHROPIC_API_KEY)) {
-    return env.ANTHROPIC_API_KEY ? { name: 'anthropic', model: env.AI_MODEL || 'claude-opus-5-5' } : { name: 'local' };
+    return [env.ANTHROPIC_API_KEY ? { name: 'anthropic', model: env.AI_MODEL || 'claude-opus-5-5' } : { name: 'local' }];
   }
   const order = forced ? [forced] : ['groq', 'gemini', 'openrouter', 'custom'];
+  const list = [];
   for (const name of order) {
     const pr = PRESETS[name];
     if (!pr) continue;
     const key = env[pr.keyVar];
-    const baseUrl = (env.AI_BASE_URL || pr.baseUrl).replace(/\/$/, '');
-    const model = env.AI_MODEL || pr.model;
-    if (key && baseUrl && model) return { name, key, baseUrl, model };
+    const first = list.length === 0;
+    const baseUrl = ((first && env.AI_BASE_URL) || pr.baseUrl || '').replace(/\/$/, '');
+    const fixedModel = first && !!env.AI_MODEL;
+    const model = (first && env.AI_MODEL) || pr.model;
+    if (key && baseUrl && model) list.push({ name, key, baseUrl, model, fixedModel });
   }
-  return { name: 'local' };
+  return list.length ? list : [{ name: 'local' }];
 }
+
+export function pickProvider(env = process.env) {
+  return pickProviders(env)[0];
+}
+
 const MAX_BODY = 60_000; // caractères
 
 export const SYSTEM = `Tu es un analyste de marchés (forex et crypto) prudent et factuel.
@@ -158,6 +171,7 @@ async function listModels(pv) {
 // saturé ou trop lent, un modèle plus léger utilise le temps restant.
 const TOTAL_BUDGET_MS = 54000;
 const FIRST_TRY_MS = 32000;
+const SPARE_MS = 22000; // temps laissé au fournisseur de secours
 
 async function chatCompletion(pv, model, payload, timeoutMs = FIRST_TRY_MS) {
   const r = await fetch(`${pv.baseUrl}/chat/completions`, {
@@ -182,7 +196,7 @@ async function chatCompletion(pv, model, payload, timeoutMs = FIRST_TRY_MS) {
   return JSON.parse(txt).choices?.[0]?.message?.content ?? '';
 }
 
-async function openAiCompatible(pv, body, context) {
+async function openAiCompatible(pv, body, context, deadline = Date.now() + TOTAL_BUDGET_MS) {
   const messages = [{ role: 'system', content: SYSTEM }];
   const payload = { temperature: 0.3, max_tokens: 2000 };
   // Les modèles Gemini récents réfléchissent longuement par défaut (plus de 40 s mesurées
@@ -201,15 +215,14 @@ async function openAiCompatible(pv, body, context) {
   }
   payload.messages = messages;
 
-  const started = Date.now();
-  const left = () => TOTAL_BUDGET_MS - (Date.now() - started);
+  const left = () => deadline - Date.now();
   let model = resolvedModels.get(pv.name) || pv.model;
   let content;
   try {
-    content = await chatCompletion(pv, model, payload);
+    content = await chatCompletion(pv, model, payload, Math.min(FIRST_TRY_MS, left()));
   } catch (e) {
     // Un modèle choisi explicitement avec AI_MODEL n'est pas remplacé.
-    if (process.env.AI_MODEL) throw e;
+    if (pv.fixedModel) throw e;
     const timedOut = e.name === 'TimeoutError' || e.name === 'AbortError';
     if (e.modelProblem) {
       // Modèle retiré ou renommé : on demande au fournisseur ses modèles et on réessaie une fois.
@@ -300,22 +313,33 @@ export default async function handler(req, res) {
     return;
   }
 
-  const pv = pickProvider();
+  const providers = pickProviders();
   const context = `Contexte de marché (JSON calculé par l'application) :\n${JSON.stringify(body.context, null, 1)}`;
-  if (pv.name === 'local') {
+  if (providers[0].name === 'local') {
     res.status(200).json({ provider: 'local', model: 'Analyste local (gratuit, sans IA générative)', ...local(body) });
     return;
   }
-  try {
-    const out = pv.name === 'anthropic' ? await anthropic(pv, body, context) : await openAiCompatible(pv, body, context);
-    res.status(200).json({ provider: pv.name, model: out.model || pv.model, ...out });
-  } catch (e) {
-    // quota gratuit épuisé, modèle renommé, panne… : l'analyste local prend le relais
-    res.status(200).json({
-      provider: 'local',
-      model: 'Analyste local (secours)',
-      warning: `Le fournisseur ${pv.name} n'a pas répondu (${String(e.message).slice(0, 160)}). Réponse de l'analyste local.`,
-      ...local(body),
-    });
+  // Chaque fournisseur est essayé tour à tour (ex. Groq puis Gemini) dans le budget total ;
+  // un fournisseur suivi d'un secours lui laisse au moins SPARE_MS.
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const failures = [];
+  for (const [k, pv] of providers.entries()) {
+    const until = k < providers.length - 1 ? deadline - SPARE_MS : deadline;
+    if (until - Date.now() < 5000) continue;
+    try {
+      const out = pv.name === 'anthropic' ? await anthropic(pv, body, context) : await openAiCompatible(pv, body, context, until);
+      const warning = failures.length ? `${failures.join(' ; ')}. Réponse de ${pv.name} en secours.` : undefined;
+      res.status(200).json({ provider: pv.name, model: out.model || pv.model, ...(warning && { warning }), ...out });
+      return;
+    } catch (e) {
+      failures.push(`${pv.name} n'a pas répondu (${String(e.message).slice(0, 120)})`);
+    }
   }
+  // quota gratuit épuisé, modèle renommé, panne… : l'analyste local prend le relais
+  res.status(200).json({
+    provider: 'local',
+    model: 'Analyste local (secours)',
+    warning: `${failures.join(' ; ') || 'Aucun fournisseur n\'a eu le temps de répondre'}. Réponse de l'analyste local.`,
+    ...local(body),
+  });
 }
