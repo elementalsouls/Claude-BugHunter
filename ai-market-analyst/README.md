@@ -71,7 +71,10 @@ La fonction `api/ai.js` choisit le fournisseur selon les variables d'environneme
 - Si ce modèle est saturé (erreur 503 ou 429) ou ne répond pas en 32 s, le serveur réessaie aussitôt
   avec une version plus légère de la même famille (par exemple « flash-lite »), pour cet appel seulement.
 - `AI_MODEL` impose un modèle précis ; il n'est alors jamais remplacé automatiquement.
-- `AI_PROVIDER` force un choix (`groq`, `gemini`, `openrouter`, `custom`, `anthropic` ou `local`).
+- Plusieurs clés gratuites se secourent : le premier fournisseur configuré (ordre Groq, Gemini, OpenRouter,
+  compatible OpenAI) répond, et s'il échoue ou dépasse son temps, le suivant prend le relais dans la même requête
+  (par exemple Groq puis Gemini). `AI_MODEL` et `AI_BASE_URL` ne concernent que le premier.
+- `AI_PROVIDER` force un choix (`groq`, `gemini`, `openrouter`, `custom`, `anthropic` ou `local`), sans secours.
 - Si le fournisseur ne répond pas (quota gratuit épuisé, panne, modèle renommé), **l'analyste local prend le
   relais** et l'interface l'indique.
 - Sans fonction serveur (site statique), le navigateur utilise directement l'analyste local.

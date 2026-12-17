@@ -236,3 +236,13 @@ test('trading auto : configuration sûre par défaut', async () => {
   assert.equal(readConfig({ RISK_PERCENT: '40' }).riskPct, 5);
   assert.deepEqual(readConfig({ TRADE_MARKETS: 'eurusd, XAUUSD' }).markets.map((m) => m.id), ['EURUSD', 'XAUUSD']);
 });
+
+test('fournisseurs : Groq puis Gemini en secours', async () => {
+  const { pickProviders } = await import('../api/ai.js');
+  assert.deepEqual(pickProviders({ GROQ_API_KEY: 'k', GEMINI_API_KEY: 'g' }).map((p) => p.name), ['groq', 'gemini']);
+  assert.deepEqual(pickProviders({ GEMINI_API_KEY: 'g' }).map((p) => p.name), ['gemini']);
+  assert.deepEqual(pickProviders({ GROQ_API_KEY: 'k', GEMINI_API_KEY: 'g', AI_PROVIDER: 'groq' }).map((p) => p.name), ['groq']);
+  const [g, m] = pickProviders({ GROQ_API_KEY: 'k', GEMINI_API_KEY: 'g', AI_MODEL: 'x', AI_BASE_URL: 'http://h/v1' });
+  assert.equal(g.model, 'x'); assert.equal(g.baseUrl, 'http://h/v1'); assert.equal(g.fixedModel, true);
+  assert.equal(m.model, 'gemini-2.5-flash'); assert.match(m.baseUrl, /googleapis/); assert.equal(m.fixedModel, false);
+});
