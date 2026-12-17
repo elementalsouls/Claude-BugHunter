@@ -101,6 +101,59 @@ python3 -m http.server 8000
 
 Tests : `npm test`.
 
+## Trading automatique sur Capital.com
+
+> ⚠️ Ces ordres engagent de l'argent réel dès que le compte réel est activé. Les signaux sont issus d'une analyse
+> technique ; ils peuvent perdre, et les CFD sont à effet de levier. Commencez par le compte **démo**.
+
+`api/autotrade.js` exécute sur votre compte Capital.com les signaux **« Achat fort »** et **« Vente forte »**
+(score ≥ +55 ou ≤ −55) et seulement eux :
+
+- les bougies viennent de Capital.com (les prix que vous tradez) et passent par le même moteur que l'application ;
+- seule la dernière bougie **close** compte, et un signal n'est exécuté qu'à son apparition : il doit être
+  repassé sous ±25 avant de pouvoir se redéclencher ;
+- chaque signal ouvre **deux positions de demi-taille** avec le **même stop** : l'une vise **TP1** (1,5 R),
+  l'autre **TP2** (3 R ou avant l'obstacle suivant). Les distances du stop et des objectifs sont exactement
+  celles du plan de l'application, appliquées au prix d'exécution réel ;
+- la taille totale risque `RISK_PERCENT` % du solde si le stop est touché (devise de cotation convertie dans
+  celle du compte) ; si la demi-taille est sous le minimum du courtier, une seule position vise TP2 ; si même la
+  taille minimale dépasse le risque voulu, le trade est ignoré ;
+- jamais deux expositions sur un même marché, et au plus `MAX_OPEN_MARKETS` marchés ouverts.
+
+Les signaux de l'application (Binance / Yahoo) et ceux du robot (Capital.com) peuvent légèrement différer, car
+les flux de prix ne sont pas identiques.
+
+### Mise en route
+
+1. Sur Capital.com : activez la double authentification, puis **Paramètres > Intégrations API > Générer une clé**
+   (choisissez un mot de passe propre à la clé).
+2. Sur Vercel, projet `ai-market-analyst` > **Settings > Environment Variables** :
+
+   | Variable | Valeur |
+   | --- | --- |
+   | `CAPITAL_API_KEY` | la clé d'API |
+   | `CAPITAL_IDENTIFIER` | l'e-mail du compte Capital.com |
+   | `CAPITAL_PASSWORD` | le mot de passe **de la clé d'API** |
+   | `CRON_SECRET` | une longue chaîne aléatoire (protège l'adresse `/api/autotrade`) |
+   | `CAPITAL_ENV` | `demo` (défaut) ; `live` pour le compte réel |
+   | `AUTOTRADE_ENABLED` | `true` pour envoyer les ordres ; sinon simulation (le rapport dit ce qui serait fait) |
+   | `RISK_PERCENT` | risque par signal en % du solde (défaut 1, plafonné à 5) |
+   | `MAX_OPEN_MARKETS` | nombre maximal de marchés ouverts (défaut 5) |
+   | `TRADE_TIMEFRAME` | `15m`, `1h` (défaut), `4h` ou `1d` |
+   | `TRADE_MARKETS` | facultatif, ex. `EURUSD,XAUUSD,BTCUSDT` (défaut : les 21 marchés) |
+   | `CAPITAL_ACCOUNT_ID` | facultatif, sous-compte à utiliser |
+
+   Puis redéployez.
+3. Planification : le workflow `.github/workflows/ai-market-analyst-autotrade.yml` appelle `/api/autotrade` toutes
+   les 5 minutes. Dans GitHub, **Settings > Secrets and variables > Actions**, créez le secret
+   `AUTOTRADE_CRON_SECRET` avec la même valeur que `CRON_SECRET`. GitHub peut retarder ces exécutions de quelques
+   minutes ; pour un appel chaque minute, utilisez un service de cron externe qui envoie l'en-tête
+   `Authorization: Bearer <CRON_SECRET>`.
+4. Suivi : chaque exécution écrit son rapport dans les journaux de la fonction (Vercel > Logs).
+
+Ordre conseillé : démo en simulation, démo avec `AUTOTRADE_ENABLED=true` pendant quelques jours, puis
+`CAPITAL_ENV=live`.
+
 ## Structure
 
 ```
@@ -114,6 +167,9 @@ js/localAnalyst.js    analyste local gratuit (avis et réponses sans IA généra
 js/app.js             interface : tableau de bord, analyse, scanner, signaux, backtest, alertes, journal, calculateur, assistant
 api/forex.js          relais forex (Yahoo Finance)
 api/ai.js             analyste IA : Groq, Gemini, OpenRouter, compatible OpenAI, Claude, ou local
+api/autotrade.js      trading automatique Capital.com (signaux forts uniquement)
+js/autotrade.js       logique du robot : signal neuf, taille selon le risque, ordres TP1 / TP2
+icons/, manifest.webmanifest  logo, icônes et installation sur l'écran d'accueil
 vendor/               Lightweight Charts (Apache 2.0)
 tests/                tests node --test
 ```

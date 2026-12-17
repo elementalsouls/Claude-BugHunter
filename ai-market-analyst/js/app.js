@@ -112,7 +112,12 @@ const views = {};
 function show(view) {
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
-  location.hash = view;
+  // Changer d'onglet sans faire sauter la page : l'onglet actif reste visible dans la barre,
+  // et l'historique n'est pas encombré (replaceState plutôt que location.hash).
+  const tab = document.querySelector(`.tabs button[data-view="${view}"]`);
+  tab?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  if (location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
+  window.scrollTo(0, 0);
   views[view]?.();
 }
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
