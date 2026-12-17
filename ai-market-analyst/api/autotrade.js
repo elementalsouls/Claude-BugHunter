@@ -43,7 +43,7 @@ export function readConfig(env = process.env) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const num = (v) => parseFloat(String(v ?? '').replace(',', '.'));
 
-class Capital {
+export class Capital {
   constructor(base) { this.base = base; this.h = {}; }
   async req(method, path, body, attempt = 0) {
     const r = await fetch(`${this.base}/api/v1${path}`, {
@@ -89,6 +89,43 @@ async function pool(items, n, fn) {
   return out;
 }
 
+// --- Interrupteur du robot ---
+// L'état marche / arrêt est gardé dans votre compte Capital.com lui-même, sous la forme d'une
+// liste de suivi nommée ROBOT_SWITCH (visible dans l'application Capital.com) : aucune base de
+// données à créer. Liste présente = robot en marche ; absente = robot arrêté.
+export const ROBOT_SWITCH = 'Robot IA actif';
+
+export async function robotSwitch(cap) {
+  const { j } = await cap.req('GET', '/watchlists');
+  return (j.watchlists || []).find((w) => w.name === ROBOT_SWITCH) || null;
+}
+
+export async function setRobot(cap, on) {
+  const w = await robotSwitch(cap);
+  if (on && !w) await cap.req('POST', '/watchlists', { name: ROBOT_SWITCH });
+  if (!on && w) await cap.req('DELETE', `/watchlists/${w.id}`);
+  return !!(await robotSwitch(cap));
+}
+
+/** Ouvre une session Capital.com (et choisit le sous-compte si CAPITAL_ACCOUNT_ID). */
+export async function connect(env = process.env, cfg = readConfig(env)) {
+  const cap = new Capital(env.CAPITAL_BASE_URL || (cfg.live ? BASE.live : BASE.demo)); // CAPITAL_BASE_URL : tests uniquement
+  const sess = await cap.login(env.CAPITAL_API_KEY, env.CAPITAL_IDENTIFIER, env.CAPITAL_PASSWORD);
+  if (cfg.accountId && sess.currentAccountId !== cfg.accountId) await cap.req('PUT', '/session', { accountId: cfg.accountId });
+  return { cap, sess };
+}
+
+/**
+ * Un signal ne change qu'à la clôture d'une bougie : l'analyse complète n'a lieu que dans
+ * les 6 minutes qui suivent une clôture (toutes les clôtures tombent sur une heure ronde, ou
+ * un quart d'heure en 15m). Le reste du temps, l'appel répond aussitôt, sans session Capital.com,
+ * ce qui permet un appel chaque minute 24 h/24 sans épuiser les quotas.
+ */
+export function inAnalysisWindow(tf, nowMs = Date.now(), windowMin = 6) {
+  const step = tf === '15m' ? 15 * 60e3 : 3600e3;
+  return nowMs % step < windowMin * 60e3;
+}
+
 /** Taux devise de cotation -> devise du compte, via les paires Capital.com. */
 async function conversion(cap, from, to) {
   if (!from || from === to) return 1;
@@ -102,15 +139,17 @@ async function conversion(cap, from, to) {
   throw new Error(`conversion ${from} -> ${to} introuvable`);
 }
 
-export async function run(env = process.env) {
+export async function run(env = process.env, { force = false, now = Date.now() } = {}) {
   const cfg = readConfig(env);
   const report = {
     mode: cfg.live ? 'RÉEL' : 'démo', ordres: cfg.enabled ? 'activés' : 'simulation (AUTOTRADE_ENABLED≠true)',
-    timeframe: cfg.tf, risque: `${cfg.riskPct} %`, at: new Date().toISOString(), signaux: [], trades: [], erreurs: [],
+    timeframe: cfg.tf, risque: `${cfg.riskPct} %`, at: new Date(now).toISOString(), signaux: [], trades: [], erreurs: [],
   };
-  const cap = new Capital(env.CAPITAL_BASE_URL || (cfg.live ? BASE.live : BASE.demo)); // CAPITAL_BASE_URL : tests uniquement
-  const sess = await cap.login(env.CAPITAL_API_KEY, env.CAPITAL_IDENTIFIER, env.CAPITAL_PASSWORD);
-  if (cfg.accountId && sess.currentAccountId !== cfg.accountId) await cap.req('PUT', '/session', { accountId: cfg.accountId });
+  if (!force && !inAnalysisWindow(cfg.tf, now)) return { ...report, robot: 'en attente de la prochaine clôture de bougie' };
+  const { cap, sess } = await connect(env, cfg);
+  // Robot arrêté par le bouton de l'application : rien n'est analysé ni tradé.
+  if (!(await robotSwitch(cap))) return { ...report, robot: 'arrêté (bouton de l\'application)', ordres: 'aucun' };
+  report.robot = 'en marche';
   const { j: accs } = await cap.req('GET', '/accounts');
   const acc = (accs.accounts || []).find((a) => a.accountId === (cfg.accountId || sess.currentAccountId)) || accs.accounts?.[0];
   const balance = acc?.balance?.balance ?? sess.accountInfo?.balance;
@@ -189,8 +228,8 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: 'Identifiants Capital.com manquants (CAPITAL_API_KEY, CAPITAL_IDENTIFIER, CAPITAL_PASSWORD).' });
   }
   try {
-    const report = await run();
-    console.log(JSON.stringify(report));
+    const report = await run(process.env, { force: req.query?.force === '1' });
+    if (report.signaux.length || report.erreurs.length || report.robot !== 'en attente de la prochaine clôture de bougie') console.log(JSON.stringify(report));
     return res.status(200).json(report);
   } catch (e) {
     console.error(e);

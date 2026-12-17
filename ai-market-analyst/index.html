@@ -29,6 +29,7 @@
       <button role="tab" data-view="journal">Journal</button>
       <button role="tab" data-view="tools">Calculateur</button>
       <button role="tab" data-view="assistant">Assistant IA</button>
+      <button role="tab" data-view="robot">Robot</button>
     </nav>
   </header>
 
@@ -260,6 +261,28 @@
         <summary>Réglages</summary>
         <label>Jeton d'accès (si APP_TOKEN est défini côté serveur) <input type="password" id="asToken" autocomplete="off"></label>
       </details>
+    </section>
+    <!-- ROBOT CAPITAL.COM -->
+    <section id="view-robot" class="view">
+      <div class="row between">
+        <h1>Robot de trading</h1>
+        <div class="controls"><button id="rbRefresh" class="btn">Actualiser</button></div>
+      </div>
+      <p class="muted small">Le robot exécute sur votre compte Capital.com les nouveaux signaux « Achat fort » et « Vente forte » uniquement : deux positions de demi-taille, même stop, objectifs TP1 et TP2, taille selon le risque réglé. Il analyse les marchés environ chaque minute, 24 h/24.</p>
+      <div class="card" id="rbKeyCard">
+        <h2>Clé du robot</h2>
+        <p class="muted small">Saisissez une fois la valeur de <code>CRON_SECRET</code> (réglée dans Vercel). Elle reste uniquement sur cet appareil.</p>
+        <div class="row"><input type="password" id="rbKey" autocomplete="off" placeholder="CRON_SECRET" style="flex:1;min-width:0"><button id="rbKeySave" class="btn primary">Enregistrer</button></div>
+      </div>
+      <div class="card robot-card">
+        <div id="rbState" class="robot-state">État inconnu</div>
+        <button id="rbToggle" class="btn robot-toggle" disabled>…</button>
+        <div id="rbInfo" class="muted small"></div>
+      </div>
+      <div class="kpis" id="rbKpis"></div>
+      <h2>Positions ouvertes</h2>
+      <div class="table-wrap"><table class="table" id="rbPositions"></table></div>
+      <p class="muted small">Arrêter le robot n'ouvre ni ne ferme aucune position : celles déjà ouvertes gardent leur stop et leurs objectifs chez Capital.com.</p>
     </section>
   </main>
 

@@ -147,12 +147,17 @@ les flux de prix ne sont pas identiques.
    | `CAPITAL_ACCOUNT_ID` | facultatif, sous-compte à utiliser |
 
    Puis redéployez.
-3. Planification : le workflow `.github/workflows/ai-market-analyst-autotrade.yml` appelle `/api/autotrade` toutes
-   les 5 minutes. Dans GitHub, **Settings > Secrets and variables > Actions**, créez le secret
-   `AUTOTRADE_CRON_SECRET` avec la même valeur que `CRON_SECRET`. GitHub peut retarder ces exécutions de quelques
-   minutes ; pour un appel chaque minute, utilisez un service de cron externe qui envoie l'en-tête
-   `Authorization: Bearer <CRON_SECRET>`.
-4. Suivi : chaque exécution écrit son rapport dans les journaux de la fonction (Vercel > Logs).
+3. Planification 24 h/24 : le workflow `.github/workflows/ai-market-analyst-autotrade.yml` appelle
+   `/api/autotrade` chaque minute pendant 5 h 45, puis se relance lui-même ; une planification horaire le relance
+   s'il s'est arrêté. Dans GitHub, **Settings > Secrets and variables > Actions**, créez le secret
+   `AUTOTRADE_CRON_SECRET` avec la même valeur que `CRON_SECRET`, puis lancez-le une fois (**Actions > Run workflow**).
+   Un signal ne change qu'à la clôture d'une bougie : l'analyse complète n'a lieu que dans les 6 minutes qui
+   suivent chaque clôture ; les autres appels répondent aussitôt (`?force=1` force une analyse).
+4. Bouton marche / arrêt : onglet **Robot** de l'application. Saisissez une fois `CRON_SECRET` (gardé sur
+   l'appareil), puis **Démarrer** ou **Arrêter le robot**. L'état est conservé dans votre compte Capital.com sous la
+   forme d'une liste de suivi nommée « Robot IA actif » (la supprimer arrête aussi le robot). `AUTOTRADE_ENABLED`
+   reste l'interrupteur général : à `false`, aucun ordre n'est envoyé même si le robot est en marche.
+5. Suivi : chaque exécution écrit son rapport dans les journaux de la fonction (Vercel > Logs).
 
 Ordre conseillé : démo en simulation, démo avec `AUTOTRADE_ENABLED=true` pendant quelques jours, puis
 `CAPITAL_ENV=live`.
@@ -171,6 +176,7 @@ js/app.js             interface : tableau de bord, analyse, scanner, signaux, ba
 api/forex.js          relais forex (Yahoo Finance)
 api/ai.js             analyste IA : Groq, Gemini, OpenRouter, compatible OpenAI, Claude, ou local
 api/autotrade.js      trading automatique Capital.com (signaux forts uniquement)
+api/robot.js          bouton marche / arrêt du robot, état du compte et positions
 js/autotrade.js       logique du robot : signal neuf, taille selon le risque, ordres TP1 / TP2
 icons/, manifest.webmanifest  logo, icônes et installation sur l'écran d'accueil
 vendor/               Lightweight Charts (Apache 2.0)

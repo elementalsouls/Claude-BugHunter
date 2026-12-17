@@ -8,6 +8,9 @@
     },
     "api/autotrade.js": {
       "maxDuration": 60
+    },
+    "api/robot.js": {
+      "maxDuration": 30
     }
   },
   "headers": [
