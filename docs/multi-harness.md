@@ -6,9 +6,9 @@ description: Run the Claude-BugHunter skills on OpenCode, Codex, Hermes Agent, a
 
 # Multi-harness install
 
-The 85 skills are plain **Agent Skills** (`SKILL.md` = `name` + `description` frontmatter + Markdown). That format is an open standard, so the *knowledge* runs on more than Claude Code. This page shows how to install it on **OpenCode**, **OpenAI Codex CLI**, **Hermes Agent**, and **Google AntiGravity**.
+The 87 skills are plain **Agent Skills** (`SKILL.md` = `name` + `description` frontmatter + Markdown). That format is an open standard, so the *knowledge* runs on more than Claude Code. This page shows how to install it on **OpenCode**, **OpenAI Codex CLI**, **Hermes Agent**, and **Google AntiGravity**.
 
-> **What ports and what doesn't.** The **85 skills** (payloads, methodology, bypass tables, disclosed-report patterns) port to every harness below. The **`/hunt` slash commands, the plugin marketplace, and the `hunt-dispatch` subagent routing are Claude-Code-specific** and do **not** port — other harnesses get the knowledge, not the orchestration engine. **Burp MCP** ports to all of them (it's just an MCP server).
+> **What ports and what doesn't.** The **87 skills** (payloads, methodology, bypass tables, disclosed-report patterns) port to every harness below. The **`/hunt` slash commands, the plugin marketplace, and the `hunt-dispatch` subagent routing are Claude-Code-specific** and do **not** port — other harnesses get the knowledge, not the orchestration engine. **Burp MCP** ports to all of them (it's just an MCP server).
 
 ## Compatibility matrix (verified mid-2026)
 
@@ -59,8 +59,22 @@ pwsh ./scripts/install.ps1 -AntiGravity # + Google AntiGravity (~/.gemini/config
 ```
 
 - **OpenCode** already reads `~/.claude/skills/`, so the plain installer (no flags) is enough for OpenCode — you don't need `--agents`/`-Agents` for it. That flag exists mainly for **Codex** (which reads only `~/.agents/skills/`).
-  - *Caveat (verified):* OpenCode reads **both** `~/.claude/skills/` and `~/.agents/skills/`. If both are populated (e.g. you ran `--all`/`-All` for Codex too), OpenCode logs harmless `duplicate skill name` warnings and loads one copy — all 85 skills still work. Only populate `~/.agents/skills/` if you actually use Codex.
+  - *Caveat (verified):* OpenCode reads **both** `~/.claude/skills/` and `~/.agents/skills/`. If both are populated (e.g. you ran `--all`/`-All` for Codex too), OpenCode logs harmless `duplicate skill name` warnings and loads one copy — all 87 skills still work. Only populate `~/.agents/skills/` if you actually use Codex.
 - **Codex is the strict parser** (verified by testing): it hard-rejects descriptions > 1024 chars and invalid YAML, where Claude/OpenCode/Hermes/AntiGravity are lenient. So the installer **auto-truncates** any description > 1024 to ≤1024 **only in the `~/.agents/skills` (Codex) copy** — your `~/.claude`, `~/.hermes`, and `~/.gemini/config/skills` copies keep the full descriptions (incl. non-English trigger words). The install logs which were truncated (today: the 3 aggregator router skills). `--normalize-frontmatter` (`-NormalizeFrontmatter`) additionally strips the non-standard `sources:`/`report_count:` keys (optional — Codex tolerates them).
+
+## Install as a plugin (Google AntiGravity)
+
+The copy install above works on every harness. AntiGravity can also install the repo as a plugin (verified with `agy` 1.5.21): the skills and the HackerOne MCP arrive together, the MCP runs from the installed copy instead of your clone, and one command removes it all. Use one method or the other, so the skills are not installed twice.
+
+```bash
+agy plugin install /path/to/Claude-BugHunter
+agy plugin list                                   # claude-bughunter, with the hackerone MCP server
+agy plugin uninstall claude-bughunter
+```
+
+- **No AntiGravity manifest, on purpose.** `agy` converts the Claude Code plugin layout itself: the skills install as they are, and each slash command becomes a skill named `claude-bughunter-cmd-<command>` (written for Claude Code, so treat them as reference, not a tested port). A `.gemini-plugin/plugin.json` or a root `gemini-extension.json` switches that conversion off and the slash commands are dropped.
+- **`mcp_config.json` at the repo root starts the HackerOne MCP** from the installed plugin. `${PLUGIN_ROOT}` is AntiGravity's variable for that directory; it does not expand `${CLAUDE_PLUGIN_ROOT}` there.
+- **Logged-in tools:** the server inherits your shell environment, so export `HACKERONE_API_USERNAME` / `HACKERONE_API_TOKEN` before starting AntiGravity. Public tools need no key.
 
 ## Burp MCP on other harnesses
 
@@ -94,6 +108,8 @@ Or do it manually (replace the jar path / port with yours):
 }
 ```
 For a stdio proxy instead, use `"type": "local"` with `"command": ["java", "-jar", "~/.BurpSuite/mcp-proxy/mcp-proxy-all.jar", "--sse-url", "http://127.0.0.1:9876"]` inside the same `mcp.servers.burp` object. OpenCode V2 does **not** accept server names directly under `mcp`, and uses `disabled` rather than `enabled`. Check with `opencode mcp list`.
+
+Upgrading from an older bundle? The installer removes any legacy `mcp.burp` / `mcp.hackerone` keys it finds while writing the V2 entry, so a stale duplicate is left behind no longer. Other `mcp` settings (such as `timeout`) are preserved.
 
 **Codex** — `~/.codex/config.toml`
 ```toml

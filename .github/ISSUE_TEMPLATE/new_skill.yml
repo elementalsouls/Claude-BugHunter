@@ -18,7 +18,7 @@ body:
     id: purpose
     attributes:
       label: What gap does it fill?
-      description: What can't be done well with the existing 51 skills? Be specific.
+      description: What can't be done well with the existing skills? Be specific.
     validations:
       required: true
   - type: textarea

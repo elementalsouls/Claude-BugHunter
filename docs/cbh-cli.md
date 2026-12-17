@@ -152,7 +152,7 @@ cbh classify "https://api.target.com/v1/users/42?next=https://evil.com"
 
 Two-stage matcher:
 
-1. **URL-pattern triggers** (high confidence) — 18 hand-curated regexes mapping URL shapes to `hunt-*` skill names. Examples:
+1. **URL-pattern triggers** (high confidence) — 19 hand-curated regexes mapping URL shapes to `hunt-*` skill names. Examples:
    - `[?&](url|next|redirect|return)=` → `hunt-ssrf`
    - `/api/users/{id}` → `hunt-idor` + `hunt-api-misconfig`
    - `/graphql` → `hunt-graphql`
@@ -173,8 +173,8 @@ cbh triage findings/idor-2026-05-15.md
 Runs all 7 questions from the `triage-validation` skill against the finding text. Returns:
 
 - **PASS** — all 7 answered with evidence. Eligible for `cbh report`.
-- **DOWNGRADE** — failed Q2 (severity) or Q5 (duplication) only. Continue with tempered severity claim.
-- **KILL** — failed multiple questions OR Q7 matched the never-submit list (self-XSS, missing security headers, etc.). Per `triage-validation` discipline: do not draft the report.
+- **DOWNGRADE** — exactly one question failed, and it was Q2 (severity) or Q5 (duplication). Continue with tempered severity claim.
+- **KILL** — any other failure: a single failed question other than Q2 or Q5 (including Q7 matching the never-submit list: self-XSS, missing security headers, etc.), or two or more failed questions. Per `triage-validation` discipline: do not draft the report.
 
 The gate matches keyword signals per question; absence-of-evidence is treated as "not answered". This catches the most common Phase 2D-verified FP shapes:
 
@@ -197,6 +197,8 @@ Parses the finding's YAML frontmatter + section headings, emits a platform-speci
 - **Intigriti** — common template + CVSS 3.1 vector slot.
 - **Immunefi** — Foundry-PoC-required structure; `forge test --match-test` invocation pre-filled.
 
+Recognised `##` headings: Summary / Description; Steps / Reproduction / Proof of Concept / PoC; Impact; Remediation / Fix / Mitigation / Recommendations. A heading may add words after the keyword (`## Steps to reproduce`) and one qualifier before it (`## Recommended Fix`, `## Suggested remediation`), so the report-writing skill's templates and a `cbh report` draft both parse.
+
 The draft will have `(fill in)` placeholders wherever the finding text didn't include the relevant section. **The CLI never invents content** — the operator owns each placeholder.
 
 ### `cbh scope import <program> [-o scope.md]` — program scope → `scope.md`
@@ -216,7 +218,9 @@ an hourly MIT-licensed dump of HackerOne, Bugcrowd, Intigriti and YesWeHack scop
 cached for 6 hours under `~/.cache/claude-bughunter/` (`--refresh` to force, `--data FILE` to use
 a local copy, `CBH_CACHE_DIR` to move the cache). No API key is needed. For a private HackerOne
 program, save the HackerOne MCP server's `get_my_program` (or `get_program_scope`) result to a
-file and pass it with `--json`.
+file and pass it with `--json`. `get_program_scope` reports `scope_total` / `scope_returned`
+(and `scope_truncated`); when fewer assets came back than the program has, the import is refused
+rather than silently dropping the missing deny rules.
 
 The importer **fails closed** — the scope gate is what the unattended engine trusts:
 
@@ -231,6 +235,7 @@ The importer **fails closed** — the scope gate is what the unattended engine t
 | out-of-scope `https://example.com/blog` | **review**: "do not test /blog" — a path-level exclusion the host check cannot enforce |
 | `<your-tenant>.example.com`, `app[.staging].example.com`, free text, `co.uk`, mid-label in-scope wildcards, redacted entries | **review** |
 | mobile app IDs, source code, hardware, executables | `## Other assets`, for reference |
+| a HackerOne export whose `scope_returned` is less than `scope_total` (or that sets `scope_truncated`) | **refused**: the dropped tail is often out-of-scope deny rules, so an in-scope wildcard would admit those hosts. Re-fetch a complete export; `--allow-partial` imports it anyway and stamps the `scope.md` with a warning. |
 
 Imported bullets sit between `<!-- cbh-import:start -->` / `<!-- cbh-import:end -->`. Running the
 import again against an existing `scope.md` replaces only those blocks: rules you added by hand,

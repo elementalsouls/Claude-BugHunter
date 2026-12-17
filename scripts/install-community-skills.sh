@@ -40,7 +40,11 @@ if [ -d "$HOME/.claude/skills/bug-bounty" ] && [ ! -L "$HOME/.claude/skills/bug-
   if grep -q "Master workflow" "$HOME/.claude/skills/bug-bounty/SKILL.md" 2>/dev/null; then
     echo "✓ shuvonsec bug-bounty already installed"
   else
-    backup="$HOME/.claude/skills/bug-bounty.backup-$(date +%Y%m%d-%H%M%S)"
+    # Back up OUTSIDE ~/.claude/skills — a backup dir containing SKILL.md there
+    # would be loaded as a duplicate/stale skill by Claude Code and OpenCode.
+    backup_root="$HOME/.claude/install-backups"
+    mkdir -p "$backup_root"
+    backup="$backup_root/bug-bounty.backup-$(date +%Y%m%d-%H%M%S)"
     echo "Backing up existing custom bug-bounty skill to $backup"
     mv "$HOME/.claude/skills/bug-bounty" "$backup"
   fi

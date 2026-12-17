@@ -230,9 +230,13 @@ def fetch_all_pages(args) -> list[dict]:
 
 
 def apply_client_filters(nodes: list[dict], args) -> list[dict]:
-    keyword_pattern = re.compile(args.query, re.IGNORECASE) if args.query else None
+    try:
+        keyword_pattern = re.compile(args.query, re.IGNORECASE) if args.query else None
+        cwe_patterns = [re.compile(c, re.IGNORECASE) for c in args.cwe] if args.cwe else []
+    except re.error as exc:
+        print(f"[!] invalid regex in filter (--query/--cwe): {exc}", file=sys.stderr)
+        sys.exit(2)
     severity_set = set(s.lower() for s in args.severity) if args.severity else None
-    cwe_patterns = [re.compile(c, re.IGNORECASE) for c in args.cwe] if args.cwe else []
 
     results = []
     for node in nodes:

@@ -44,6 +44,28 @@ class BuildPageQueryTests(unittest.TestCase):
         self.assertNotIn("team_id", q)
 
 
+class ClientFilterPatternTests(unittest.TestCase):
+    def _args(self, query=None, cwe=None):
+        return argparse.Namespace(query=query, severity=None, cwe=cwe)
+
+    def test_invalid_query_regex_exits_cleanly(self):
+        for bad in ("auth[z", "ssrf(", "trail\\"):
+            with self.assertRaises(SystemExit) as cm:
+                h1.apply_client_filters([], self._args(query=bad))
+            self.assertEqual(cm.exception.code, 2)
+
+    def test_invalid_cwe_regex_exits_cleanly(self):
+        with self.assertRaises(SystemExit) as cm:
+            h1.apply_client_filters([], self._args(cwe=["Traversal[", "SSRF"]))
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_valid_regex_still_filters(self):
+        nodes = [{"report": {"title": "SSRF in avatar fetch"}},
+                 {"report": {"title": "XSS in search"}}]
+        out = h1.apply_client_filters(nodes, self._args(query="ssrf"))
+        self.assertEqual([n["report"]["title"] for n in out], ["SSRF in avatar fetch"])
+
+
 class LookupProgramTests(unittest.TestCase):
     def test_returns_team_with_canonical_handle(self):
         # TeamLookup is case-insensitive; the caller needs the canonical handle

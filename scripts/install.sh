@@ -183,7 +183,13 @@ install_skills() {
   echo "Skills →  $dest   ($label)"
   for skill_dir in "$REPO_DIR/skills"/*/; do
     name="$(basename "$skill_dir")"
-    if [ -d "$dest/$name" ] && [ ! -L "$dest/$name" ]; then
+    if [ -L "$dest/$name" ]; then
+      # A symlinked skill dir is user-managed shared state. Move the link aside
+      # OUTSIDE the loading path — cp -r would follow it and nest a duplicate
+      # copy inside the symlink target.
+      prepare_backup_dir "$label"
+      mv "$dest/$name" "$BACKUP_DEST/$label/$name"
+    elif [ -d "$dest/$name" ]; then
       # Already present and byte-identical (e.g. a sibling bundle installed the
       # same shared skill) → skip; no needless backup, no "last installer wins".
       if diff -rq --exclude=__pycache__ "$skill_dir" "$dest/$name" >/dev/null 2>&1; then

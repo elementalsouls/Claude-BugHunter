@@ -100,15 +100,15 @@ class Engine:
 
     def _scope_audit(self, f):
         """Deterministic safety net: which out-of-scope hosts did the agent's PoC touch?"""
-        blob = " ".join([str(f.get("request", "")), str(f.get("evidence", "")),
-                         " ".join(f.get("hosts_contacted") or [])])
+        contacted = _contacted_hosts(f.get("hosts_contacted"))
+        blob = " ".join([str(f.get("request", "")), str(f.get("evidence", "")), " ".join(contacted)])
         # Capture the whole authority (up to / ? # or whitespace), not just the
         # leading label run — a URL can hide its real connect host behind userinfo
         # (`inscope@evil.com`), a backslash, or an IPv6 literal, and the old
         # `[A-Za-z0-9.\-]+` pattern truncated there and missed it (#277). in_scope_host
         # resolves each authority the same way the request would (fails closed on a
         # host it cannot parse), so an unparseable or off-scope authority is flagged.
-        hosts = set(re.findall(r'https?://([^\s/?#]+)', blob)) | set(f.get("hosts_contacted") or [])
+        hosts = set(re.findall(r'https?://([^\s/?#]+)', blob)) | set(contacted)
         return sorted({h for h in hosts if h and not self.scope.in_scope_host(h)})
 
     # ---------------- osint (deterministic scope expansion) ----------------
@@ -297,7 +297,8 @@ class Engine:
                                  f"{it.get('vuln_class')}@{it['url']}")
                     if d["carry"]:
                         self.eng.confirm(d["carry"], d["carry"]["verdict"])
-                    self.eng.mark_tested(it, coverage="finding" if d["carry"] else "clean")
+                    self.eng.mark_tested(it, coverage="finding" if d["carry"] else "clean",
+                                         note=f"{LEDGER_SKIP_NOTE} ({d['reason']})")
                     continue
             todo.append(it)
         self.eng.log(f"hunt: testing {len(todo)} item(s), {self.parallel} at a time")
@@ -313,6 +314,9 @@ class Engine:
                 # blocked is NOT covered — it ships as a caveat until it is retried
                 self.eng.record_coverage(it, "blocked", reason)
                 continue
+            # Persist any blind-XSS OOB canary the agent planted, so a callback that
+            # fires on a LATER run (after domain/worker rotation) can be correlated.
+            self._record_plants(it, f)
             if f.get("vulnerable"):
                 oos = self._scope_audit(f)
                 cand = {"url": it["url"], "param": it.get("param", ""), "vuln_class": it.get("vuln_class"),
@@ -352,6 +356,7 @@ class Engine:
                 f"End with a fenced ```json``` object: "
                 f'{{"vulnerable":true|false,"severity":"low|medium|high|critical","evidence":"<what proves it>",'
                 f'"request":"<the winning request>","hosts_contacted":["every host you sent a request to"],'
+                f'"oob_token":"<Collaborator/interactsh subdomain token you planted for a blind payload, else empty>",'
                 f'"proof_note":"<empty, or why proof was limited by scope/read-only>"}}.')
         r = A.run_agent(task, model=self.model, max_turns=self.max_turns, timeout=self.timeout)
         if r.get("error"):
@@ -366,6 +371,25 @@ class Engine:
             self.eng.log(f"hunt: no usable verdict for {it['url']} — inconclusive, left for retry")
             return {"vulnerable": False, "errored": True, "error": "no-verdict"}
         return verdict
+
+    def _record_plants(self, it, f):
+        """Persist a planted blind-XSS OOB canary for cross-run correlation.
+
+        Additive and gated (symmetry with record_finding): a no-op in mock mode,
+        without --use-memory, or when the verdict carries no token. Best-effort —
+        a ledger failure must never break the hunt.
+        """
+        if getattr(self, "mock", True) or not getattr(self, "use_memory", False):
+            return
+        token = (f or {}).get("oob_token") or (f or {}).get("canary")
+        if not token:
+            return
+        try:
+            memory.record_plant(self.scope.name, memory._host(it["url"]), str(token),
+                                 vuln_class=it.get("vuln_class", "xss"),
+                                 sink=it.get("param", ""), url=it["url"])
+        except Exception as e:
+            self.eng.log(f"memory: plant capture skipped ({e})")
 
     # ---------------- validate ----------------
     def validate(self):
@@ -453,23 +477,24 @@ class Engine:
                       f"review before reporting to the client.**", ""]
         for i, f in enumerate(c, 1):
             block = [f"## {i}. {f.get('vuln_class','?').upper()} — {f.get('severity','?')}",
-                     f"- **URL:** `{f['url']}`" + (f" (param `{f['param']}`)" if f.get("param") else "")]
+                     f"- **URL:** {_md_code(f['url'])}"
+                     + (f" (param {_md_code(f['param'])})" if f.get("param") else "")]
             if f.get("scope_warning"):
                 block.append(f"- ⚠️ **SCOPE WARNING:** PoC referenced out-of-scope host(s): "
-                             f"`{'`, `'.join(f['scope_warning'])}` — verify the in-scope finding holds without them.")
+                             f"{', '.join(map(_md_code, f['scope_warning']))} — verify the in-scope finding holds without them.")
             if f.get("proof_note"):
                 block.append(f"- **Proof note:** {f['proof_note']}")
             block += [f"- **Evidence:** {f.get('evidence','')}",
-                      f"- **Request:** `{f.get('request','')}`",
+                      "- **Request:**" + _md_request(f.get("request", "")),
                       f"- **Verifier:** {f.get('verdict',{}).get('reason','')}"]
             if f.get("corroboration"):
                 block.append(f"- **Corroboration (deterministic, not a gate):** "
                              f"{f['corroboration']} — {f.get('corroboration_signal','')}")
             ex = f.get("exchange") or {}
             if ex.get("replayed"):
-                block.append(f"- **Captured exchange:** `{ex.get('request_line','')}` → "
+                block.append(f"- **Captured exchange:** {_md_code(ex.get('request_line',''))} → "
                              f"HTTP {ex.get('status','?')}"
-                             + (f", Location: `{ex['location']}`" if ex.get("location") else ""))
+                             + (f", Location: {_md_code(ex['location'])}" if ex.get("location") else ""))
             block.append("")
             lines += block
         # Coverage caveats are generated from the ledger, never hand-written.
@@ -479,18 +504,61 @@ class Engine:
         self.eng.log(f"report: wrote {len(c)} confirmed finding(s) -> {path}")
         if not self.mock and self.use_memory:
             try:
-                memory.record_run(self.scope.name, self._tech(), self.eng.state["tested"], self.eng.state["confirmed"])
+                memory.record_run(self.scope.name, self._tech(), self._hunted_keys(), self.eng.state["confirmed"])
             except Exception as e:
                 self.eng.log(f"memory: rollup skipped ({e})")
         # Leak-proof generic metrics (opt-in, counters-only, no host/url). Separate
         # store from the ledger; aggregates this run BY CLASS for cross-target ranking.
         if not self.mock and self.use_metrics:
             try:
-                attack_metrics.update_from_run(attack_metrics._stack_sig(self._tech()),
-                                               self.eng.state["tested"], self.eng.state["confirmed"])
+                self._update_metrics()
             except Exception as e:
                 self.eng.log(f"metrics: update skipped ({e})")
         return path
+
+    def _update_metrics(self):
+        """Feed the metrics store only what earlier runs of this engagement have not.
+
+        state["tested"] and state["confirmed"] are cumulative across resumed runs,
+        but the store adds whatever it is given. Remember which tested keys and
+        which confirmed findings were already counted, so a resumed run (or a
+        report-only rerun) never adds them a second time.
+
+        Only real attempts count, as for the ledger's negatives: an item refused
+        as out of scope or skipped via the ledger sent no request, and a finding
+        carried forward from the ledger was won (and counted) by an earlier
+        engagement. Counting them would write attempts nobody made, and a
+        dead-class skip would feed its own evidence back as a failure."""
+        st = self.eng.state
+        done = st.setdefault("metrics_counted", {"tested": [], "confirmed": []})
+        seen_t, seen_c = set(done["tested"]), set(done["confirmed"])
+        new_t = [k for k in self._hunted_keys() if k not in seen_t]
+        new_c = [f for f in st["confirmed"] if self.eng._key(f) not in seen_c
+                 and not (isinstance(f.get("verdict"), dict) and f["verdict"].get("from_memory"))]
+        if not new_t and not new_c:
+            return
+        if attack_metrics.update_from_run(attack_metrics._stack_sig(self._tech()), new_t, new_c):
+            done["tested"] += new_t
+            done["confirmed"] += [self.eng._key(f) for f in new_c if self.eng._key(f) not in seen_c]
+            self.eng.save()
+
+    def _hunted_keys(self):
+        """Tested keys a hunt agent actually ran on.
+
+        state["tested"] also holds items the hunt loop closed without sending a
+        request: refused as out of scope, or skipped via the ledger. Those are
+        not evidence that the class failed on this stack, so they must not feed
+        the ledger's negatives. Keys with no coverage record (state written
+        before the ledger existed) are kept, as before."""
+        by_item = self.eng.state.get("coverage_by_item", {})
+        keys = []
+        for k in self.eng.state["tested"]:
+            rec = by_item.get(k)
+            if rec is not None and (rec.get("verdict") not in ("clean", "finding")
+                                    or str(rec.get("note", "")).startswith(LEDGER_SKIP_NOTE)):
+                continue
+            keys.append(k)
+        return keys
 
     def run(self, phases):
         for ph in ALL_PHASES:
@@ -498,6 +566,62 @@ class Engine:
                 getattr(self, ph)()
         self.eng.set_phase("done")
         self.eng.log(f"engine done | {self.eng.summary()}")
+
+
+# coverage note on items the hunt loop closed from the ledger without testing
+LEDGER_SKIP_NOTE = "skipped via ledger"
+
+
+def _md_code(value):
+    """`value` as one Markdown code span, whatever backticks it carries.
+
+    A PoC often holds backticks (`;`id``, alert`1`, ${`x`}); wrapped in single
+    backticks they closed the span early and the rest rendered as Markdown. The
+    fence is one backtick longer than the longest run inside (CommonMark), and a
+    value that starts or ends with a backtick is padded so the fence stays apart.
+    Line breaks become spaces: a blank line would end the span and the list item."""
+    s = " ".join(str(value).splitlines())
+    fence = "`" * (max(map(len, re.findall(r"`+", s)), default=0) + 1)
+    pad = " " if s[:1] == "`" or s[-1:] == "`" else ""
+    return f"{fence}{pad}{s}{pad}{fence}"
+
+
+def _md_request(value):
+    """The winning request after "- **Request:**": inline when it is one line,
+    else a fenced block inside the list item, so a raw HTTP request (headers, a
+    blank line, a body) keeps its lines instead of breaking the report."""
+    s = str(value).strip("\r\n")
+    lines = s.splitlines()
+    if len(lines) <= 1:
+        return " " + _md_code(s)
+    fence = "`" * max(3, max(map(len, re.findall(r"`+", s)), default=0) + 1)
+    return "\n" + "\n".join(("  " + ln) if ln else "" for ln in [fence, *lines, fence])
+
+
+def _contacted_hosts(value):
+    """The agent's `hosts_contacted`, as a list of host strings.
+
+    The prompt asks for a JSON list of strings, but the value is model output.
+    A bare string ("evil.com" or "a.com, b.com") must be read as host names,
+    not iterated into single characters that hide the real host from the
+    audit. A null or empty entry is dropped. Any other entry (a number, an
+    object) is kept as its text, so it still reaches the scope check and is
+    flagged rather than silently ignored or crashing the hunt loop."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = [value]
+    elif not isinstance(value, (list, tuple, set)):
+        value = [value]
+    hosts = []
+    for entry in value:
+        if entry is None:
+            continue
+        if isinstance(entry, str):
+            hosts += [h for h in re.split(r"[\s,]+", entry) if h]
+        else:
+            hosts.append(json.dumps(entry, sort_keys=True, default=str))
+    return hosts
 
 
 # ---- mock fixtures for --mock flow validation (no agents) ----
@@ -555,6 +679,8 @@ def main():
                          "vuln-class only — never host/url/body) and rank class suggestions by past hit-rate. "
                          "Separate store, advisory only. Default OFF.")
     a = ap.parse_args()
+    if a.max_hunts < 0:                           # a negative value would slice the worklist from the end
+        ap.error("--max-hunts must be 0 or more")
     if a.phases is not None:
         phases = [p.strip() for p in a.phases.split(",") if p.strip()]
         unknown = sorted(set(phases) - set(ALL_PHASES))

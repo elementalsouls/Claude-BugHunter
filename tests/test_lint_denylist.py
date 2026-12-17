@@ -72,6 +72,20 @@ class LintDenylistValidationTests(unittest.TestCase):
             self.assertIn(hashlib.sha256(b"example corp").hexdigest(), got)
             self.assertIn(hashlib.sha256(b"example io").hexdigest(), got)
 
+    def test_local_two_word_entry_also_hashes_concatenated_form(self):
+        # #340: a two-word name leaks as a single token (acmecorp.example.com), so
+        # the entry must hash both the spaced shingle and the concatenated form.
+        import hashlib
+        with __import__("tempfile").TemporaryDirectory() as tmp:
+            got = self._local_hashes(tmp, "Acme Corp\n")
+            self.assertIn(hashlib.sha256(b"acme corp").hexdigest(), got)
+            self.assertIn(hashlib.sha256(b"acmecorp").hexdigest(), got)
+
+    def test_shingles_emit_concatenated_two_word_form(self):
+        # #340: the symmetric case — a one-word concatenated denylist entry must
+        # match a spaced two-word leak, so shingles emit the concatenated form too.
+        self.assertIn("acmecorp", set(lint_skills.shingles("the acme corp box")))
+
     def test_local_three_word_entry_fails_closed(self):
         with __import__("tempfile").TemporaryDirectory() as tmp:
             err = io.StringIO()

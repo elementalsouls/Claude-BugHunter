@@ -1,8 +1,8 @@
 ---
 name: hunt-auth-bypass
-description: Hunting skill for auth bypass vulnerabilities. Built from 12 public bug bounty reports across SAML XSW / parser-differential (GitHub Enterprise CVE-2025-25291/25292), SAML signature stripping (Uber, Rocket.Chat, samlify CVE-2025-47949), SAML domain enforcement bypass via control characters (HackerOne 2024), partner-portal cross-IdP assertion reuse (Slack), WordPress XMLRPC bypassing SSO (Uber), JWT alg-confusion HS256/RS256 (Jitsi), JWT signature-validation skip (Linktree, Newspack), and token-audience confusion (Argo CD CVE-2023-22482). For standalone JWT signature/crypto forging (alg:none, key confusion, kid/jku) see hunt-jwt-crypto; this skill covers JWT only inside SSO/SAML/token-trust bypass chains. SAML assertion-layer attacks (XSW, comment injection, signature stripping, XXE-in-assertion) are owned by hunt-saml; this skill owns the broader cross-protocol auth-bypass taxonomy. Use when hunting auth bypass — see the Legacy-Protocol Matrix for branded-UI vs legacy-endpoint patterns.
+description: Hunting skill for auth bypass vulnerabilities. Built from 12 public disclosures (5 cited report URLs) across SAML XSW / parser-differential (GitHub Enterprise CVE-2025-25291/25292), SAML signature stripping (Uber, Rocket.Chat, samlify CVE-2025-47949), SAML domain enforcement bypass via control characters (HackerOne 2024), partner-portal cross-IdP assertion reuse (Slack), WordPress XMLRPC bypassing SSO (Uber), JWT alg-confusion HS256/RS256 (Jitsi), JWT signature-validation skip (Linktree, Newspack), and token-audience confusion (Argo CD CVE-2023-22482). For standalone JWT signature/crypto forging (alg:none, key confusion, kid/jku) see hunt-jwt-crypto; this skill covers JWT only inside SSO/SAML/token-trust bypass chains. SAML assertion-layer attacks (XSW, comment injection, signature stripping, XXE-in-assertion) are owned by hunt-saml; this skill owns the broader cross-protocol auth-bypass taxonomy. Use when hunting auth bypass — see the Legacy-Protocol Matrix for branded-UI vs legacy-endpoint patterns.
 sources: github, hackerone_public, github_security_lab, projectdiscovery_research
-report_count: 12
+report_count: 5
 ---
 
 ## Crown Jewel Targets
@@ -437,6 +437,32 @@ app.post('/api/admin/delete', deleteUser);         // no server-side check
 **How to hunt:** enumerate every privileged endpoint (admin/export/delete/reset/impersonate, GraphQL admin queries), then replay each from a *regular* authenticated session — and again with no session. A 200 (or a differential vs the 403 its siblings return) is broken function-level access control.
 
 **Real paid example — HackerOne TrustHub:** `POST /graphql` with the `TrustHubQuery` operation had no authorization check — a regular user could read all vendors' data (CVSS 8.7, High). The object-level variant (e.g. a WebSocket `get_history` accepting an arbitrary UUID with no ownership check) belongs to `hunt-idor`.
+
+---
+
+## Trusted-Header Auth Bypass (header-spray class)
+
+A distinct, high-frequency class separate from the SSO/SAML/JWT taxonomy above: an internal trust header the edge is *supposed* to strip but doesn't, so an external request carrying it is treated as pre-authenticated. Found by spraying a header catalogue across the whole infra, then fuzzing the identity value. Two axes — the header alone is only half the test.
+
+**Header catalogue to spray** (on any endpoint that returns 401/403 unauthenticated):
+```
+X-Forwarded-User / X-Forwarded-Email / X-Forwarded-Preferred-Username
+X-Remote-User / X-Authenticated-User / X-User / X-User-Id / X-Uid
+X-Customer-Id / X-Account-Id / X-Tenant-Id
+X-Admin / X-Is-Admin / X-Role / X-Auth-Request-User
+X-Consumer-Username / X-Consumer-Custom-Id        (Kong gateway)
+X-WEBAUTH-USER                                    (reverse-proxy SSO)
+```
+
+**Identity-value fuzzing** (the second axis):
+- your own account's UID / username / email on the program — baseline that proves the header is honored at all
+- another user's UID / username / email — cross-user read (→ IDOR/ATO)
+- sequential numeric IDs (`1`, `2`, …) and `admin` / `administrator` / `root` / `0`
+- empty and wildcard values — some backends treat `*` or empty as superuser
+
+**Why it pays:** the header is trusted at the app tier that assumes the proxy stripped it, and the strip rule is frequently per-route — one unstripped route authenticates you as anyone. Spray it across *every* host and route family and it becomes a standing, repeatable sweep, not a one-off.
+
+**Validation:** a differential — the same request with vs without the header flips 401/403 → 200 and returns *that identity's* data. Confirm with two identities (yours plus a second) so it is provably cross-user, not merely "a header changed the response." Critical when it reaches another user's data or an admin function; otherwise High.
 
 ---
 

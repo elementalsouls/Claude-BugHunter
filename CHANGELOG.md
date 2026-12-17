@@ -6,7 +6,105 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-15
+
+Security + feature release. Ships the four published GitHub Security Advisories
+fixed on `main` after the v2.1.0 tag — scope-gate fail-open hardening, DNS-rebinding
+protection on the dashboard (GHSA-4wf7-g5hc-fwv5, GHSA-vf2h-gj32-wqpj), curl-probe
+shell-metacharacter neutralization (GHSA-pmmw-qpcm-xcgj), and the GraphQL-Cop
+install-from-source supply-chain fix (GHSA-7r2g-4cwq-g66g) — plus everything else
+accumulated since v2.1.0. See the Security section below for the full list.
+
+### Added
+- **`grill-me` skill + `/grill-me` command — pre-engagement intake interrogation.** Closes
+  the gap where a vague scope or goal burns the engagement on out-of-scope assets and
+  produces N/A submissions. Grills the operator one question at a time (conditioned on each
+  answer, refusing to exit on a blank required field) into a complete `scope.md` + engagement
+  brief; batteries diverge for bug-bounty (accepted-impact list) vs red-team (crown-jewel),
+  plus a `skill-spec` intent that interrogates a new-skill idea before authoring. Pre-engagement
+  only — it does not stall `redteam-mindset`'s DO-NOT-STOP loop. Grouped under "Methodology &
+  mindset" in the generated catalog/index and wired through every count guard. Bundle:
+  86 → 87 skills, 16 → 17 slash commands.
+- **`exploit-research` skill — scanner/CVE output to a scoped, working proof.** New
+  external-surface tradecraft skill covering scan normalization, an applicability gate
+  (backported patches, banner spoofing, auth prerequisites), public-exploit sourcing
+  (Exploit-DB/searchsploit, Metasploit, GitHub PoCs), read-before-run provenance checks,
+  the adaptation/compile/port checklist, and minimal-impact execution with a named success
+  marker before handoff to `exploit-completion` / `triage-validation`. Wired into
+  `hunt-dispatch` (`mode=redteam` support block), the generated skill catalog/index, and the
+  docs count guards. Bundle: 85 → 86 skills.
+
 ### Fixed
+- **`engine/memory.py`: take the vuln class from the last key field and sanitize the rollup
+  host.** `_parse_key` split on the first `|`, so a `|` in the URL shifted the fields and a
+  negatives row got a wrong `vuln_class`; it now reads the class from the last field. `_write_rollup`/`rollup`
+  used the raw host as a file name, so an IPv6 literal or a hand-given host could name no file or
+  escape the `targets/` folder; the host is now percent-encoded and ordinary hostnames still map
+  to themselves. Tests: `engine/test_memory_parse_key_pipe.py`, `engine/test_ledger_rollup_filename.py`.
+- **`engine/recon.py`, `engine/osint.py`: run curl probes with `-g`/`--` and keep katana in
+  scope.** Without `-g` and `--`, URL brackets/braces glob-expanded or failed with `rc=3`, so the
+  URL was never probed; both are now passed in the recon and osint probes (host still scope-checked
+  first). katana defaulted to `-fs rdn` and followed links to excluded hosts before any scope
+  filter ran; a hostname `-fs` regex is now built from the in-scope rules (deny rules become
+  `-cos`), falling back to exact-host scope when a rule can't be reproduced faithfully. Tests:
+  `engine/test_curl_globoff.py`, `engine/test_recon_katana_scope.py`.
+- **`engine/agent.py`: keep the verdict past a stray bracket.** `extract_json` jumped to the next
+  close bracket on a stray `{`/`[` in prose — which could be the verdict's own brace — and lost the
+  verdict; it now skips a bracket that doesn't open a JSON container. Test:
+  `engine/test_extract_json_unclosed_brace.py`.
+- **`engine/diff.py`: list removed surface in the regression report.** A run that only dropped
+  ranked surface reported no change; a `Removed surface` section is now emitted. Test:
+  `engine/test_diff.py`.
+- **`engine/scope.py`: strip a note glued to a rule with no leading whitespace.**
+  `host(internal)` or `10.0.0.0/16,corp` stayed glued to the rule, so the deny rule matched
+  nothing and the excluded host stayed testable (fail open); a note glued with `(` `)` `,` or `;`
+  is now stripped while a leading IPv6 `[` is kept. Test: `engine/test_scope_rule_notes.py`.
+- **`osint-dashboard`: make the documented LAN mode work.** `--host 0.0.0.0` was documented for
+  LAN exposure but the Host/Origin guard only accepted loopback, so every LAN request was
+  rejected; the bind address is now accepted and `--allow-host HOST[:PORT]` adds explicit extra
+  hosts, with everything else still rejected. Test: `tests/test_dashboard_lan_allow_host.py`.
+- **docs/lint: fix stale counts and dead links; check home.html fallbacks and `report_count`.**
+  Refreshed stale skill/command/hunt/regex counts and dead links across README, banner,
+  engagement-flow SVGs, cbh-cli, credits, and the issue template. `check_doc_counts` now validates
+  the home.html count-up `data-to` and fallback values and the web-capability card's hunt count;
+  `lint_skills` enforces `report_count` against the HackerOne report URLs a disclosed-reports file
+  actually cites. Tests: `scripts/test_doc_counts.py`, `tests/test_lint_report_count.py`.
+- **`engine/scope.py`: `_host_of` now rejects bad schemes and curl URL-globbing (reported by
+  @mlubbad, #323).** `javascript://alert(1)` resolved to host `alert(1)` and
+  `http://a{b}.example.com` passed the `{}`/`[]` glob through, both dodging out-of-scope deny
+  matching. Only `http`/`https`/`ws`/`wss` are accepted; globbed authorities return `""`.
+  Test: `engine/test_scope_glob_and_scheme.py`.
+- **`cbh/scope_import.py`: refuse truncated HackerOne scope exports (reported by
+  @basanta-codexa, #359).** A truncated export silently dropped scope and failed open;
+  `program_from_json` now fails closed on a truncation marker and renders a `PARTIAL` warning,
+  and `mcp/hackerone/server.py` reports `scope_truncated` and dedupes the cursor.
+- **`mcp/hackerone`: encode `/` in the program handle (reported by @Vin509, #360).** The handle
+  went into `/programs/{handle}` unescaped, so a crafted handle could escape to other
+  authenticated endpoints; now `quote(handle, safe='')`.
+- **`scripts/scan_identifiers.py`: leak guard fails closed on read errors (reported by
+  @LifeByTechAI, #363).** A read error was swallowed and returned `[]` (fail-open); the swallow
+  is removed and `main()` exits 2 on a read error.
+- **`engine/verifier.py`: corroborate the full response, not the redacted 1 KB excerpt
+  (reported by @magrathean-uk, #362).** The oracle judged a redacted excerpt; it now judges the
+  full response and fixes absolute-vs-origin URL classification (`_ABSOLUTE_RE`), so a redirect
+  like `/go?next=https://evil/` is no longer read as absolute.
+- **`engine/diff.py`: case-sensitive URL paths/queries in surface diffs (reported by
+  @mschoi0411, #356).** The whole URL was lowercased, collapsing path/query case changes; host
+  stays case-insensitive, path/query are now case-sensitive via `urlsplit`.
+- **`scripts/setup_harness_mcp.py`: wire `--burp-url` with `--hackerone` and drop stale V1
+  config (reported by @SuDefRequests, #357).** `--burp-url`/`--command` were silently skipped
+  unless `--burp` was set; they now imply Burp, and stale OpenCode V1 keys are removed.
+- **`osint-dashboard`: reject cross-origin and headerless POSTs (reported by @mlubbad, #354).**
+- **`run_h1`: flatten `h1_reference` GraphQL nodes (reported by @dheerajc8073, #350).**
+- **`triage`: the Q3 scope check is word- and negation-aware (reported by @martian56, #348).**
+- **`scripts`: catch concatenated forms of multi-word denylisted names (reported by
+  @martian56, #349).**
+- **`h1_reference`: exit cleanly on an invalid `--query`/`--cwe` regex (reported by
+  @martian56, #346).**
+- **CI/docs: guard architecture-diagram skill counts and split the home.html count-up check
+  (reported by @martian56 #347 and @fairoz-539 #353; rebuilt in-house with credit).** Per-tile
+  count-up guards (Skills, Hunt modules, Slash commands) plus architecture-SVG count guards, and
+  the four architecture-SVG paths added to the `doc-count-check` path filters for both events.
 - **`exploit-completion`: redirect-reflection marker check could never report a landing
   (reported by @speto2).** The proof snippet put the marker in the URL `#fragment`, which
   curl never sends, so `grep -c` was always 0. The marker now goes in a reflectable query
@@ -23,6 +121,8 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   placeholder, so the file no longer ships a verbatim runnable RCE string.
 
 ### Added
+- **`plugin`: start the HackerOne MCP on an AntiGravity plugin install (contributed by
+  @goul4rt, #355).**
 - **`hunt-k8s`, `hunt-cicd` and `hunt-sharepoint` grounded with 25 cited disclosures
   (608 → 633 individually cited reports across 48 pattern-library files, reported by
   @fouadbehtaher).** The three enterprise/infrastructure classes carried a `report_count`
