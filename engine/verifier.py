@@ -375,7 +375,7 @@ def default_fetch(url, timeout=15):
         opener = urllib.request.build_opener(_NoRedirect)
         resp = opener.open(url, timeout=timeout)
         hdrs = {k: v for k, v in resp.headers.items()}
-        return (resp.status, hdrs, hdrs.get("Location"),
+        return (resp.status, hdrs, resp.headers.get("Location"),
                 resp.read(200000).decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
         # urllib raises on every 3xx/4xx/5xx, but the response body is still on the
@@ -387,7 +387,9 @@ def default_fetch(url, timeout=15):
             body = e.read(200000).decode("utf-8", "replace")
         except Exception:
             body = ""
-        return (e.code, hdrs, hdrs.get("Location"), body)
+        # Header names are case-insensitive: an HTTP/2 proxy sends `location:`.
+        # HTTPMessage.get is case-insensitive, a plain dict lookup is not.
+        return (e.code, hdrs, e.headers.get("Location") if e.headers else None, body)
     except Exception:
         return (0, {}, None, "")
 
