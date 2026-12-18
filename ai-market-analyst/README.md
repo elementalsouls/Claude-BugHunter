@@ -159,6 +159,13 @@ les flux de prix ne sont pas identiques.
    reste l'interrupteur général : à `false`, aucun ordre n'est envoyé même si le robot est en marche.
 5. Suivi : chaque exécution écrit son rapport dans les journaux de la fonction (Vercel > Logs).
 
+### Backtest du robot
+
+Onglet **Robot > Backtest du robot** : rejoue exactement les règles du robot sur 1 an à 2 ans d'historique 1h
+des 21 marchés (`api/history.js` : Binance pour la crypto, Yahoo Finance pour le forex et l'or). Taux de réussite,
+rendement, drawdown, profit factor, TP1 / TP2 atteints, résultat par marché, courbe du capital. Spread déduit ;
+frais overnight et glissement non simulés. Un résultat passé ne garantit rien.
+
 Ordre conseillé : démo en simulation, démo avec `AUTOTRADE_ENABLED=true` pendant quelques jours, puis
 `CAPITAL_ENV=live`.
 
@@ -176,6 +183,8 @@ js/app.js             interface : tableau de bord, analyse, scanner, signaux, ba
 api/forex.js          relais forex (Yahoo Finance)
 api/ai.js             analyste IA : Groq, Gemini, OpenRouter, compatible OpenAI, Claude, ou local
 api/autotrade.js      trading automatique Capital.com (signaux forts uniquement)
+api/history.js        historique 1h long (1 à 2 ans) pour le backtest du robot
+js/robotBacktest.js   backtest aux règles exactes du robot (signaux forts, TP1 / TP2, portefeuille)
 api/robot.js          bouton marche / arrêt du robot, état du compte et positions
 js/autotrade.js       logique du robot : signal neuf, taille selon le risque, ordres TP1 / TP2
 icons/, manifest.webmanifest  logo, icônes et installation sur l'écran d'accueil

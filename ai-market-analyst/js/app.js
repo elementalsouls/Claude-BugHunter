@@ -7,6 +7,7 @@ import {
 } from './engine.js';
 import { firstTouch, rMultiple } from './outcome.js';
 import { localAnalysis, localChat } from './localAnalyst.js';
+import { robotCandidates, robotPortfolio, robotStats, defaultCostPct } from './robotBacktest.js';
 
 const $ = (id) => document.getElementById(id);
 const LC = window.LightweightCharts;
@@ -992,6 +993,7 @@ function init() {
   $('rbKeySave').addEventListener('click', () => { save('robotKey', $('rbKey').value.trim()); loadRobot(); });
   $('rbToggle').addEventListener('click', toggleRobot);
   $('rbRefresh').addEventListener('click', loadRobot);
+  $('rbtRun').addEventListener('click', () => runRobotBacktest().catch((e) => { $('rbtStatus').textContent = `Erreur : ${e.message}`; $('rbtRun').disabled = false; }));
   $('asToken').value = store('token', '');
   $('asToken').addEventListener('change', () => save('token', $('asToken').value));
 
@@ -1062,6 +1064,82 @@ async function toggleRobot() {
   if (!confirm(msg)) return;
   $('rbToggle').disabled = true; $('rbToggle').textContent = on ? 'Démarrage…' : 'Arrêt…';
   try { renderRobot(await robotApi('POST', { actif: on })); } catch (e) { renderRobot(null, e.message); }
+}
+
+// --- Backtest du robot (règles exactes, 21 marchés, 1h) ---
+async function historyFor(m, days) {
+  try {
+    const r = await fetch(`/api/history?symbol=${m.id}&days=${days}`);
+    const j = await r.json();
+    if (r.ok && j.candles?.length > 300) return { candles: j.candles, source: j.source };
+    throw new Error(j.error || `HTTP ${r.status}`);
+  } catch (e) {
+    if (m.type !== 'crypto') throw e;
+    // secours : Binance directement depuis le navigateur
+    const out = []; let end = Date.now();
+    while (out.length < days * 24) {
+      const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${m.id}&interval=1h&limit=1000&endTime=${end}`);
+      if (!r.ok) throw new Error(`Binance ${r.status}`);
+      const rows = await r.json(); if (!rows.length) break;
+      out.unshift(...rows.map((k) => ({ time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] })));
+      end = rows[0][0] - 1; if (rows.length < 1000) break;
+    }
+    return { candles: out.filter((c) => c.time * 1000 + 3600e3 <= Date.now()), source: 'Binance (navigateur)' };
+  }
+}
+
+let rbtChart = null; let rbtSeries = null;
+async function runRobotBacktest() {
+  const days = +$('rbtDays').value; const riskPct = +$('rbtRisk').value || 0.5; const maxOpen = Math.max(1, +$('rbtMax').value || 3);
+  const btn = $('rbtRun'); btn.disabled = true;
+  const from = Math.floor(Date.now() / 1000) - days * 86400;
+  const loadDays = Math.min(days + 30, 729); // 30 jours de plus pour amorcer les indicateurs
+  let all = []; const missing = []; let done = 0; let firstTime = Infinity;
+  const queue = [...MARKETS];
+  const worker = async () => {
+    while (queue.length) {
+      const m = queue.shift();
+      try {
+        const { candles } = await historyFor(m, loadDays);
+        firstTime = Math.min(firstTime, Math.max(from, candles[210]?.time ?? from));
+        await new Promise((r) => setTimeout(r, 0));
+        all = all.concat(robotCandidates(candles, { market: m.label, costPct: defaultCostPct(m), from }));
+      } catch (e) { missing.push(`${m.label} (${e.message})`); }
+      $('rbtStatus').textContent = `Analyse… ${++done} / ${MARKETS.length} marchés`;
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  const pf = robotPortfolio(all, { riskPct, maxOpen });
+  const st = robotStats(pf, { from: Number.isFinite(firstTime) ? firstTime : from, to: Date.now() / 1000 });
+  btn.disabled = false;
+  $('rbtStatus').innerHTML = `${MARKETS.length - missing.length} marchés analysés sur ${days} jours · risque ${num(riskPct, 1)} % · ${maxOpen} marchés max`
+    + (missing.length ? `<br><span class="down">Sans données : ${esc(missing.join(', '))}</span>` : '');
+  const sign = (v, d = 1, u = '') => `${v >= 0 ? '+' : ''}${num(v, d)}${u}`;
+  $('rbtKpis').innerHTML = [
+    kpi('Trades', st.trades),
+    kpi('Taux de réussite', `${num(st.winRate, 0)} %`),
+    kpi('Rendement', sign(st.returnPct, 1, ' %'), st.returnPct >= 0 ? 'up' : 'down'),
+    kpi('Drawdown max.', `−${num(st.maxDD, 1)} %`, 'down'),
+    kpi('Espérance / trade', sign(st.avgR, 2, ' R'), st.avgR >= 0 ? 'up' : 'down'),
+    kpi('Profit factor', Number.isFinite(st.profitFactor) ? num(st.profitFactor, 2) : '∞'),
+    kpi('TP1 / TP2 atteints', `${num(st.tp1Rate, 0)} % / ${num(st.tp2Rate, 0)} %`),
+    kpi('Pertes d\'affilée max.', st.maxLossStreak),
+    kpi('Trades / mois', st.perMonth ? num(st.perMonth, 1) : '—'),
+    kpi('Signaux ignorés', `${st.skippedBusy + st.skippedFull}`),
+  ].join('');
+  $('rbtChartCard').hidden = !pf.curve.length;
+  if (pf.curve.length) {
+    if (!rbtChart) {
+      rbtChart = LC.createChart($('rbtChart'), { ...chartOpts, autoSize: true });
+      rbtSeries = rbtChart.addAreaSeries({ lineColor: '#4f8cff', topColor: 'rgba(79,140,255,.25)', bottomColor: 'rgba(79,140,255,0)', lineWidth: 2, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } });
+      rbtSeries.createPriceLine({ price: 100, color: '#474747', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
+    }
+    const pts = new Map(); pf.curve.forEach((p) => pts.set(p.time, p.value));
+    rbtSeries.setData([...pts].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value })));
+    rbtChart.timeScale().fitContent();
+  }
+  $('rbtMarkets').innerHTML = st.byMarket.length ? `<thead><tr><th>Marché</th><th class="num">Trades</th><th class="num">Réussite</th><th class="num">Résultat (R)</th></tr></thead><tbody>${st.byMarket.map((m) => `<tr><td>${esc(m.market)}</td><td class="num">${m.n}</td><td class="num">${num((m.wins / m.n) * 100, 0)} %</td><td class="num ${m.R >= 0 ? 'up' : 'down'}">${sign(m.R, 1)}</td></tr>`).join('')}</tbody>` : '';
+  $('rbtTrades').innerHTML = pf.trades.length ? `<thead><tr><th>Entrée</th><th>Marché</th><th>Signal</th><th>TP1</th><th>TP2</th><th class="num">Résultat (R)</th><th class="num">Capital</th></tr></thead><tbody>${[...pf.trades].reverse().slice(0, 200).map((t) => `<tr><td>${dt(t.entryTime)}</td><td>${esc(t.market)}</td><td>${pill(t.side === 'Achat fort' ? 'BUY' : 'SELL', t.side)}</td><td>${t.tp1Hit ? '✓' : '—'}</td><td>${t.tp2Hit ? '✓' : '—'}</td><td class="num ${t.R >= 0 ? 'up' : 'down'}">${sign(t.R, 2)}</td><td class="num">${num(t.equityAfter, 1)}</td></tr>`).join('')}</tbody>` : '';
 }
 
 init();
