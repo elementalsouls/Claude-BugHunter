@@ -418,12 +418,12 @@ The 7 questions are the umbrella; the discipline rules from `bb-methodology` are
 
 | 7Q Question | Discipline Rule (bb-methodology) |
 |---|---|
-| Q1 (real HTTP request that does something) | Reproducibility Gate |
-| Q2 (impact beyond informational) | Pre-Severity Gate |
-| Q3 (server-side state change or data leak) | Server-Policy-vs-State |
-| Q4 (cross-tenant / cross-user demonstrated) | OOB Gate (for blind class), Marker Discipline (for reflective class) |
+| Q1 (usable right now, with a real HTTP request) | Reproducibility Gate + Marker Discipline |
+| Q2 (impact on the program's accepted list) | Pre-Severity Gate |
+| Q3 (root cause in an in-scope asset) | scope.md lookup (engagement scaffold) |
+| Q4 (no privileged access an attacker can't realistically get) | Reproduce from a standard, non-admin account |
 | Q5 (not already known / dup) | disclosed-reports/ index + HackerOne hacktivity check |
-| Q6 (impact beyond technically possible) | OOB Gate + Body-Diff Rule + Statistical-Sample Rule |
-| Q7 (in scope per program rules) | scope.md lookup (engagement scaffold) |
+| Q6 (impact beyond technically possible) | OOB Gate + Body-Diff Rule + Statistical-Sample Rule + Server-Policy-vs-State |
+| Q7 (not a known-invalid bug class) | NEVER SUBMIT list and CONDITIONALLY VALID table (this file) |
 
-When a question is hard to answer "yes" to, the cross-linked rule tells you which artifact to produce to make the answer yes. Q6 is the one most engagements stumble on; that's why three discipline rules back it.
+When a question is hard to answer "yes" to, the cross-linked rule tells you which artifact to produce to make the answer yes. Q6 is the one most engagements stumble on; that's why four discipline rules back it.
