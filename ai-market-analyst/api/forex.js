@@ -5,6 +5,8 @@
 //    Capital.com sont configurés dans Vercel ; sinon, ou en cas d'échec, Yahoo Finance (GC=F,
 //    contrat à terme diffusé avec environ 10 minutes de retard).
 //  - Forex : Yahoo Finance.
+//  - Crypto : relais de secours quand le navigateur n'atteint pas api.binance.com (réseau ou pays
+//    qui bloque Binance) : miroir public data-api.binance.vision, interrogé depuis le serveur.
 
 import { MARKETS, resample, TF_MS } from '../js/data.js';
 import { capitalToCandles } from '../js/autotrade.js';
@@ -72,11 +74,31 @@ export async function capitalCandles(symbol, tf, env = process.env, nowMs = Date
   throw new Error('Capital.com indisponible');
 }
 
+const BINANCE_MIRROR = 'https://data-api.binance.vision/api/v3/klines';
+
+export async function binanceMirror(symbol, tf) {
+  const r = await fetch(`${BINANCE_MIRROR}?symbol=${symbol}&interval=${tf}&limit=500`, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`Binance ${r.status}`);
+  return (await r.json()).map((k) => ({
+    time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5],
+  }));
+}
+
 export default async function handler(req, res) {
   const { symbol, tf } = req.query || {};
-  const m = MARKETS.find((x) => x.id === symbol && x.type === 'forex');
+  const m = MARKETS.find((x) => x.id === symbol);
   if (!m || !PARAMS[tf]) {
     res.status(400).json({ error: 'Symbole ou unité de temps non autorisé' });
+    return;
+  }
+  if (m.type === 'crypto') {
+    try {
+      const candles = await binanceMirror(symbol, tf);
+      res.setHeader('Cache-Control', tf === '1m' ? 's-maxage=10, stale-while-revalidate=20' : 's-maxage=30, stale-while-revalidate=60');
+      res.status(200).json({ symbol, tf, source: 'Binance (via le serveur)', candles });
+    } catch (e) {
+      res.status(502).json({ error: e.message });
+    }
     return;
   }
   if (CAPITAL_LIVE[symbol] && capitalConfigured()) {

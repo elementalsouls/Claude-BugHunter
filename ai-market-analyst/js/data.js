@@ -1,5 +1,6 @@
 // Sources de données de marché (bougies OHLCV).
-//  - Crypto : API publique Binance, appelée directement depuis le navigateur.
+//  - Crypto : API publique Binance, appelée directement depuis le navigateur ; si elle est
+//    injoignable, relais serveur /api/forex (miroir data-api.binance.vision).
 //  - Forex / or : fonction serveur /api/forex (Yahoo Finance ; or en temps réel via Capital.com
 //    quand les identifiants sont configurés) ; à défaut,
 //    taux journaliers BCE via Frankfurter ; à défaut, série de démonstration.
@@ -54,7 +55,7 @@ export async function getCandles(id, tf, { fetchImpl = fetch } = {}) {
   let data;
   const errors = [];
   const tries = m.type === 'crypto'
-    ? [() => fetchBinance(m.id, tf, fetchImpl)]
+    ? [() => fetchBinance(m.id, tf, fetchImpl), () => fetchForexProxy(m.id, tf, fetchImpl)]
     : [() => fetchForexProxy(m.id, tf, fetchImpl), () => fetchFrankfurter(m.id, tf, fetchImpl)];
   for (const t of tries) {
     try {
