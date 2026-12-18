@@ -45,7 +45,9 @@ export default async function handler(req, res) {
     });
     if (!r.ok) throw new Error(`Yahoo ${r.status}`);
     let candles = parseYahoo(await r.json());
-    if (tf === '4h') candles = resample(candles, TF_MS['4h']);
+    // Yahoo ajoute une dernière bougie « en direct » horodatée à la seconde près (ex. 01:47:20) :
+    // on cale chaque bougie sur le début de sa période, ce qui la fusionne avec la bougie en cours.
+    if (tf !== '1d') candles = resample(candles, TF_MS[tf]);
     if (tf === '1m') candles = candles.slice(-1000);
     res.setHeader('Cache-Control', tf === '1m' ? 's-maxage=20, stale-while-revalidate=40' : 's-maxage=60, stale-while-revalidate=120');
     res.status(200).json({ symbol, tf, source: 'Yahoo Finance', candles });

@@ -309,3 +309,13 @@ test('unité de temps 1m : série de démonstration au pas d\'une minute, analys
   const m = multiTimeframe({ '1m': { score: 100, decision: 'BUY' }, '1d': { score: 0, decision: 'NEUTRAL' } });
   assert.ok(m.score > 0 && m.score < 50, 'le 1m pèse peu dans la synthèse');
 });
+
+test('resample fusionne la bougie « en direct » non alignée de Yahoo', () => {
+  const c = [
+    { time: 120, open: 1, high: 2, low: 1, close: 2, volume: 1 },
+    { time: 140, open: 2, high: 3, low: 1.5, close: 2.5, volume: 1 },
+  ];
+  const r = resample(c, TF_MS['1m']);
+  assert.equal(r.length, 1);
+  assert.deepEqual(r[0], { time: 120, open: 1, high: 3, low: 1, close: 2.5, volume: 2 });
+});
