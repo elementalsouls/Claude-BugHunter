@@ -65,3 +65,20 @@ test('le relais sert l\'or Capital.com et retombe sur Yahoo sans identifiants', 
   assert.ok(urls[0].includes('finance.yahoo.com') && urls[0].includes('GC%3DF'));
   Object.assign(process.env, saved);
 });
+
+test('crypto : relais serveur via le miroir Binance quand le navigateur n\'atteint pas Binance', async () => {
+  const urls = [];
+  globalThis.fetch = async (u) => {
+    urls.push(String(u));
+    const rows = Array.from({ length: 3 }, (_, i) => [(1.8e9 + i * 60) * 1000, '100', '101', '99', '100.5', '7']);
+    return new Response(JSON.stringify(rows));
+  };
+  const out = {};
+  const res = { setHeader() {}, status(c) { out.status = c; return this; }, json(j) { out.json = j; } };
+  await handler({ query: { symbol: 'BTCUSDT', tf: '1m' } }, res);
+  assert.equal(out.status, 200);
+  assert.equal(urls[0], 'https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=500');
+  assert.deepEqual(out.json.candles[0], { time: 1.8e9, open: 100, high: 101, low: 99, close: 100.5, volume: 7 });
+  await handler({ query: { symbol: 'PEPEUSDT', tf: '1m' } }, res);
+  assert.equal(out.status, 400);
+});
