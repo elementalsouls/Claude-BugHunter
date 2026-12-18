@@ -264,3 +264,37 @@ test('robot : analyse seulement juste après une clôture de bougie', async () =
   assert.equal(inAnalysisWindow('15m', h + 22 * 60e3), false);
   assert.equal(inAnalysisWindow('4h', h + 2 * 60e3), true);
 });
+
+test('backtest du robot : issues TP1 / TP2 / stop et contraintes du portefeuille', async () => {
+  const { robotPortfolio, robotStats } = await import('../js/robotBacktest.js');
+  const T = (h) => 1_700_000_000 + h * 3600;
+  const c = (market, h0, h1, R, score = 60) => ({ market, entryTime: T(h0), exitTime: T(h1), R, score, tp1Hit: R > 0, tp2Hit: R > 1 });
+  const pf = robotPortfolio([
+    c('A', 0, 5, 2.25), c('A', 2, 4, 1), // A déjà ouvert : ignoré
+    c('B', 1, 3, -1), c('C', 1, 9, 0.75), c('D', 2, 6, 1), // D : 3 marchés déjà ouverts -> ignoré
+    c('D', 6, 8, -1),
+  ], { riskPct: 1, maxOpen: 3 });
+  assert.equal(pf.trades.length, 4);
+  assert.equal(pf.skippedBusy, 1);
+  assert.equal(pf.skippedFull, 1);
+  const st = robotStats(pf);
+  assert.equal(st.trades, 4);
+  assert.equal(st.winRate, 50);
+  // B -1 (risque 1) -> 99 ; A +2,25 -> 101,25 ; D risque 1,0125 x -1 -> 100,2375 ; C +0,75 -> 100,9875
+  assert.ok(Math.abs(pf.finalEquity - 100.9875) < 1e-9);
+});
+
+test('backtest du robot : rejoue les signaux forts sans regarder le futur', async () => {
+  const { robotCandidates } = await import('../js/robotBacktest.js');
+  const candles = []; let p = 100;
+  for (let i = 0; i < 600; i++) { const d = i < 300 ? Math.sin(i / 5) * 0.3 : 0.6 + Math.sin(i) * 0.1; const o = p; p += d; candles.push({ time: i * 3600, open: o, high: Math.max(o, p) + 0.2, low: Math.min(o, p) - 0.2, close: p, volume: 1 }); }
+  const all = robotCandidates(candles, { market: 'X', costPct: 0 });
+  assert.ok(all.length >= 1);
+  for (const t of all) {
+    assert.ok(t.exitTime >= t.entryTime);
+    if (t.side === 'Achat fort') assert.ok(t.stop < t.entry && t.tp1 > t.entry && t.tp2 >= t.tp1);
+  }
+  // causalité : tronquer la fin ne change pas les signaux déjà émis
+  const part = robotCandidates(candles.slice(0, 400), { market: 'X', costPct: 0 });
+  assert.deepEqual(part.map((t) => t.entryTime), all.filter((t) => t.entryTime < 399 * 3600).map((t) => t.entryTime));
+});
