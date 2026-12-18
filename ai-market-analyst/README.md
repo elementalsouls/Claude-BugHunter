@@ -45,6 +45,10 @@ le backtest mesure donc exactement ce que l'application aurait affiché.
 ## Données
 
 - **Crypto** : API publique Binance, appelée depuis le navigateur.
+- **Or en temps réel** : si les identifiants Capital.com sont configurés dans Vercel (`CAPITAL_API_KEY`, `CAPITAL_IDENTIFIER`,
+  `CAPITAL_PASSWORD`), `api/forex.js` sert le prix au comptant « GOLD » de Capital.com (médian bid/ask, toutes unités
+  de temps de 1m à 1d). Lecture seule, session réutilisée, cache 10 s en 1m. Sans identifiants ou en cas d'échec :
+  Yahoo (contrat à terme GC=F, environ 10 minutes de retard).
 - **Forex et or** : fonction serveur `api/forex.js` (relais Yahoo Finance limité aux symboles de l'application), puis en secours
   les taux journaliers de la BCE (Frankfurter, en 1d uniquement).
 - Si aucune source ne répond, une **série simulée** est utilisée. Elle est toujours signalée par une pastille « Démo »,
@@ -180,7 +184,7 @@ js/engine.js          moteur de signaux, régimes, supports/résistances, figure
 js/outcome.js         issue d'un signal ou d'une position (stop / objectifs)
 js/localAnalyst.js    analyste local gratuit (avis et réponses sans IA générative)
 js/app.js             interface : tableau de bord, analyse, scanner, signaux, backtest, alertes, journal, calculateur, assistant
-api/forex.js          relais forex (Yahoo Finance)
+api/forex.js          relais forex (Yahoo Finance ; or en temps réel via Capital.com)
 api/ai.js             analyste IA : Groq, Gemini, OpenRouter, compatible OpenAI, Claude, ou local
 api/autotrade.js      trading automatique Capital.com (signaux forts uniquement)
 api/history.js        historique 1h long (1 à 2 ans) pour le backtest du robot
