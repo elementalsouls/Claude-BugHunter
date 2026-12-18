@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { demoCandles, resample, MARKETS } from '../js/data.js';
+import { demoCandles, resample, MARKETS, TIMEFRAMES, TF_MS } from '../js/data.js';
 import { atr, adx, stochastic } from '../js/indicators.js';
 import { analyze, computeSeries, scoreAt, backtestSignals, tradePlan, multiTimeframe } from '../js/engine.js';
 import { firstTouch, rMultiple } from '../js/outcome.js';
@@ -297,4 +297,15 @@ test('backtest du robot : rejoue les signaux forts sans regarder le futur', asyn
   // causalité : tronquer la fin ne change pas les signaux déjà émis
   const part = robotCandidates(candles.slice(0, 400), { market: 'X', costPct: 0 });
   assert.deepEqual(part.map((t) => t.entryTime), all.filter((t) => t.entryTime < 399 * 3600).map((t) => t.entryTime));
+});
+
+test('unité de temps 1m : série de démonstration au pas d\'une minute, analysable', () => {
+  assert.ok(TIMEFRAMES.includes('1m'));
+  const c = demoCandles('XAUUSD', '1m', 500);
+  assert.equal(c.length, 500);
+  assert.ok(c.every((x, i) => i === 0 || x.time - c[i - 1].time === TF_MS['1m'] / 1000));
+  const r = analyze(c);
+  assert.ok(Number.isFinite(r.score) && r.score >= -100 && r.score <= 100);
+  const m = multiTimeframe({ '1m': { score: 100, decision: 'BUY' }, '1d': { score: 0, decision: 'NEUTRAL' } });
+  assert.ok(m.score > 0 && m.score < 50, 'le 1m pèse peu dans la synthèse');
 });

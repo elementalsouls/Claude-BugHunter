@@ -362,7 +362,7 @@ export function topReasons(res, n = 6) {
 
 /** Synthèse multi-unités de temps : moyenne pondérée vers les unités longues. */
 export function multiTimeframe(byTf) {
-  const w = { '15m': 0.15, '1h': 0.25, '4h': 0.3, '1d': 0.3 };
+  const w = { '1m': 0.05, '15m': 0.15, '1h': 0.25, '4h': 0.3, '1d': 0.3 };
   let sum = 0;
   let tw = 0;
   for (const [tf, r] of Object.entries(byTf)) {
