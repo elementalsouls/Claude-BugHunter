@@ -1,6 +1,7 @@
 // Sources de données de marché (bougies OHLCV).
 //  - Crypto : API publique Binance, appelée directement depuis le navigateur.
-//  - Forex / or : fonction serveur /api/forex (relais Yahoo Finance) ; à défaut,
+//  - Forex / or : fonction serveur /api/forex (Yahoo Finance ; or en temps réel via Capital.com
+//    quand les identifiants sont configurés) ; à défaut,
 //    taux journaliers BCE via Frankfurter ; à défaut, série de démonstration.
 // Aucune clé n'est nécessaire.
 
