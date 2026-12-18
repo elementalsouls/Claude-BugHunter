@@ -193,15 +193,30 @@ async function chatCompletion(pv, model, payload, timeoutMs = FIRST_TRY_MS) {
     e.modelProblem = !e.overloaded && (r.status === 404 || /model/i.test(txt));
     throw e;
   }
-  return JSON.parse(txt).choices?.[0]?.message?.content ?? '';
+  const choice = JSON.parse(txt).choices?.[0] || {};
+  const content = (choice.message?.content ?? '').trim();
+  // Les modèles qui « réfléchissent » (gpt-oss…) comptent leur réflexion dans max_tokens :
+  // une réponse vide signifie que tout le budget y est passé -> on traite comme une saturation
+  // (modèle plus léger, puis fournisseur de secours).
+  if (!content) {
+    const e = new Error(`${pv.name} : réponse vide (${choice.finish_reason || 'raison inconnue'})`);
+    e.overloaded = true;
+    throw e;
+  }
+  if (choice.finish_reason === 'length' && payload.response_format == null) {
+    return `${content}\n\n(Réponse coupée car trop longue : demandez « continue » ou une réponse plus courte.)`;
+  }
+  return content;
 }
 
 async function openAiCompatible(pv, body, context, deadline = Date.now() + TOTAL_BUDGET_MS) {
   const messages = [{ role: 'system', content: SYSTEM }];
-  const payload = { temperature: 0.3, max_tokens: 2000 };
+  const payload = { temperature: 0.3, max_tokens: 4000 };
   // Les modèles Gemini récents réfléchissent longuement par défaut (plus de 40 s mesurées
-  // en production) : on demande une réflexion courte pour rester sous le délai.
-  if (pv.name === 'gemini') payload.reasoning_effort = 'low';
+  // en production) : on demande une réflexion courte pour rester sous le délai. Chez Groq,
+  // gpt-oss consommait sinon tout le budget de jetons en réflexion (réponses vides ou coupées
+  // sur les questions longues). Un modèle qui refuse ce réglage est rappelé sans lui.
+  if (pv.name === 'gemini' || pv.name === 'groq') payload.reasoning_effort = 'low';
   if (body.mode === 'analysis') {
     messages.push({
       role: 'user',
