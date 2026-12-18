@@ -872,7 +872,7 @@ async function sendChat(text) {
     // contexte : analyse du marché choisi sur toutes les unités de temps
     const mtf = {};
     await Promise.all(TIMEFRAMES.map(async (t) => { try { mtf[t] = await analyzeMarket(id, t); } catch { mtf[t] = null; } }));
-    const main = mtf['1h'] || Object.values(mtf).find(Boolean);
+    const main = mtf[$('asTf').value] || mtf['1h'] || Object.values(mtf).find(Boolean);
     const ctx = aiContext({ id, tf: main.tf, data: main.data, res: main.res, mtf });
     const { reply, warning } = await callAi({ mode: 'chat', context: ctx, messages: state.chat.slice(-20) });
     state.chat.push({ role: 'assistant', content: warning ? `${reply}\n\n(${warning})` : reply });
@@ -989,6 +989,8 @@ function init() {
   });
   $('asReset').addEventListener('click', () => { state.chat = []; renderChat(); });
   $('asMarket').addEventListener('change', () => { state.chat = []; renderChat(); });
+  fillSelect($('asTf'), tfOptions, store('asTf', '1h'));
+  $('asTf').addEventListener('change', () => save('asTf', $('asTf').value));
   $('rbKey').value = store('robotKey', '');
   $('rbKeySave').addEventListener('click', () => { save('robotKey', $('rbKey').value.trim()); loadRobot(); });
   $('rbToggle').addEventListener('click', toggleRobot);
