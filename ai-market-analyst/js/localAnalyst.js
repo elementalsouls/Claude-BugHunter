@@ -104,7 +104,7 @@ export function localChat(ctx, question) {
       : 'Pas de plan de trade en cours, donc pas de stop à proposer.');
   }
   if (/objectif|tp\b|cible|take/.test(q)) parts.push(p ? `Objectifs : ${fmt(p.tp1)} (${p.rr1.toFixed(1)} R) puis ${fmt(p.tp2)} (${p.rr2.toFixed(1)} R).` : 'Pas d\'objectif : aucun signal actif.');
-  if (/unit|timeframe|\b(15m|1h|4h|1d)\b|horizon/.test(q)) {
+  if (/unit|timeframe|\b(m1|1m|15m|1h|4h|1d)\b|scalp|horizon/.test(q)) {
     parts.push(`Par unité de temps : ${frames(ctx).map((f) => `${f.tf} ${f.note} (${f.score > 0 ? '+' : ''}${f.score})`).join(' ; ')}. On privilégie le sens des unités longues (4h, 1d).`);
   }
   if (/risque|taille|lot|levier/.test(q)) parts.push(`Risques : ${an.risks.join(' ; ') || 'aucun signalé'}. Pour la taille, risquez 0,5 à 1 % du capital par trade (onglet Calculateur).`);

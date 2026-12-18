@@ -13,7 +13,7 @@ pour 21 marchés, et un **analyste IA** relit cette analyse pour rendre un verdi
 | Onglet | Ce qu'il fait |
 |---|---|
 | **Tableau de bord** | Carte de chaleur du sentiment (score de −100 à +100) des 10 cryptos et 11 paires forex/or, nombre de signaux d'achat/vente, sentiment moyen crypto et forex, meilleures opportunités, plus fortes variations sur 24 h. |
-| **Analyse** | Graphique en chandeliers (EMA 20/50/200, Bollinger, RSI, supports/résistances, stop et objectifs tracés, flèches des signaux passés), verdict et jauge, confiance, régime de marché, plan de trade, synthèse multi-unités de temps (15m, 1h, 4h, 1d), raisons du signal, résumé technique par famille d'indicateurs, niveaux clés, figures de chandeliers. |
+| **Analyse** | Graphique en chandeliers (EMA 20/50/200, Bollinger, RSI, supports/résistances, stop et objectifs tracés, flèches des signaux passés), verdict et jauge, confiance, régime de marché, plan de trade, synthèse multi-unités de temps (1m, 15m, 1h, 4h, 1d), raisons du signal, résumé technique par famille d'indicateurs, niveaux clés, figures de chandeliers. |
 | **Avis de l'IA** | L'IA reçoit l'analyse de toutes les unités de temps et rend un verdict structuré : ACHAT / VENTE / ATTENDRE, conviction, scénarios haussier et baissier, plan, niveaux clés, conditions d'invalidation, risques. |
 | **Scanner** | Tous les marchés sur une unité de temps, triables et filtrables (type, sens, confiance minimale). |
 | **Signaux** | Cartes de signaux prêts à l'emploi (entrée, stop, TP1, TP2, R:R) et **historique** des signaux avec leur issue réelle (TP1/TP2 atteint, stop touché, expiré). |
@@ -142,7 +142,7 @@ les flux de prix ne sont pas identiques.
    | `AUTOTRADE_ENABLED` | `true` pour envoyer les ordres ; sinon simulation (le rapport dit ce qui serait fait) |
    | `RISK_PERCENT` | risque par signal en % du solde (défaut 1, plafonné à 5) |
    | `MAX_OPEN_MARKETS` | nombre maximal de marchés ouverts (défaut 5) |
-   | `TRADE_TIMEFRAME` | `15m`, `1h` (défaut), `4h` ou `1d` |
+   | `TRADE_TIMEFRAME` | `15m`, `1h` (défaut), `4h` ou `1d` (le 1m est réservé à l'analyse : pas d'ordres automatiques en 1m) |
    | `TRADE_MARKETS` | facultatif, ex. `EURUSD,XAUUSD,BTCUSDT` (défaut : les 21 marchés) |
    | `CAPITAL_ACCOUNT_ID` | facultatif, sous-compte à utiliser |
 

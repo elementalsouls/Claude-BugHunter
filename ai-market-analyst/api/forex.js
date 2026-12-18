@@ -6,6 +6,7 @@ import { MARKETS, resample, TF_MS } from '../js/data.js';
 
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/';
 const PARAMS = {
+  '1m': { interval: '1m', range: '2d' }, // les 1000 dernières minutes sont gardées
   '15m': { interval: '15m', range: '5d' },
   '1h': { interval: '60m', range: '1mo' },
   '4h': { interval: '60m', range: '3mo' }, // regroupé en 4h ci-dessous
@@ -45,7 +46,8 @@ export default async function handler(req, res) {
     if (!r.ok) throw new Error(`Yahoo ${r.status}`);
     let candles = parseYahoo(await r.json());
     if (tf === '4h') candles = resample(candles, TF_MS['4h']);
-    res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=120');
+    if (tf === '1m') candles = candles.slice(-1000);
+    res.setHeader('Cache-Control', tf === '1m' ? 's-maxage=20, stale-while-revalidate=40' : 's-maxage=60, stale-while-revalidate=120');
     res.status(200).json({ symbol, tf, source: 'Yahoo Finance', candles });
   } catch (e) {
     res.status(502).json({ error: e.message });

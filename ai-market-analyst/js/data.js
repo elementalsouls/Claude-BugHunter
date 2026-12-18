@@ -28,8 +28,8 @@ export const MARKETS = [
   { id: 'XAUUSD', label: 'XAU/USD', type: 'forex', name: 'Or / Dollar' },
 ];
 
-export const TIMEFRAMES = ['15m', '1h', '4h', '1d'];
-export const TF_MS = { '15m': 15 * 60e3, '1h': 3600e3, '4h': 4 * 3600e3, '1d': 86400e3 };
+export const TIMEFRAMES = ['1m', '15m', '1h', '4h', '1d'];
+export const TF_MS = { '1m': 60e3, '15m': 15 * 60e3, '1h': 3600e3, '4h': 4 * 3600e3, '1d': 86400e3 };
 
 export const market = (id) => MARKETS.find((m) => m.id === id);
 
@@ -47,7 +47,7 @@ function timeout(ms) {
 export async function getCandles(id, tf, { fetchImpl = fetch } = {}) {
   const key = `${id}|${tf}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL) return hit.data;
+  if (hit && Date.now() - hit.at < (tf === '1m' ? 20e3 : TTL)) return hit.data;
   const m = market(id);
   if (!m) throw new Error(`Marché inconnu : ${id}`);
   let data;
@@ -159,13 +159,14 @@ function seeded(seed) {
  * Série simulée cohérente entre unités de temps : une seule marche aléatoire en
  * 15 minutes par marché, générée à rebours depuis maintenant (le prix récent est
  * donc le même quel que soit l'historique demandé), puis regroupée.
+ * Le 1m a sa propre marche (pas d'une minute, volatilité réduite d'autant).
  */
 export function demoCandles(id, tf, n = 500) {
-  const base = 15 * 60;
+  const base = tf === '1m' ? 60 : 15 * 60;
   const ratio = TF_MS[tf] / 1000 / base;
   const total = n * ratio;
   const rnd = seeded([...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7));
-  const vol = id.endsWith('USDT') ? 0.0045 : 0.0009;
+  const vol = (id.endsWith('USDT') ? 0.0045 : 0.0009) * Math.sqrt(base / 900);
   const end = Math.floor(Date.now() / 1000 / base) * base;
   let price = BASE[id] || 100;
   let drift = 0;
@@ -180,7 +181,7 @@ export function demoCandles(id, tf, n = 500) {
     price = open;
   }
   const out = rev.reverse();
-  return tf === '15m' ? out : resample(out, TF_MS[tf]);
+  return tf === '15m' || tf === '1m' ? out : resample(out, TF_MS[tf]);
 }
 
 export function fmtPrice(v, id = '') {
