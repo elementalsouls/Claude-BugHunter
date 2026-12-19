@@ -287,6 +287,13 @@
         <button id="rbToggle" class="btn robot-toggle" disabled>…</button>
         <div id="rbInfo" class="muted small"></div>
       </div>
+      <div class="card robot-card">
+        <h2>Stratégie 55/20 sur l'or (journalier, achat uniquement)</h2>
+        <div id="rbS5520State" class="robot-state">État inconnu</div>
+        <button id="rbS5520Toggle" class="btn robot-toggle" disabled>…</button>
+        <div id="rbS5520Info" class="muted small"></div>
+        <p class="muted small">Indépendante du robot ci-dessus. Vérifiée une fois par heure par cron-job.org : achat de l'or quand la clôture journalière dépasse le plus haut des 55 jours précédents, vente de cette position quand elle passe sous le plus bas des 20 jours précédents. Jamais de vente à découvert. Position sans objectif, avec un stop de protection 3 % sous le plus bas 20 jours, remonté chaque jour. Test sur 20 ans : environ +3,9 %/an, pire baisse −20 % ; le passé ne garantit rien.</p>
+      </div>
       <div class="kpis" id="rbKpis"></div>
       <h2>Positions ouvertes</h2>
       <div class="table-wrap"><table class="table" id="rbPositions"></table></div>

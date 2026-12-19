@@ -1,10 +1,11 @@
 // Fonction serveur Vercel : bouton marche / arrêt du robot et état du compte.
 // GET  /api/robot            -> état du robot, réglages, positions ouvertes
 // POST /api/robot {actif}    -> met le robot en marche (true) ou l'arrête (false)
+// POST /api/robot {strategie5520} -> met en marche / arrête la stratégie 55/20 sur l'or
 // Protégé par l'en-tête  x-robot-key: <CRON_SECRET>  (saisi une fois dans l'application).
 
 import { timingSafeEqual } from 'node:crypto';
-import { readConfig, connect, robotSwitch, setRobot } from './autotrade.js';
+import { readConfig, connect, setRobot, switches, find5520, STRATEGY_SWITCH } from './autotrade.js';
 
 function sameSecret(a, b) {
   const x = Buffer.from(String(a || ''));
@@ -22,18 +23,25 @@ export default async function handler(req, res) {
   const cfg = readConfig();
   try {
     const { cap, sess } = await connect(process.env, cfg);
-    let actif;
     if (req.method === 'POST') {
       const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-      if (typeof body.actif !== 'boolean') return res.status(400).json({ error: '« actif » doit valoir true ou false' });
-      actif = await setRobot(cap, body.actif);
-      console.log(JSON.stringify({ robot: actif ? 'mis en marche' : 'arrêté', at: new Date().toISOString() }));
-    } else {
-      actif = !!(await robotSwitch(cap));
+      if (typeof body.actif === 'boolean') {
+        const on = await setRobot(cap, body.actif);
+        console.log(JSON.stringify({ robot: on ? 'mis en marche' : 'arrêté', at: new Date().toISOString() }));
+      } else if (typeof body.strategie5520 === 'boolean') {
+        const on = await setRobot(cap, body.strategie5520, STRATEGY_SWITCH);
+        console.log(JSON.stringify({ strategie5520: on ? 'mise en marche' : 'arrêtée', at: new Date().toISOString() }));
+      } else {
+        return res.status(400).json({ error: '« actif » ou « strategie5520 » doit valoir true ou false' });
+      }
     }
+    const sw = await switches(cap);
     const { j: pos } = await cap.req('GET', '/positions');
+    const h = find5520(pos.positions);
     return res.status(200).json({
-      actif,
+      actif: sw.robot,
+      strategie5520: { actif: sw.strat5520, exposition: cfg.exposure5520, position: h ? { taille: h.size, entree: h.level, stop: h.stopLevel } : null },
+      telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
       mode: cfg.live ? 'RÉEL' : 'démo',
       ordres: cfg.enabled, // AUTOTRADE_ENABLED : interrupteur général côté Vercel
       risque: cfg.riskPct,

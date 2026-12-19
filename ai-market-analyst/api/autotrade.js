@@ -18,11 +18,22 @@
 //  CAPITAL_ENV=demo|live, CAPITAL_ACCOUNT_ID (facultatif), CRON_SECRET
 //  AUTOTRADE_ENABLED=true, RISK_PERCENT (1), MAX_OPEN_MARKETS (5), TRADE_TIMEFRAME (1h),
 //  TRADE_MARKETS (liste séparée par des virgules, défaut : tous)
+//
+// Stratégie 55/20 sur l'or (journalier, achat uniquement), indépendante du robot 1h :
+//  - interrupteur séparé dans l'application (liste de suivi STRATEGY_SWITCH sur Capital.com) ;
+//  - vérifiée une fois par heure (minute 2) : entrée quand la clôture journalière dépasse le
+//    plus haut des 55 jours précédents, sortie quand elle passe sous le plus bas des 20 jours ;
+//  - position sans objectif, avec un stop de protection 3 % sous le plus bas 20 jours, remonté
+//    chaque jour (jamais descendu) ; c'est ainsi que le robot reconnaît sa position 55/20 ;
+//  - STRAT5520_EXPOSURE (100) : valeur de la position en % du solde (100 = sans levier, comme
+//    dans le test sur 20 ans), plafonnée à 200 ; les ordres suivent aussi AUTOTRADE_ENABLED.
+//  TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (facultatifs) : message à chaque entrée / sortie.
 
 import { MARKETS } from '../js/data.js';
 import {
   EPICS, RESOLUTION, capitalToCandles, closedOnly, newStrongSignal, positionSize, buildOrders, minStopDistance,
 } from '../js/autotrade.js';
+import { breakout5520, decide5520, exposureSize, freshEvent, ENTRY_DAYS, EXIT_DAYS } from '../js/strategy5520.js';
 
 const BASE = { demo: 'https://demo-api-capital.backend-capital.com', live: 'https://api-capital.backend-capital.com' };
 
@@ -37,6 +48,7 @@ export function readConfig(env = process.env) {
     tf,
     markets: MARKETS.filter((m) => EPICS[m.id] && (!wanted.length || wanted.includes(m.id))),
     accountId: env.CAPITAL_ACCOUNT_ID || '',
+    exposure5520: Math.min(Math.max(num(env.STRAT5520_EXPOSURE) || 100, 1), 200),
   };
 }
 
@@ -94,17 +106,112 @@ async function pool(items, n, fn) {
 // liste de suivi nommée ROBOT_SWITCH (visible dans l'application Capital.com) : aucune base de
 // données à créer. Liste présente = robot en marche ; absente = robot arrêté.
 export const ROBOT_SWITCH = 'Robot IA actif';
+export const STRATEGY_SWITCH = 'Strategie 55-20 active';
 
-export async function robotSwitch(cap) {
+export async function switches(cap) {
   const { j } = await cap.req('GET', '/watchlists');
-  return (j.watchlists || []).find((w) => w.name === ROBOT_SWITCH) || null;
+  const names = new Set((j.watchlists || []).map((w) => w.name));
+  return { robot: names.has(ROBOT_SWITCH), strat5520: names.has(STRATEGY_SWITCH), lists: j.watchlists || [] };
 }
 
-export async function setRobot(cap, on) {
-  const w = await robotSwitch(cap);
-  if (on && !w) await cap.req('POST', '/watchlists', { name: ROBOT_SWITCH });
+export async function robotSwitch(cap, name = ROBOT_SWITCH) {
+  const { j } = await cap.req('GET', '/watchlists');
+  return (j.watchlists || []).find((w) => w.name === name) || null;
+}
+
+export async function setRobot(cap, on, name = ROBOT_SWITCH) {
+  const w = await robotSwitch(cap, name);
+  if (on && !w) await cap.req('POST', '/watchlists', { name });
   if (!on && w) await cap.req('DELETE', `/watchlists/${w.id}`);
-  return !!(await robotSwitch(cap));
+  return !!(await robotSwitch(cap, name));
+}
+
+/** Message Telegram (facultatif : TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID dans Vercel). */
+export async function telegram(env, text) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return false;
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+
+/** La stratégie 55/20 est vérifiée une fois par heure, à la minute 2 (appel chaque minute). */
+export const in5520Window = (nowMs = Date.now()) => nowMs % 3600e3 >= 120e3 && nowMs % 3600e3 < 180e3;
+
+/** Position 55/20 tenue : achat sur l'or SANS objectif (le robot 1h pose toujours un objectif). */
+export function find5520(positions) {
+  const p = (positions || []).find((x) => x.market?.epic === EPICS.XAUUSD && x.position?.direction === 'BUY' && !x.position?.profitLevel);
+  return p ? { dealId: p.position.dealId, size: p.position.size, level: p.position.level, stopLevel: p.position.stopLevel } : null;
+}
+
+async function confirm(cap, ref) {
+  const { j } = await cap.req('GET', `/confirms/${ref}`);
+  return j;
+}
+
+/** Exécute la stratégie 55/20 sur l'or. Renvoie le rapport de cette stratégie. */
+export async function run5520(cap, env, cfg, { positions, balance, currency, now = Date.now() }) {
+  const epic = EPICS.XAUUSD;
+  const out = { ordres: cfg.enabled ? 'activés' : 'simulation (AUTOTRADE_ENABLED≠true)', exposition: `${cfg.exposure5520} %` };
+  const fmt = (v) => (Number.isFinite(v) ? v.toFixed(2) : '—');
+  const { j } = await cap.req('GET', `/prices/${epic}?resolution=DAY&max=400`);
+  const st = breakout5520(closedOnly(capitalToCandles(j), '1d', now));
+  const holding = find5520(positions);
+  const d = decide5520(st, holding);
+  Object.assign(out, {
+    etat: st ? (st.pos ? 'investi' : 'hors marché') : 'inconnu', action: d.action,
+    position: holding ? { taille: holding.size, entree: holding.level, stop: holding.stopLevel } : null,
+    niveaux: st ? { derniere_cloture: st.lastClose, entree_si_cloture_au_dessus: st.nextEntry, sortie_si_cloture_sous: st.nextExit } : null,
+  });
+  const fresh = freshEvent(st, now / 1000);
+  if (d.action === 'open' || d.action === 'close') {
+    const { j: md } = await cap.req('GET', `/markets/${epic}`);
+    if (md.snapshot?.marketStatus !== 'TRADEABLE') { out.statut = `en attente : marché ${md.snapshot?.marketStatus}`; return out; }
+    if (!cfg.enabled) {
+      out.statut = 'simulation : ordre non envoyé';
+      if (fresh) await telegram(env, `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : ${d.action === 'open' ? 'ENTRÉE ACHAT' : 'SORTIE'} (simulation, aucun ordre). Clôture ${fmt(fresh.price)}, niveau ${fmt(fresh.level)}.`);
+      return out;
+    }
+    if (d.action === 'close') {
+      const { j: o } = await cap.req('DELETE', `/positions/${holding.dealId}`);
+      const c = await confirm(cap, o.dealReference);
+      out.statut = c.dealStatus === 'ACCEPTED' ? 'position fermée' : `fermeture refusée : ${c.reason || c.dealStatus}`;
+      const pnl = holding.level ? ((c.level || st.lastClose) / holding.level - 1) * 100 : NaN;
+      await telegram(env, c.dealStatus === 'ACCEPTED'
+        ? `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : SORTIE exécutée à ${fmt(c.level)} (clôture sous le plus bas ${EXIT_DAYS} jours). Résultat ${Number.isFinite(pnl) ? `${pnl >= 0 ? '+' : ''}${pnl.toFixed(1)} %` : '—'}.`
+        : `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : la SORTIE a été refusée par Capital.com (${c.reason || c.dealStatus}). Vérifiez votre compte.`);
+      return out;
+    }
+    const rules = md.dealingRules || {};
+    const price = md.snapshot.offer || (md.snapshot.bid + md.snapshot.offer) / 2;
+    const conv = await conversion(cap, md.instrument?.currency, currency);
+    const sz = exposureSize({
+      balance, exposurePct: cfg.exposure5520, price, lotSize: md.instrument?.lotSize || 1, quoteToAccount: conv,
+      step: rules.minSizeIncrement?.value || 0.01, min: rules.minDealSize?.value, max: rules.maxDealSize?.value,
+    });
+    if (!sz.size) { out.statut = `ignoré : ${sz.reason}`; if (fresh) await telegram(env, `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : ENTRÉE non passée (${sz.reason}).`); return out; }
+    const { j: o } = await cap.req('POST', '/positions', { epic, direction: 'BUY', size: sz.size, guaranteedStop: false, stopLevel: d.stop });
+    const c = await confirm(cap, o.dealReference);
+    out.statut = c.dealStatus === 'ACCEPTED' ? 'position ouverte' : `ouverture refusée : ${c.reason || c.dealStatus}`;
+    out.ordre = { taille: sz.size, valeur: +sz.value.toFixed(2), stop: d.stop, niveau: c.level };
+    await telegram(env, c.dealStatus === 'ACCEPTED'
+      ? `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : ENTRÉE ACHAT exécutée à ${fmt(c.level)}, taille ${sz.size} (≈ ${sz.value.toFixed(0)} ${currency}), stop de protection ${fmt(d.stop)}. Sortie si une clôture journalière passe sous ${fmt(st.nextExit)}.`
+      : `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : l'ENTRÉE a été refusée par Capital.com (${c.reason || c.dealStatus}).`);
+    return out;
+  }
+  if (d.action === 'trail' && cfg.enabled) {
+    try {
+      const { j: o } = await cap.req('PUT', `/positions/${holding.dealId}`, { stopLevel: d.stop });
+      const c = await confirm(cap, o.dealReference);
+      out.statut = c.dealStatus === 'ACCEPTED' ? `stop remonté à ${d.stop}` : `stop non modifié : ${c.reason || c.dealStatus}`;
+    } catch (e) { out.statut = `stop non modifié : ${e.message}`; }
+  }
+  return out;
 }
 
 /** Ouvre une session Capital.com (et choisit le sous-compte si CAPITAL_ACCOUNT_ID). */
@@ -147,9 +254,12 @@ export async function run(env = process.env, { force = false, now = Date.now() }
   };
   if (!force && !inAnalysisWindow(cfg.tf, now)) return { ...report, robot: 'en attente de la prochaine clôture de bougie' };
   const { cap, sess } = await connect(env, cfg);
+  const sw = await switches(cap);
+  const do5520 = sw.strat5520 && (force || in5520Window(now));
+  report.strategie5520 = sw.strat5520 ? (do5520 ? {} : 'en marche : vérifiée à la minute 2 de chaque heure') : 'arrêtée';
   // Robot arrêté par le bouton de l'application : rien n'est analysé ni tradé.
-  if (!(await robotSwitch(cap))) return { ...report, robot: 'arrêté (bouton de l\'application)', ordres: 'aucun' };
-  report.robot = 'en marche';
+  if (!sw.robot && !do5520) return { ...report, robot: 'arrêté (bouton de l\'application)', ordres: sw.strat5520 ? report.ordres : 'aucun' };
+  report.robot = sw.robot ? 'en marche' : 'arrêté (bouton de l\'application)';
   const { j: accs } = await cap.req('GET', '/accounts');
   const acc = (accs.accounts || []).find((a) => a.accountId === (cfg.accountId || sess.currentAccountId)) || accs.accounts?.[0];
   const balance = acc?.balance?.balance ?? sess.accountInfo?.balance;
@@ -160,9 +270,23 @@ export async function run(env = process.env, { force = false, now = Date.now() }
   const openEpics = new Set((pos.positions || []).map((p) => p.market?.epic));
   report.marches_ouverts = [...openEpics];
 
+  // 0. Stratégie 55/20 sur l'or (avant le robot 1h, qui ne trade pas un marché déjà ouvert)
+  if (do5520) {
+    try {
+      report.strategie5520 = await run5520(cap, env, cfg, { positions: pos.positions, balance, currency, now });
+      if (find5520(pos.positions) || report.strategie5520.statut === 'position ouverte') openEpics.add(EPICS.XAUUSD);
+    } catch (e) {
+      report.strategie5520 = { erreur: e.message };
+      report.erreurs.push(`Stratégie 55/20 : ${e.message}`);
+    }
+  }
+  if (!sw.robot) return report;
+
   // 1. Signaux sur bougies closes
   // Un marché à la fois, espacés de 150 ms : sous la limite de Capital.com (429 sinon).
-  const signals = (await pool(cfg.markets, 1, async (m) => {
+  // Stratégie 55/20 en marche : l'or lui est réservé, le robot 1h ne le trade plus.
+  const markets = sw.strat5520 ? cfg.markets.filter((m) => m.id !== 'XAUUSD') : cfg.markets;
+  const signals = (await pool(markets, 1, async (m) => {
     const epic = EPICS[m.id];
     await sleep(150);
     try {
