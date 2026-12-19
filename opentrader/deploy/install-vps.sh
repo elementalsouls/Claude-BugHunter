@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Installe OpenTrader sur une VM Ubuntu (ex. Oracle Cloud « Always Free ») et le lance en permanence.
 # Usage (sur la VM) :
-#   curl -fsSL https://raw.githubusercontent.com/visoraaiapp-rgb/Claude-BugHunter/claude/charming-ritchie-f4sfh3/opentrader/deploy/install-vps.sh | sudo bash -s -- 'MotDePasseAdminRobuste'
+#   curl -fsSL https://raw.githubusercontent.com/visoraaiapp-rgb/Claude-BugHunter/main/opentrader/deploy/install-vps.sh | sudo bash -s -- 'MotDePasseAdminRobuste'
 set -euo pipefail
 PASS="${1:?Donnez le mot de passe admin en argument}"
-BRANCH="${BRANCH:-claude/charming-ritchie-f4sfh3}"
+BRANCH="${BRANCH:-main}"
 REPO="https://github.com/visoraaiapp-rgb/Claude-BugHunter.git"
 DIR=/opt/opentrader-src
 

@@ -17,7 +17,7 @@ Render, Koyeb ou Hugging Face sont gratuits mais **mettent l'application en veil
 3. *Networking → Virtual Cloud Network → Security List* : ajoutez une règle d'entrée **TCP 8000** depuis `0.0.0.0/0` (ou uniquement votre IP, plus sûr).
 4. Connectez-vous : `ssh ubuntu@<IP_PUBLIQUE>` puis lancez :
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/visoraaiapp-rgb/Claude-BugHunter/claude/charming-ritchie-f4sfh3/opentrader/deploy/install-vps.sh | sudo bash -s -- 'MotDePasseAdminRobuste'
+   curl -fsSL https://raw.githubusercontent.com/visoraaiapp-rgb/Claude-BugHunter/main/opentrader/deploy/install-vps.sh | sudo bash -s -- 'MotDePasseAdminRobuste'
    ```
 5. Ouvrez `http://<IP_PUBLIQUE>:8000` (le premier build prend 5 à 10 min).
 
