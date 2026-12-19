@@ -1,7 +1,5 @@
 **/node_modules
-.git
-*.md
-.next
-.dist
+app/dist
+opentrader_data
 .env
-.moon/cache
+*.db
