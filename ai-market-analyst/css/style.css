@@ -60,6 +60,8 @@ input[type="number"] { width: 110px; }
 .btn:disabled { opacity: .5; cursor: wait; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+.card.inner { margin: 12px 0; background: transparent; }
+.card.inner h3 { margin: 0 0 6px; font-size: 15px; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; margin-top: 12px; }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; margin-top: 12px; }
 
