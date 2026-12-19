@@ -348,3 +348,51 @@ test('cron : withTimeout rend la main à l\'échéance', async () => {
   assert.equal(await withTimeout(new Promise(() => {}), 20, 'trop tard'), 'trop tard');
   assert.equal(await withTimeout(Promise.resolve('ok'), 1000, 'x'), 'ok');
 });
+
+test('hlFills : fenêtre courte lue par période (pas les 2 000 dernières), pages si besoin', async () => {
+  const { hlFills } = await import('../js/smartmoney.js');
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  const t0 = Date.now() - 120e3;
+  const fill = (i, time) => ({ hash: `h${i}`, tid: i, time, coin: 'BTC', px: '1', sz: '1', side: 'B', dir: 'Open Long' });
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    const rows = body.startTime === t0
+      ? Array.from({ length: 2000 }, (_, i) => fill(i, t0 + i)) // page pleine : il en reste
+      : [fill(1999, t0 + 1999), fill(5000, t0 + 5000)];
+    return new Response(JSON.stringify(rows), { status: 200 });
+  };
+  try {
+    const f = await hlFills('0xabc', t0);
+    assert.ok(calls.every((c) => c.type === 'userFillsByTime'));
+    assert.equal(calls.length, 2);
+    assert.equal(f.length, 2001); // doublon de la milliseconde charnière écarté
+    assert.equal(f[0].time, t0 + 5000); // la plus récente est bien là
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('cron : nombre de passages limité par le budget Hyperliquid', async () => {
+  const { hlPasses } = await import('../api/cron.js');
+  const leaders = (n) => Array.from({ length: n }, (_, i) => `0x${String(i).padStart(40, '1')}`);
+  const cfg = (n, wallets = 0) => ({ copy: { enabled: true, leaders: leaders(n), markets: { BTC: 'BTCUSD' }, stopsMode: 'leader' }, alerts: { wallets: Array.from({ length: wallets }, () => ({ platform: 'hyperliquid' })) } });
+  assert.equal(hlPasses(cfg(2)), 3);
+  assert.equal(hlPasses(cfg(14)), 1); // 14 leaders avec TP/SL : un seul passage par minute
+  assert.equal(hlPasses(cfg(30, 40)), 1); // jamais moins d'un passage
+});
+
+test('runCopy : historique d\'un leader en 429 → ses positions restent copiées, aucune clôture', async () => {
+  const log = [];
+  const r = await runCopy({ copy: copyCfg({ dryRun: false }) }, {
+    env: ENV, now,
+    deps: {
+      ...deps(log),
+      hlFills: async () => { throw new Error('Hyperliquid a refusé la requête (429).'); },
+    },
+  });
+  assert.notEqual(r.status, 'erreur');
+  assert.match(r.diag.leaderErrors[0].error, /historique illisible/);
+  assert.ok(!log.some((l) => l[0] === 'close'));
+});

@@ -11,7 +11,7 @@ import {
 import { simulateCopy, copyScore, DEFAULT_COSTS } from './copysim.js';
 
 /** Affichée en bas de page : permet de vérifier que la dernière version est chargée. */
-const APP_VERSION = '2026-12-16c · délai cron-job.org respecté';
+const APP_VERSION = '2026-12-19 · limite de débit Hyperliquid respectée';
 
 // ================================================================= utilitaires
 
@@ -1608,7 +1608,10 @@ async function diagnose() {
   try {
     const pv = await serverCall('api/cron', { copy: { ...settings, enabled: true }, execute: false });
     const c = pv.copy || {};
-    if (pv.error || c.error) add('bad', 'Le serveur refuse la passe de copy-trading.', esc(pv.error || c.error));
+    const perr = pv.error || c.error;
+    if (perr && /\(429\)|trop lente/.test(perr)) {
+      add('warn', 'Hyperliquid limite temporairement le débit du serveur.', `${esc(perr)} La tâche automatique réessaie à la minute suivante ; relance le diagnostic dans 1 à 2 minutes.`);
+    } else if (perr) add('bad', 'Le serveur refuse la passe de copy-trading.', esc(perr));
     const d = c.diag;
     if (d?.leaderErrors?.length) add('warn', `${d.leaderErrors.length} leader(s) illisible(s) sur Hyperliquid pendant ce test.`, 'Pendant un passage où un leader est illisible, aucune position n\'est fermée par précaution.');
     if (d) {

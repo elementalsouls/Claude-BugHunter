@@ -10,8 +10,9 @@
 //   POST { copy, execute: true }   exécution (simulation, démo ou réel selon le mode)
 
 import {
-  checkAuth, loadConfig, parseConfig, runAlerts, runCopy, telegram, describeAction, manualCopy,
+  checkAuth, loadConfig, parseConfig, runAlerts, runCopy, telegram, describeAction, manualCopy, normalizeCopy,
 } from '../lib/server.js';
+import { hlPassWeight } from '../js/smartmoney.js';
 
 function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
@@ -60,6 +61,16 @@ export function summarize(report) {
 const HARD_MS = 25000;
 
 /** Résultat de la promesse, ou `fallback` si elle n'a pas abouti à temps. */
+const HL_BUDGET = 800; // points Hyperliquid par minute qu'on s'autorise (sur 1 200)
+
+/** Nombre de passages de copie qui tiennent dans le budget Hyperliquid de la minute. */
+export function hlPasses(cfg, manual = false) {
+  const alerts = manual ? 0 : (cfg.alerts?.wallets || []).filter((w) => w.platform !== 'polymarket').length * 21;
+  const pass = hlPassWeight(normalizeCopy(cfg.copy || {}));
+  if (!pass) return 3;
+  return Math.max(1, Math.min(3, Math.floor((HL_BUDGET - alerts) / pass)));
+}
+
 export function withTimeout(promise, ms, fallback) {
   let timer;
   return Promise.race([
@@ -104,7 +115,11 @@ export default async function handler(req, res) {
     const alertsP = manual ? Promise.resolve([])
       : withTimeout(runAlerts(cfg, { deadline: t0 + 12000 }), 12500, []).catch(() => []);
 
-    const passes = scheduled ? Math.min(3, Math.max(1, Math.floor(+cfg.copy?.passes || 1))) : 1;
+    // limite de débit Hyperliquid (1 200 points / minute / IP, IP Vercel partagée) : on garde
+    // une marge et on réduit le nombre de passages si les leaders et alertes coûtent trop
+    const wanted = scheduled ? Math.min(3, Math.max(1, Math.floor(+cfg.copy?.passes || 1))) : 1;
+    const passes = Math.min(wanted, hlPasses(cfg, manual));
+    report.hlWeight = { passes, wanted };
     let last = 0;
     const remind = manual || new Date().getUTCMinutes() % 30 === 0;
     report.passes = [];
