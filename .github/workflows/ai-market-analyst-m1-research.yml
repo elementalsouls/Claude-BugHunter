@@ -4,9 +4,6 @@
 name: ai-market-analyst M1 research
 
 on:
-  push:
-    branches: [claude/lucid-einstein-uomerf]
-    paths: ['ai-market-analyst/research/m1/**', '.github/workflows/ai-market-analyst-m1-research.yml']
   pull_request:
     paths: ['ai-market-analyst/research/m1/**', '.github/workflows/ai-market-analyst-m1-research.yml']
   workflow_dispatch:

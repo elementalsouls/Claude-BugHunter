@@ -31,3 +31,21 @@ Coûts : or 0,30 $, EUR/USD 0,7 pip aller-retour. Détail complet : `rapport-com
 - Les 4 configurations rentables les deux années gagnent +0,01 à +0,08 R par trade avec t < 1 :
   statistiquement indiscernable du hasard (avec 144 essais, quelques succès sont attendus par chance).
 - Conclusion : aucune stratégie de scalping M1 robuste n'a été trouvée, sur aucun des 4 marchés.
+
+## 15 minutes, séance de Londres, 5 ans (or, EUR/USD)
+
+Réglages choisis sur déc. 2021 → nov. 2024 (3 ans), vérifiés sur déc. 2024 → nov. 2026 (2 ans).
+96 configurations par marché, entrées uniquement pendant la séance de Londres. Détail : `rapport-m15-londres.txt`.
+
+| | XAU/USD | EUR/USD |
+|---|---|---|
+| Rentables après coûts, période 1 (3 ans) | 0 / 96 | 1 / 96 |
+| Rentables après coûts, période 2 (2 ans) | 18 / 96 | 4 / 96 |
+| Rentables les 2 périodes | 0 | 1 |
+| Robustes (2 périodes, t > 2) | 0 | 0 |
+
+- Or : rien n'est rentable sur les 3 premières années ; les gains de la période 2 (cassure du range
+  asiatique) suivent la forte hausse de l'or en 2025-2026 et ne sont pas confirmés sur la période 1.
+- EUR/USD : une seule configuration positive les deux périodes (cassure du range asiatique, +0,004 R puis
+  +0,023 R par trade, t < 1) : indiscernable du hasard. La cassure du range d'ouverture de Londres repérée
+  en M1 ne tient pas sur 5 ans.
