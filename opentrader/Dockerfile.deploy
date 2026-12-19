@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
  && npm install -g pnpm@10.12.1
 WORKDIR /app
 COPY . .
-RUN pnpm install --frozen-lockfile --config.engine-strict=false && (cd app && pnpm exec tsup)
+RUN pnpm install --config.engine-strict=false && (cd app && pnpm exec tsup)
 ENV HOST=0.0.0.0 PORT=8000 DATABASE_URL=file:/app/data/dev.db NODE_ENV=production
 EXPOSE 8000
 VOLUME /app/data

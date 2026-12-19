@@ -7,7 +7,7 @@ COPY . .
 # Bascule Prisma de SQLite vers PostgreSQL (le dépôt garde SQLite par défaut pour l'usage local / VM)
 RUN sed -i 's/provider = "sqlite"/provider = "postgresql"/; s/binaryTargets = \["native", "linux-musl-arm64-openssl-3.0.x"\]/binaryTargets = ["native", "debian-openssl-3.0.x"]/' packages/prisma/src/schema.prisma \
  && grep -q 'provider = "postgresql"' packages/prisma/src/schema.prisma \
- && pnpm install --frozen-lockfile --config.engine-strict=false \
+ && pnpm install --config.engine-strict=false \
  && (cd app && pnpm exec tsup)
 ENV HOST=0.0.0.0 PORT=10000 NODE_ENV=production
 EXPOSE 10000
