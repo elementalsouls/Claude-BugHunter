@@ -165,7 +165,7 @@ les flux de prix ne sont pas identiques.
    forme d'une liste de suivi nommée « Robot IA actif » (la supprimer arrête aussi le robot). `AUTOTRADE_ENABLED`
    reste l'interrupteur général : à `false`, aucun ordre n'est envoyé même si le robot est en marche.
 5. Stratégie 55/20 sur l'or (journalier, achat uniquement) : second bouton de l'onglet **Robot**, indépendant du
-   premier (liste de suivi « Strategie 55-20 active »). Vérifiée à la minute 2 de chaque heure : achat quand la
+   premier (liste de suivi « Strategie 5520 »). Vérifiée à la minute 2 de chaque heure : achat quand la
    clôture journalière dépasse le plus haut des 55 jours précédents, fermeture de cette position quand elle passe
    sous le plus bas des 20 jours précédents. Position sans objectif, avec un stop de protection 3 % sous le plus bas
    20 jours, remonté chaque jour (jamais descendu) : c'est ainsi que le robot reconnaît sa position (n'ouvrez pas à la
