@@ -9,7 +9,7 @@ for sym in BTCUSDT ETHUSDT; do
   : > "../$sym.csv"
   for ym in $(months); do
     f="$sym-1m-$ym"
-    curl -sfL --retry 3 -o "$f.zip" "https://data.binance.vision/data/spot/monthly/klines/$sym/1m/$f.zip" && unzip -oq "$f.zip" && cat "$f.csv" >> "../$sym.csv" || echo "manquant : $f"
+    curl -sfL --retry 3 -o "$f.zip" "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/spot/monthly/klines/$sym/1m/$f.zip" && unzip -oq "$f.zip" && cat "$f.csv" >> "../$sym.csv" || echo "manquant : $f"
     rm -f "$f.zip" "$f.csv"
   done
   echo "$sym : $(wc -l < "../$sym.csv") lignes"
