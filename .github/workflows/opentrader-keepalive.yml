@@ -1,0 +1,24 @@
+name: opentrader-keepalive
+
+# L'offre gratuite de Render met le service en veille après 15 min sans visite,
+# ce qui arrête les bots. Ce workflow visite l'application toutes les 5 minutes.
+# Adresse modifiable via la variable de dépôt OPENTRADER_URL.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Visite de l'application
+        env:
+          URL: ${{ vars.OPENTRADER_URL || 'https://opentrader-bughunter.onrender.com' }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 --retry 2 "$URL/" || true)
+          echo "HTTP $code pour $URL"

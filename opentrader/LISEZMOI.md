@@ -21,5 +21,12 @@ node app/bin/opentrader.mjs up      # puis http://localhost:8000
 ```
 La base SQLite et le mot de passe sont stockés dans `~/.opentrader/`.
 
+## Hébergement gratuit
+- **Render + Supabase** (le plus simple, depuis un téléphone) : `deploy/RENDER.md`
+- VM (Oracle Cloud / Google Cloud) : `deploy/DEPLOIEMENT.md`
+
+L'interface utilise désormais l'adresse du site qui l'affiche pour joindre l'API
+(correctif de `app/frontend/assets/index-DTKnr6h1.js`, qui visait `http://localhost:8000`).
+
 ⚠️ Le trading réel engage de l'argent réel : commencez en paper trading.
 Voir `README.md` (original, en anglais) pour la CLI et le backtesting.
