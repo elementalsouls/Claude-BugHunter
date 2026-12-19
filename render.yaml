@@ -1,0 +1,21 @@
+# Blueprint Render : déploie OpenTrader (dossier opentrader/) sur l'offre gratuite.
+# Lien de déploiement : https://render.com/deploy?repo=https://github.com/visoraaiapp-rgb/Claude-BugHunter
+services:
+  - type: web
+    name: opentrader-bughunter
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./opentrader/Dockerfile.render
+    dockerContext: ./opentrader
+    healthCheckPath: /
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - opentrader/**
+    envVars:
+      - key: DATABASE_URL
+        sync: false # à coller au déploiement (chaîne PostgreSQL Supabase)
+      - key: ADMIN_PASSWORD
+        sync: false # mot de passe de l'interface, à choisir au déploiement
