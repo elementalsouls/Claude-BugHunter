@@ -1064,7 +1064,7 @@ function renderRobot(st, err) {
   const state = $('rbState'); const btn = $('rbToggle');
   $('rbKeyCard').hidden = !!st && !err;
   if (err || !st) {
-    state.className = 'robot-state'; state.textContent = err ? `⚠ ${err}` : 'État inconnu';
+    state.className = `robot-state${err ? ' error' : ''}`; state.textContent = err ? `⚠ ${err}` : 'État inconnu';
     btn.disabled = true; btn.className = 'btn robot-toggle'; btn.textContent = '…';
     $('rbKeyCard').hidden = false;
     return;
@@ -1125,7 +1125,14 @@ async function toggle5520() {
     : 'Arrêter la stratégie 55/20 ? Aucun nouvel ordre ne sera passé ; une position 55/20 déjà ouverte reste en place avec son stop de protection.';
   if (!confirm(msg)) return;
   $('rbS5520Toggle').disabled = true;
-  try { renderRobot(await robotApi('POST', { strategie5520: on })); } catch (e) { renderRobot(null, e.message); }
+  try {
+    renderRobot(await robotApi('POST', { strategie5520: on }));
+  } catch (e) {
+    // L'erreur s'affiche dans le bloc 55/20, l'état du robot 1h est rechargé normalement.
+    await loadRobot();
+    $('rbS5520State').className = 'robot-state error';
+    $('rbS5520State').textContent = `⚠ ${e.message}`;
+  }
 }
 
 // --- Backtest du robot (règles exactes, 21 marchés, 1h) ---

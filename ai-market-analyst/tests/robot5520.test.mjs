@@ -14,7 +14,7 @@ function prices(closes) {
   }) };
 }
 
-function fakeCapital({ closes, positions = [], watchlists = ['Strategie 55-20 active'] }) {
+function fakeCapital({ closes, positions = [], watchlists = ['Strategie 5520'] }) {
   const calls = [];
   const fetchImpl = async (url, opt = {}) => {
     const u = new URL(url); const m = opt.method || 'GET'; const path = u.pathname.replace('/api/v1', '');
@@ -22,6 +22,12 @@ function fakeCapital({ closes, positions = [], watchlists = ['Strategie 55-20 ac
     const json = (j, h = {}) => new Response(JSON.stringify(j), { status: 200, headers: h });
     if (u.host === 'api.telegram.org') return json({ ok: true });
     if (path === '/session' && m === 'POST') return json({ currentAccountId: 'A', currencyIsoCode: 'USD', accountInfo: { balance: 10000 } }, { cst: 'c', 'x-security-token': 't' });
+    if (path === '/watchlists' && m === 'POST') {
+      const name = JSON.parse(opt.body).name;
+      if (name.length > 20) return new Response(JSON.stringify({ errorCode: 'error.size.createwatchlistrequest.name' }), { status: 400 });
+      watchlists.push(name);
+      return json({ watchlistId: 'w' });
+    }
     if (path === '/watchlists') return json({ watchlists: watchlists.map((name, i) => ({ id: String(i), name })) });
     if (path === '/accounts') return json({ accounts: [{ accountId: 'A', currency: 'USD', balance: { balance: 10000 } }] });
     if (path === '/positions' && m === 'GET') return json({ positions });
@@ -37,6 +43,14 @@ function fakeCapital({ closes, positions = [], watchlists = ['Strategie 55-20 ac
 async function withFetch(f, fn) { const old = globalThis.fetch; globalThis.fetch = f; try { return await fn(); } finally { globalThis.fetch = old; } }
 const ENV = { CAPITAL_API_KEY: 'k', CAPITAL_IDENTIFIER: 'i', CAPITAL_PASSWORD: 'p', AUTOTRADE_ENABLED: 'true', TELEGRAM_BOT_TOKEN: 'b', TELEGRAM_CHAT_ID: '1' };
 const BREAKOUT = [...Array(80).fill(3900), 4000]; // dernière clôture au-dessus du plus haut 55 jours
+
+test('interrupteur 55/20 : nom accepté par Capital.com (court) et mise en marche', async () => {
+  const { setRobot, STRATEGY_SWITCH, ROBOT_SWITCH, Capital } = await import('../api/autotrade.js');
+  assert.ok(STRATEGY_SWITCH.length <= ROBOT_SWITCH.length);
+  const f = fakeCapital({ closes: BREAKOUT, watchlists: [] });
+  const on = await withFetch(f.fetchImpl, () => setRobot(new Capital('https://x'), true, STRATEGY_SWITCH));
+  assert.equal(on, true);
+});
 
 test('fenêtre 55/20 : minute 2 de chaque heure', () => {
   assert.equal(in5520Window(NOW), true);
@@ -93,7 +107,7 @@ test('robot 55/20 : en dehors de la minute 2, pas de vérification', async () =>
 });
 
 test('robot 55/20 en marche : le robot 1h ne trade plus l\'or', async () => {
-  const f = fakeCapital({ closes: BREAKOUT, watchlists: ['Robot IA actif', 'Strategie 55-20 active'] });
+  const f = fakeCapital({ closes: BREAKOUT, watchlists: ['Robot IA actif', 'Strategie 5520'] });
   await withFetch(f.fetchImpl, () => run({ ...ENV, TRADE_MARKETS: 'XAUUSD' }, { now: NOW + 120e3 }));
   assert.ok(!f.calls.some((c) => c.path.startsWith('/prices/GOLD')));
   const g = fakeCapital({ closes: BREAKOUT, watchlists: ['Robot IA actif'] });

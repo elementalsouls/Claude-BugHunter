@@ -163,7 +163,8 @@ img, canvas, svg { max-width: 100%; }
 
 /* Robot */
 .robot-card { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 22px 14px; }
-.robot-state { font-size: 20px; font-weight: 700; }
+.robot-state { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.robot-state.error { font-size: 14px; font-weight: 600; color: var(--sell-text); }
 .robot-state.on { color: var(--buy-text); }
 .robot-state.off { color: var(--sell-text); }
 .robot-toggle { font-size: 18px; font-weight: 700; padding: 14px 28px; border-radius: 999px; min-width: 240px; }

@@ -106,7 +106,9 @@ async function pool(items, n, fn) {
 // liste de suivi nommée ROBOT_SWITCH (visible dans l'application Capital.com) : aucune base de
 // données à créer. Liste présente = robot en marche ; absente = robot arrêté.
 export const ROBOT_SWITCH = 'Robot IA actif';
-export const STRATEGY_SWITCH = 'Strategie 55-20 active';
+// Capital.com refuse les noms de liste de suivi trop longs (« error.size.createwatchlistrequest.name ») :
+// rester court (14 caractères, comme ROBOT_SWITCH).
+export const STRATEGY_SWITCH = 'Strategie 5520';
 
 export async function switches(cap) {
   const { j } = await cap.req('GET', '/watchlists');
