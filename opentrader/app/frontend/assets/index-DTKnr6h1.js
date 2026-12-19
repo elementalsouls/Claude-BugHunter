@@ -25910,7 +25910,7 @@ function Gre() {
 }
 const Ure = Object.keys(k6),
   Wre = Tu({
-    shape: Tu({ code: vc(), message: Gv(), data: Tu({ code: vH(Ure), httpStatus: vc(), path: Gv(), stack: Gv() }) }),
+    shape: Tu({ code: vc(), message: Gv(), data: Tu({ code: vH(Ure), httpStatus: vc(), path: Gv().optional(), stack: Gv().optional() }) }),
   });
 function yA(c) {
   return Wre.safeParse(c).success;
@@ -35761,7 +35761,7 @@ const G8 = Oi(
       s = Pm(c.data, "httpStatus"),
       i = Pm(c.data, "code");
     return b8(c)
-      ? P.jsx("div", { children: "Unauthorized. Redirecting to login page..." })
+      ? (hue() || setTimeout(() => { window.location.hash = "#" + Js("login"); window.location.reload(); }, 300), P.jsx("div", { children: "Unauthorized. Redirecting to login page..." }))
       : P.jsxs(nr, {
           children: [
             P.jsx(Ct, { level: "h2", children: i }),
