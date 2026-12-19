@@ -416,15 +416,19 @@ export async function runCopy(cfg, { env = process.env, now = Date.now(), forceD
   }));
   async function readLeader(addr) {
       const since = now - Math.max(copy.freshMinutes, copy.closeWindowMin || 3, 5) * 60e3;
+      let fillsErr = null;
       const [main, lf, ...dexStates] = await Promise.all([
         lim(() => getState(addr, '')),
-        lim(() => getFills(addr, since)),
+        // historique illisible (ex. limite de débit 429) : les positions du leader restent
+        // copiables, mais aucune de ses clôtures n'est appliquée pendant ce passage
+        lim(() => getFills(addr, since)).catch((e) => { fillsErr = e; return []; }),
         ...dexes.map((d) => lim(() => getState(addr, d)).catch((e) => ({ failed: `${d} : ${e.message}` }))),
       ]);
       // une plateforme HIP-3 illisible : ses positions manquent, donc aucune clôture pour ce
       // leader pendant ce passage, mais ses autres signaux sont copiés normalement
       const failed = dexStates.filter((st) => st.failed).map((st) => st.failed);
       if (failed.length) leaderErrors.push({ leader: addr, partial: true, error: failed.join(' ; ') });
+      if (fillsErr) leaderErrors.push({ leader: addr, error: `historique illisible (${fillsErr.message})` });
       const states = [main, ...dexStates.filter((st) => !st.failed)];
       const account = states.reduce((a, st) => a + (+st.accountValue || 0), 0);
       let positions = states.flatMap((st) => st.positions || []).map((p) => ({ ...p, leader: addr, account }));

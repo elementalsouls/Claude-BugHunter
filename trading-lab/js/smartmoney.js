@@ -158,16 +158,37 @@ export function leaderStops(position, orders) {
 }
 
 export async function hlFills(address, startTime) {
-  // userFills renvoie les 2000 exécutions les PLUS RÉCENTES : un leader très actif en fait
-  // plus que ça en quelques minutes, et userFillsByTime (qui part de startTime) manquerait
-  // alors justement les dernières, celles qui déclenchent la copie.
-  // Pour un historique long (journal sur plusieurs jours), on lit par période.
-  const long = startTime && Date.now() - startTime > 3600e3;
-  const rows = await hlPost(long
-    ? { type: 'userFillsByTime', user: address, startTime, aggregateByTime: true }
-    : { type: 'userFills', user: address, aggregateByTime: true });
-  const all = (Array.isArray(rows) ? rows : []).map(normalizeHlFill);
-  return (startTime ? all.filter((f) => f.time >= startTime) : all).sort((a, b) => b.time - a.time);
+  // Coût Hyperliquid : 20 points + 1 par tranche de 20 exécutions renvoyées, sur 1 200 par
+  // minute et par IP (partagée sur Vercel). `userFills` renvoie toujours les 2 000 dernières
+  // (≈ 120 points par leader) : 14 leaders lus 3 fois par minute dépassaient la limite (429).
+  // On lit donc seulement la période utile avec `userFillsByTime`, page par page si un leader
+  // très actif dépasse 2 000 exécutions dans la fenêtre (les plus récentes ne sont pas perdues).
+  if (!startTime) {
+    const rows = await hlPost({ type: 'userFills', user: address, aggregateByTime: true });
+    return (Array.isArray(rows) ? rows : []).map(normalizeHlFill).sort((a, b) => b.time - a.time);
+  }
+  const seen = new Map();
+  let from = startTime;
+  // historique long (journal, diagnostic sur 7 jours) : une seule page, comme avant
+  const pages = Date.now() - startTime > 3600e3 ? 1 : 5;
+  for (let page = 0; page < pages; page++) {
+    const rows = await hlPost({ type: 'userFillsByTime', user: address, startTime: from, aggregateByTime: true });
+    const list = Array.isArray(rows) ? rows : [];
+    for (const r of list) { const f = normalizeHlFill(r); seen.set(f.id, f); }
+    if (list.length < 2000) break;
+    const lastT = Math.max(...list.map((r) => +r.time || 0));
+    if (!(lastT > from)) break;
+    from = lastT; // la même milliseconde est relue : les doublons sont écartés par identifiant
+  }
+  return [...seen.values()].filter((f) => f.time >= startTime).sort((a, b) => b.time - a.time);
+}
+
+/** Coût Hyperliquid estimé d'un passage de copy-trading (points de limite de débit). */
+export function hlPassWeight(copy) {
+  const leaders = (copy?.leaders || []).length;
+  const dexes = new Set(Object.keys(copy?.markets || {}).filter((c) => c.includes(':')).map((c) => c.split(':')[0])).size;
+  const perLeader = 2 * (1 + dexes) + 21 + (copy?.stopsMode === 'leader' ? 20 : 0);
+  return leaders * perLeader;
 }
 
 export function normalizeHlFill(f) {
