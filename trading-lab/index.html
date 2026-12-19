@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Trading Lab</title>
+  <meta name="description" content="Backtesting de stratégies, suivi des portefeuilles smart money (Hyperliquid, Polymarket), alertes et copy-trading.">
+  <meta name="theme-color" content="#05070d" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Trading Lab">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <script>
+    // thème appliqué avant l'affichage pour éviter un flash
+    try { const t = localStorage.getItem('tl.theme'); if (t === '"light"' || t === '"dark"') document.documentElement.dataset.theme = JSON.parse(t); } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"><div class="bg-grid"></div><div class="bg-glow g1"></div><div class="bg-glow g2"></div></div>
+<header class="top">
+  <div class="brand">
+    <img src="icons/icon.svg" alt="" width="30" height="30">
+    <span>Trading<b>Lab</b></span>
+  </div>
+  <nav class="tabs" role="tablist">
+    <span class="tab-ink" aria-hidden="true"></span>
+    <button role="tab" data-tab="backtest" aria-selected="true">Backtest</button>
+    <button role="tab" data-tab="smart" aria-selected="false">Smart money</button>
+    <button role="tab" data-tab="watch" aria-selected="false">Surveillance <span id="watch-badge" class="badge" hidden></span></button>
+    <button role="tab" data-tab="copy" aria-selected="false">Copy-trading</button>
+  </nav>
+  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Changer de thème" title="Thème">
+    <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+    <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+    <svg class="i-auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" class="fill"/></svg>
+  </button>
+</header>
+
+<main>
+<!-- ================================================================ BACKTEST -->
+<section id="tab-backtest" class="tab" role="tabpanel">
+  <div class="layout">
+    <aside class="side">
+      <div class="card">
+        <h2>Données</h2>
+        <label>Source
+          <select id="bt-source">
+            <option value="hyperliquid">Hyperliquid (perps)</option>
+            <option value="binance">Binance (spot)</option>
+            <option value="csv">Fichier CSV</option>
+            <option value="demo">Démo hors ligne</option>
+          </select>
+        </label>
+        <div class="row2" id="bt-remote">
+          <label>Symbole <input id="bt-symbol" value="BTC" list="bt-symbols" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+          <datalist id="bt-symbols"></datalist>
+          <label>Intervalle
+            <select id="bt-interval"><option>15m</option><option>1h</option><option selected>4h</option><option>1d</option></select>
+          </label>
+          <label>Historique (jours) <input id="bt-days" type="number" value="365" min="7" max="3650"></label>
+        </div>
+        <label id="bt-csv-wrap" hidden>Fichier CSV <input id="bt-csv" type="file" accept=".csv,text/csv"></label>
+        <p id="bt-sym-hint" class="hint"></p>
+        <label class="check"><input type="checkbox" id="bt-auto" checked> Automatique : recharge et recalcule dès qu'un réglage change</label>
+        <button id="bt-load" class="secondary">Charger les données</button>
+        <p id="bt-data-status" class="status"></p>
+      </div>
+
+      <div class="card">
+        <h2>Stratégie</h2>
+        <label>Modèle <select id="bt-strategy"></select></label>
+        <div id="bt-params" class="row2"></div>
+        <label class="check"><input type="checkbox" id="bt-short"> Autoriser la vente à découvert</label>
+      </div>
+
+      <div class="card">
+        <h2>Exécution</h2>
+        <div class="row2">
+          <label>Capital ($) <input id="bt-capital" type="number" value="10000" min="1"></label>
+          <label>Taille position (%) <input id="bt-size" type="number" value="100" min="1" max="1000"></label>
+          <label>Frais (bps / ordre) <input id="bt-fee" type="number" value="4.5" step="0.5" min="0"></label>
+          <label>Slippage (bps) <input id="bt-slip" type="number" value="2" step="0.5" min="0"></label>
+          <label>Stop-loss (%) <input id="bt-sl" type="number" value="0" step="0.5" min="0"></label>
+          <label>Take-profit (%) <input id="bt-tp" type="number" value="0" step="0.5" min="0"></label>
+          <label id="bt-funding-wrap">Funding des perps
+            <select id="bt-funding">
+              <option value="real" selected>Réel (Hyperliquid)</option>
+              <option value="fixed">Taux fixe</option>
+              <option value="none">Ignoré</option>
+            </select>
+          </label>
+          <label id="bt-apr-wrap">APR fixe (%) <input id="bt-apr" type="number" value="10" step="1"></label>
+        </div>
+        <p class="hint">0 = désactivé. Signal à la clôture, exécution à l'ouverture suivante.</p>
+      </div>
+      <button id="bt-run" class="primary">Lancer le backtest</button>
+    </aside>
+
+    <div class="main-col">
+      <div class="card" id="scan-card">
+        <div class="card-head"><h2>Scanner automatique</h2><span id="scan-count" class="muted"></span></div>
+        <p class="hint">Teste toutes les stratégies sur de nombreux actifs, avec l'intervalle, l'historique et les frais choisis à gauche.
+          Les paramètres sont réglés sur le début de l'historique, puis le classement se fait <b>hors échantillon</b>, sur la fin jamais vue.</p>
+        <div class="row4">
+          <label>Actifs
+            <select id="scan-universe">
+              <option value="10">10 plus gros volumes</option>
+              <option value="20" selected>20 plus gros volumes</option>
+              <option value="40">40 plus gros volumes</option>
+              <option value="80">80 plus gros volumes</option>
+              <option value="custom">Liste personnalisée</option>
+            </select>
+          </label>
+          <label>Optimisation
+            <select id="scan-tune"><option value="1" selected>Oui (grille 5 × 5)</option><option value="0">Non (paramètres par défaut)</option></select>
+          </label>
+          <label>Part in-sample (%) <input id="scan-train" type="number" value="70" min="40" max="90"></label>
+          <label>Trades OOS min. <input id="scan-mintrades" type="number" value="3" min="0"></label>
+        </div>
+        <label id="scan-custom-wrap" hidden>Liste (séparée par des virgules)
+          <input id="scan-custom" placeholder="BTC, ETH, SOL, HYPE, xyz:GOLD" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <div id="scan-strats" class="chips"></div>
+        <div class="actions">
+          <button id="scan-run" class="primary">Lancer le scan</button>
+          <button id="scan-stop" class="ghost" hidden>Arrêter</button>
+        </div>
+        <div class="progress" hidden><div id="scan-bar"></div></div>
+        <p id="scan-status" class="status"></p>
+        <div id="scan-out"></div>
+      </div>
+      <div id="bt-empty" class="card empty">
+        <p>Charge des données puis lance un backtest.<br>Astuce : la source « Démo hors ligne » fonctionne sans réseau.</p>
+      </div>
+      <div id="bt-results" hidden>
+        <div id="bt-kpis" class="kpis"></div>
+        <div class="card">
+          <div class="card-head"><h2 id="bt-chart-title">Prix et transactions</h2></div>
+          <div id="chart-price" class="chart tall"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Courbe de capital</h2>
+            <div class="legend"><span class="sw s1"></span>Stratégie <span class="sw s2"></span>Achat-conservation</div>
+          </div>
+          <div id="chart-equity" class="chart"></div>
+          <h3>Drawdown (%)</h3>
+          <div id="chart-dd" class="chart short"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Optimisation avec validation hors échantillon</h2>
+          </div>
+          <p class="hint">Les paramètres sont choisis sur le début de l'historique (in-sample) puis testés sur la fin, jamais vue.
+            Si le Sharpe hors échantillon s'effondre, la stratégie est sur-optimisée : ne la tradez pas.</p>
+          <div class="row4">
+            <label>Paramètre 1 <select id="opt-p1"></select></label>
+            <label>Paramètre 2 <select id="opt-p2"></select></label>
+            <label>Pas par paramètre <input id="opt-steps" type="number" value="8" min="2" max="20"></label>
+            <label>Part in-sample (%) <input id="opt-train" type="number" value="70" min="40" max="90"></label>
+          </div>
+          <button id="opt-run" class="secondary">Optimiser</button>
+          <div id="opt-out"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Transactions <span id="bt-trade-count" class="muted"></span></h2>
+            <button id="bt-export" class="ghost">Exporter CSV</button>
+          </div>
+          <div class="table-wrap"><table id="bt-trades"></table></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ SMART MONEY -->
+<section id="tab-smart" class="tab" role="tabpanel" hidden>
+  <div class="card">
+    <div class="seg" role="radiogroup">
+      <button data-plat="hyperliquid" aria-pressed="true">Hyperliquid · perps</button>
+      <button data-plat="polymarket" aria-pressed="false">Polymarket · prédictions</button>
+    </div>
+
+    <div id="sm-hl-filters" class="row6">
+      <label>Fenêtre
+        <select id="sm-window"><option value="day">Jour</option><option value="week">Semaine</option><option value="month" selected>Mois</option><option value="allTime">Depuis le début</option></select>
+      </label>
+      <label>Compte min. ($) <input id="sm-minacc" type="number" value="100000" step="10000"></label>
+      <label>ROI min. (%) <input id="sm-minroi" type="number" value="10" step="1"></label>
+      <label>Volume min. ($) <input id="sm-minvol" type="number" value="1000000" step="100000"></label>
+      <label>Trier par
+        <select id="sm-sort"><option value="pnl">PnL</option><option value="roi">ROI</option><option value="vlm">Volume</option><option value="account">Taille du compte</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="sm-consistent" checked> Rentable semaine, mois et depuis le début</label>
+    </div>
+    <div id="sm-pm-filters" class="row6" hidden>
+      <label>Période
+        <select id="sm-pm-period"><option value="DAY">Jour</option><option value="WEEK">Semaine</option><option value="MONTH" selected>Mois</option><option value="ALL">Tout</option></select>
+      </label>
+    </div>
+    <div class="actions">
+      <button id="sm-load" class="primary">Charger le classement</button>
+      <span class="or">ou</span>
+      <input id="sm-addr" placeholder="Adresse 0x… à analyser" spellcheck="false" autocomplete="off">
+      <button id="sm-analyze" class="secondary">Analyser</button>
+    </div>
+    <p id="sm-status" class="status"></p>
+  </div>
+
+  <div class="sm-grid">
+    <div class="card">
+      <div class="card-head"><h2>Classement filtré <span id="sm-count" class="muted"></span></h2>
+        <div class="actions" style="margin:0"><button id="sm-score" class="mini" hidden>Noter la copiabilité (top 20)</button>
+        <button id="sm-copy-all" class="mini" hidden>Copier toutes les adresses</button></div></div>
+      <p id="sm-score-status" class="status"></p>
+      <div class="table-wrap"><table id="sm-table"><tbody><tr><td class="muted">Aucun classement chargé.</td></tr></tbody></table></div>
+    </div>
+    <div class="card" id="sm-detail">
+      <div class="card-head"><h2>Analyse du portefeuille</h2></div>
+      <p class="muted">Clique sur « Analyser » pour voir les positions, l'historique et le taux de réussite d'un portefeuille.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ SURVEILLANCE -->
+<section id="tab-watch" class="tab" role="tabpanel" hidden>
+  <div class="layout">
+    <aside class="side">
+      <div class="card">
+        <h2>Alertes</h2>
+        <div class="row2">
+          <label>Fréquence (s) <input id="w-interval" type="number" value="60" min="15"></label>
+          <label>Montant min. ($) <input id="w-min" type="number" value="10000" min="0"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="w-notif"> Notifications du navigateur</label>
+        <h3>Telegram (facultatif)</h3>
+        <label>Jeton du bot <input id="w-tg-token" type="password" placeholder="123456:ABC…" autocomplete="off"></label>
+        <label>Chat ID <input id="w-tg-chat" placeholder="ex. 123456789" autocomplete="off"></label>
+        <button id="w-tg-test" class="ghost">Envoyer un message test</button>
+        <p class="hint">Le jeton reste dans ce navigateur (localStorage). Crée un bot avec @BotFather, puis récupère ton chat ID avec @userinfobot.</p>
+      </div>
+      <button id="w-toggle" class="primary">Démarrer la surveillance</button>
+      <p id="w-status" class="status"></p>
+      <div class="card">
+        <h2>Surveillance 24h/24</h2>
+        <p class="hint">Les alertes de cette page s'arrêtent quand l'onglet est fermé. Pour un suivi permanent,
+          exporte la liste et lance <code>watcher.py</code> sur un serveur (voir README).</p>
+        <div class="actions">
+          <button id="w-export" class="ghost">Exporter la liste</button>
+          <label class="ghost file-btn">Importer<input id="w-import" type="file" accept=".json" hidden></label>
+        </div>
+      </div>
+    </aside>
+    <div class="main-col">
+      <div class="card">
+        <div class="card-head"><h2>Portefeuilles suivis <span id="w-count" class="muted"></span></h2></div>
+        <div class="table-wrap"><table id="w-table"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Flux des mouvements</h2><button id="w-clear" class="ghost">Vider</button></div>
+        <ul id="w-feed" class="feed"><li class="muted">Aucun mouvement pour l'instant.</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- ================================================================ COPY-TRADING -->
+<section id="tab-copy" class="tab" role="tabpanel" hidden>
+  <div class="card warn-card">
+    <h2>⚠️ Avant d'activer le copy-trading</h2>
+    <p>Le serveur recopie la <b>direction</b> des positions d'un portefeuille Hyperliquid (le « leader ») sur ton compte Capital.com,
+      avec un montant fixe par trade. Tu arrives toujours après le leader, à un prix moins bon, et une position copiée peut
+      perdre alors que la sienne gagne. Les CFD sont des produits à effet de levier : la majorité des comptes particuliers perdent de l'argent.</p>
+    <ol class="steps-inline">
+      <li><b>Simulation</b> (par défaut) : rien n'est envoyé, tu lis ce qui aurait été fait.</li>
+      <li><b>Démo</b> : vrais ordres sur le compte démo Capital.com (argent virtuel).</li>
+      <li><b>Réel</b> : uniquement si tu ajoutes <code>CAPITAL_ENV=live</code> sur Vercel <i>et</i> décoches la simulation.</li>
+    </ol>
+  </div>
+
+  <div class="layout">
+    <aside class="side">
+      <div class="card">
+        <h2>Réglages du copy-trading</h2>
+        <label class="check"><input type="checkbox" id="cp-enabled"> Activer le copy-trading</label>
+        <label class="check"><input type="checkbox" id="cp-dry" checked> Mode simulation (aucun ordre envoyé)</label>
+        <label>Portefeuilles leaders (Hyperliquid) <span class="muted">— une adresse par ligne, 20 au maximum</span>
+          <textarea id="cp-leaders" rows="3" placeholder="0x…" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        </label>
+        <div class="actions" style="margin-top:0">
+          <button type="button" id="cp-add-all" class="mini">Ajouter tous les portefeuilles suivis</button>
+          <button type="button" id="cp-clear-leaders" class="mini">Vider la liste</button>
+        </div>
+        <div id="cp-leader-picks" class="chips"></div>
+        <div class="row2">
+          <label>Accord minimum <input id="cp-minagree" type="number" value="1" min="1" max="20"></label>
+        </div>
+        <p class="hint" id="cp-leaders-hint"></p>
+        <label>Marchés copiés <span class="muted">— actif Hyperliquid = epic Capital.com, un par ligne</span>
+          <textarea id="cp-markets" rows="6" spellcheck="false" autocapitalize="off">BTC=BTCUSD
+ETH=ETHUSD
+SOL=SOLUSD</textarea>
+        </label>
+        <div class="row2">
+          <label>Montant par trade ($) <input id="cp-amount" type="number" value="100" min="1"></label>
+          <label>Positions max. <input id="cp-max" type="number" value="3" min="1" max="50"></label>
+          <label>Fraîcheur (min) <input id="cp-fresh" type="number" value="15" min="1"></label>
+          <label>Position leader min. ($) <input id="cp-minlead" type="number" value="1000" min="0"></label>
+        </div>
+        <div class="cap-wrap">
+          <span class="field-label">Plafond par trade <span class="muted">— le serveur refuse tout ordre au-dessus</span></span>
+          <div id="cp-cap" class="chips cap-chips" role="radiogroup" aria-label="Plafond par trade"></div>
+          <p id="cp-cap-msg" class="hint"></p>
+        </div>
+        <h3>Taille et protection</h3>
+        <div class="row2">
+          <label>Taille des positions
+            <select id="cp-sizing">
+              <option value="fixed">Montant fixe</option>
+              <option value="conviction">Selon la conviction du leader</option>
+            </select>
+          </label>
+          <label id="cp-maxmult-wrap">Multiplicateur max. <input id="cp-maxmult" type="number" value="3" min="1" max="10" step="0.5"></label>
+          <label>TP / SL copiés
+            <select id="cp-stops">
+              <option value="leader">Comme le leader</option>
+              <option value="fixed">% fixes</option>
+              <option value="none">Aucun</option>
+            </select>
+          </label>
+          <label>Vérification
+            <select id="cp-passes">
+              <option value="3">Toutes les 20 s</option>
+              <option value="2" selected>Toutes les 30 s</option>
+              <option value="1">Toutes les 60 s</option>
+            </select>
+          </label>
+          <label>Stop-loss (%) <input id="cp-sl" type="number" value="0" min="0" max="50" step="0.5"></label>
+          <label>Take-profit (%) <input id="cp-tp" type="number" value="0" min="0" max="500" step="0.5"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="cp-trailing"> Stop suiveur (le stop suit le prix quand il évolue en ta faveur)</label>
+        <p class="hint" id="cp-sizing-hint"></p>
+        <label class="check"><input type="checkbox" id="cp-join"> Rejoindre aussi les positions déjà ouvertes du leader</label>
+        <p class="hint">La fraîcheur évite d'entrer sur une position que le leader a ouverte il y a longtemps.</p>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <div class="card launch-card">
+        <div class="card-head"><h2>Lancer le copy-trading</h2><span id="cp-mode" class="pill"></span></div>
+        <label>CRON_SECRET (mémorisé dans ce navigateur)
+          <input id="cp-secret" type="password" autocomplete="off" placeholder="colle la même clé que sur Vercel">
+        </label>
+        <label class="check"><input type="checkbox" id="cp-launch-join" checked> Copier dès maintenant les positions déjà ouvertes du leader</label>
+        <div class="actions">
+          <button id="cp-launch" class="primary">Lancer le copy-trading</button>
+          <button id="cp-status" class="secondary">État du compte Capital.com</button>
+          <button id="cp-diag" class="secondary">Pourquoi aucun trade ? Diagnostiquer</button>
+        </div>
+        <p class="hint">Le bouton prépare d'abord la liste des ordres sans rien envoyer, puis te demande de confirmer.
+          Il utilise les réglages de cette page. Pour que le suivi continue ensuite chaque minute, active l'arrière-plan 24h/24 ci-dessous.</p>
+        <div id="cp-out" class="server-out"></div>
+      </div>
+
+      <div class="card bg-card">
+        <div class="card-head"><h2>Arrière-plan 24h/24</h2><span id="bg-state" class="pill">non vérifié</span></div>
+        <p class="hint">Une fois activé, le serveur Vercel tourne <b>chaque minute</b> : il envoie les alertes de surveillance sur Telegram
+          et copie les trades du leader sur Capital.com, même navigateur fermé et téléphone éteint.
+          Le déclenchement est confié à <b>cron-job.org</b> (gratuit), piloté d'ici.</p>
+        <ol class="steps-inline">
+          <li>Crée un compte sur <b>cron-job.org</b>, puis <b>Settings → API → Create API key</b> (laisse la liste d'IP vide).</li>
+          <li>Colle la clé ci-dessous : elle reste dans ce navigateur et sert uniquement à créer ou modifier la tâche.</li>
+          <li>Clique sur « Activer ». Pour mettre à jour les réglages plus tard, clique à nouveau dessus.</li>
+        </ol>
+        <div class="row2">
+          <label>Clé API cron-job.org
+            <input id="bg-key" type="password" autocomplete="off" placeholder="clé API cron-job.org">
+          </label>
+          <label>Contournement Vercel (si erreur 302)
+            <input id="bg-bypass" type="password" autocomplete="off" placeholder="facultatif">
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="bg-alerts" checked> Surveillance : alertes Telegram des portefeuilles suivis</label>
+        <label class="check"><input type="checkbox" id="bg-copy" checked> Copy-trading automatique sur Capital.com</label>
+        <div class="actions">
+          <button id="bg-setup" class="primary">Activer le fonctionnement 24h/24</button>
+          <button id="bg-check" class="secondary">Vérifier les exécutions</button>
+          <button id="bg-pause" class="ghost">Mettre en pause</button>
+        </div>
+        <div id="bg-out" class="server-out"></div>
+        <details class="manual">
+          <summary>Configuration manuelle (sans clé API)</summary>
+          <p class="hint">Crée un compte gratuit sur <b>cron-job.org</b> → <b>Create cronjob</b> :</p>
+        <ul class="kv">
+          <li><span>URL</span><code id="cp-url"></code></li>
+          <li><span>Fréquence</span><code>Every 1 minute</code></li>
+          <li><span>Advanced → Headers</span><code>Authorization: Bearer &lt;CRON_SECRET&gt;</code></li>
+          <li><span>+ 2e en-tête</span><code>x-vercel-protection-bypass: &lt;clé de contournement Vercel&gt;</code></li>
+        </ul>
+        <p class="hint">Erreur <b>302 Found</b> sur cron-job.org = la protection Vercel redirige vers la page de connexion.
+          Dans Vercel → <b>Settings → Deployment Protection → Protection Bypass for Automation</b>, crée une clé
+          et ajoute-la dans le 2e en-tête ci-dessus.</p>
+        <p class="hint">À chaque passage : alertes Telegram des mouvements de la minute écoulée, puis alignement du copy-trading.</p>
+          <p class="hint">En manuel, les réglages sont lus dans la variable <code>TL_CONFIG</code> (carte « Variables Vercel »).</p>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Journal de performance</h2><span id="jr-env" class="muted"></span></div>
+        <p class="hint">Résultats réels de ton compte Capital.com (gains et pertes réalisés, frais de nuit), comparés à ce qu'aurait
+          donné la copie théorique du leader sur la même période.</p>
+        <div class="actions">
+          <select id="jr-days" aria-label="Période"><option value="7">7 jours</option><option value="30" selected>30 jours</option><option value="90">90 jours</option></select>
+          <button id="jr-load" class="secondary">Charger le journal</button>
+        </div>
+        <div id="jr-out"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Marchés copiables</h2><span id="cp-mk-count" class="muted"></span></div>
+        <p class="hint">Seuls les actifs présents à la fois sur Hyperliquid (où trade le leader) et sur Capital.com peuvent être copiés.
+          La détection passe en revue tous les perps Hyperliquid, y compris les actions et matières premières (HIP-3).</p>
+        <div class="actions">
+          <button id="cp-detect" class="secondary">Détecter tous les marchés compatibles</button>
+          <button id="cp-all" class="ghost" hidden>Tout cocher</button>
+          <button id="cp-none" class="ghost" hidden>Tout décocher</button>
+        </div>
+        <p id="cp-detect-status" class="status"></p>
+        <input id="cp-filter" placeholder="Filtrer (ex. GOLD, TSLA)" hidden autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div id="cp-mk-list" class="mk-list"></div>
+        <h3>Ajouter un marché à la main</h3>
+        <div class="search-row">
+          <input id="cp-search" placeholder="Rechercher sur Capital.com (ex. tesla, gold, nasdaq)" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button id="cp-search-go" class="secondary">Rechercher</button>
+        </div>
+        <div id="cp-search-out" class="mk-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Variables Vercel</h2></div>
+        <p class="hint">Dans Vercel : projet <b>trading-lab</b> → <b>Settings → Environment Variables</b>, puis <b>Redeploy</b>.
+          Les identifiants restent sur le serveur Vercel : ils ne passent jamais par ce navigateur.</p>
+        <div class="table-wrap"><table class="env-table"><thead><tr><th>Variable</th><th>Valeur</th></tr></thead><tbody>
+          <tr><td><code>CRON_SECRET</code></td><td>clé d'accès au serveur (32 caractères) — <button class="mini" id="cp-gen">Générer</button></td></tr>
+          <tr><td><code>TL_CONFIG</code></td><td>le JSON ci-dessous (réglages + portefeuilles suivis)</td></tr>
+          <tr><td><code>TELEGRAM_BOT_TOKEN</code></td><td>jeton du bot (alertes 24h/24)</td></tr>
+          <tr><td><code>TELEGRAM_CHAT_ID</code></td><td>ton chat ID</td></tr>
+          <tr><td><code>CAPITAL_API_KEY</code></td><td>Capital.com → Paramètres → API → générer une clé</td></tr>
+          <tr><td><code>CAPITAL_IDENTIFIER</code></td><td>e-mail du compte Capital.com</td></tr>
+          <tr><td><code>CAPITAL_PASSWORD</code></td><td>mot de passe personnalisé choisi pour la clé API</td></tr>
+          <tr><td><code>CAPITAL_ENV</code></td><td><code>demo</code> (par défaut) ou <code>live</code> pour le compte réel</td></tr>
+          <tr><td><code>COPY_MAX_USD</code></td><td>facultatif : plafond par trade, 1000 $ par défaut</td></tr>
+        </tbody></table></div>
+        <h3>Valeur de <code>TL_CONFIG</code></h3>
+        <textarea id="cp-config" rows="7" readonly spellcheck="false" class="code"></textarea>
+        <div class="actions"><button id="cp-copy" class="secondary">Copier TL_CONFIG</button>
+          <span class="hint">Inclut les portefeuilles de l'onglet Surveillance et le seuil d'alerte.</span></div>
+      </div>
+
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  Outil d'analyse, pas un conseil en investissement. Les performances passées, y compris celles d'un backtest
+  ou d'un portefeuille suivi, ne préjugent pas des performances futures.
+  <div class="version">Version <span id="app-version"></span></div>
+</footer>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

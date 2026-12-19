@@ -1,0 +1,133 @@
+// Stratégie 55/20 exécutée par le robot, contre un faux Capital.com (aucun réseau).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { run, find5520, in5520Window } from '../api/autotrade.js';
+
+const DAY = 86400e3;
+const NOW = Date.parse('2026-12-17T00:02:30Z'); // minute 2, juste après la clôture du 16/12
+function prices(closes) {
+  const start = NOW - closes.length * DAY;
+  return { prices: closes.map((c, i) => {
+    const t = new Date(start + i * DAY).toISOString().slice(0, 19);
+    const p = (v) => ({ bid: v - 0.2, ask: v + 0.2 });
+    return { snapshotTimeUTC: t, openPrice: p(c), highPrice: p(c + 1), lowPrice: p(c - 1), closePrice: p(c) };
+  }) };
+}
+
+function fakeCapital({ closes, positions = [], watchlists = ['Strategie 5520'] }) {
+  const calls = [];
+  const fetchImpl = async (url, opt = {}) => {
+    const u = new URL(url); const m = opt.method || 'GET'; const path = u.pathname.replace('/api/v1', '');
+    calls.push({ m, path, body: opt.body ? JSON.parse(opt.body) : undefined, host: u.host });
+    const json = (j, h = {}) => new Response(JSON.stringify(j), { status: 200, headers: h });
+    if (u.host === 'api.telegram.org') return json({ ok: true });
+    if (path === '/session' && m === 'POST') return json({ currentAccountId: 'A', currencyIsoCode: 'USD', accountInfo: { balance: 10000 } }, { cst: 'c', 'x-security-token': 't' });
+    if (path === '/watchlists' && m === 'POST') {
+      const name = JSON.parse(opt.body).name;
+      if (name.length > 20) return new Response(JSON.stringify({ errorCode: 'error.size.createwatchlistrequest.name' }), { status: 400 });
+      watchlists.push(name);
+      return json({ watchlistId: 'w' });
+    }
+    if (path === '/watchlists') return json({ watchlists: watchlists.map((name, i) => ({ id: String(i), name })) });
+    if (path === '/accounts') return json({ accounts: [{ accountId: 'A', currency: 'USD', balance: { balance: 10000 } }] });
+    if (path === '/positions' && m === 'GET') return json({ positions });
+    if (path.startsWith('/prices/GOLD')) return json(prices(closes));
+    if (path === '/markets/GOLD') return json({ snapshot: { marketStatus: 'TRADEABLE', bid: 3999.8, offer: 4000.2, decimalPlacesFactor: 2 }, instrument: { currency: 'USD', lotSize: 1 }, dealingRules: { minSizeIncrement: { value: 0.01 }, minDealSize: { value: 0.01 } } });
+    if (path.startsWith('/positions')) return json({ dealReference: 'ref' });
+    if (path.startsWith('/confirms/')) return json({ dealStatus: 'ACCEPTED', level: 4000 });
+    return new Response('{}', { status: 404 });
+  };
+  return { calls, fetchImpl };
+}
+
+async function withFetch(f, fn) { const old = globalThis.fetch; globalThis.fetch = f; try { return await fn(); } finally { globalThis.fetch = old; } }
+const ENV = { CAPITAL_API_KEY: 'k', CAPITAL_IDENTIFIER: 'i', CAPITAL_PASSWORD: 'p', AUTOTRADE_ENABLED: 'true', TELEGRAM_BOT_TOKEN: 'b', TELEGRAM_CHAT_ID: '1' };
+const BREAKOUT = [...Array(80).fill(3900), 4000]; // dernière clôture au-dessus du plus haut 55 jours
+
+test('interrupteur 55/20 : nom accepté par Capital.com (court) et mise en marche', async () => {
+  const { setRobot, STRATEGY_SWITCH, ROBOT_SWITCH, Capital } = await import('../api/autotrade.js');
+  assert.ok(STRATEGY_SWITCH.length <= ROBOT_SWITCH.length);
+  const f = fakeCapital({ closes: BREAKOUT, watchlists: [] });
+  const on = await withFetch(f.fetchImpl, () => setRobot(new Capital('https://x'), true, STRATEGY_SWITCH));
+  assert.equal(on, true);
+});
+
+test('fenêtre 55/20 : minute 2 de chaque heure', () => {
+  assert.equal(in5520Window(NOW), true);
+  assert.equal(in5520Window(NOW + 60e3), false);
+});
+
+test('robot 55/20 : ouvre un achat sans objectif avec stop de protection, et prévient sur Telegram', async () => {
+  const f = fakeCapital({ closes: BREAKOUT });
+  const r = await withFetch(f.fetchImpl, () => run(ENV, { now: NOW }));
+  assert.equal(r.robot, 'arrêté (bouton de l\'application)');
+  assert.equal(r.strategie5520.statut, 'position ouverte');
+  const order = f.calls.find((c) => c.m === 'POST' && c.path === '/positions');
+  assert.equal(order.body.direction, 'BUY');
+  assert.equal(order.body.size, 2.49); // 100 % de 10 000 USD au prix de 4 000,2
+  assert.equal(order.body.profitLevel, undefined);
+  assert.ok(order.body.stopLevel < 3899 && order.body.stopLevel > 3700);
+  assert.ok(f.calls.some((c) => c.host === 'api.telegram.org' && /ENTRÉE ACHAT/.test(c.body.text)));
+  assert.equal(r.signaux.length, 0); // robot 1h arrêté : aucun autre marché analysé
+});
+
+test('robot 55/20 : ferme sa position quand la clôture passe sous le plus bas 20 jours', async () => {
+  const pos = [{ market: { epic: 'GOLD' }, position: { dealId: 'D1', direction: 'BUY', size: 2, level: 3950, stopLevel: 3700 } }];
+  const f = fakeCapital({ closes: [...Array(60).fill(3900), 4000, 4010, 3990, 3800], positions: pos });
+  const r = await withFetch(f.fetchImpl, () => run(ENV, { now: NOW }));
+  assert.equal(r.strategie5520.statut, 'position fermée');
+  assert.ok(f.calls.some((c) => c.m === 'DELETE' && c.path === '/positions/D1'));
+  assert.ok(f.calls.some((c) => c.host === 'api.telegram.org' && /SORTIE/.test(c.body.text)));
+});
+
+test('robot 55/20 : ne touche pas une position du robot 1h (avec objectif)', () => {
+  assert.equal(find5520([{ market: { epic: 'GOLD' }, position: { dealId: 'X', direction: 'BUY', profitLevel: 4100 } }]), null);
+});
+
+test('robot 55/20 : simulation sans AUTOTRADE_ENABLED, aucun ordre', async () => {
+  const f = fakeCapital({ closes: BREAKOUT });
+  const r = await withFetch(f.fetchImpl, () => run({ ...ENV, AUTOTRADE_ENABLED: 'false' }, { now: NOW }));
+  assert.equal(r.strategie5520.statut, 'simulation : ordre non envoyé');
+  assert.ok(!f.calls.some((c) => c.m === 'POST' && c.path === '/positions'));
+  assert.ok(f.calls.some((c) => c.host === 'api.telegram.org' && /simulation/.test(c.body.text)));
+});
+
+test('robot 55/20 : interrupteur arrêté, rien n\'est fait', async () => {
+  const f = fakeCapital({ closes: BREAKOUT, watchlists: [] });
+  const r = await withFetch(f.fetchImpl, () => run(ENV, { now: NOW }));
+  assert.equal(r.strategie5520, 'arrêtée');
+  assert.ok(!f.calls.some((c) => c.path.startsWith('/prices')));
+});
+
+test('robot 55/20 : en dehors de la minute 2, pas de vérification', async () => {
+  const f = fakeCapital({ closes: BREAKOUT });
+  const r = await withFetch(f.fetchImpl, () => run(ENV, { now: NOW + 120e3 }));
+  assert.match(r.strategie5520, /minute 2/);
+  assert.ok(!f.calls.some((c) => c.path.startsWith('/prices')));
+});
+
+test('robot 55/20 en marche : le robot 1h ne trade plus l\'or', async () => {
+  const f = fakeCapital({ closes: BREAKOUT, watchlists: ['Robot IA actif', 'Strategie 5520'] });
+  await withFetch(f.fetchImpl, () => run({ ...ENV, TRADE_MARKETS: 'XAUUSD' }, { now: NOW + 120e3 }));
+  assert.ok(!f.calls.some((c) => c.path.startsWith('/prices/GOLD')));
+  const g = fakeCapital({ closes: BREAKOUT, watchlists: ['Robot IA actif'] });
+  await withFetch(g.fetchImpl, () => run({ ...ENV, TRADE_MARKETS: 'XAUUSD' }, { now: NOW + 120e3 }));
+  assert.ok(g.calls.some((c) => c.path === '/prices/GOLD'));
+});
+
+test('vérification depuis l\'application : simulation, aucun ordre ni message', async () => {
+  const { default: handler } = await import('../api/autotrade.js');
+  const f = fakeCapital({ closes: BREAKOUT });
+  const old = { ...process.env };
+  Object.assign(process.env, ENV, { CRON_SECRET: 's' });
+  const res = { code: 0, body: null, setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+  try {
+    await withFetch(f.fetchImpl, () => handler({ headers: { authorization: 'Bearer s' }, query: { force: '1', dry: '1' } }, res));
+  } finally { process.env = old; }
+  assert.equal(res.code, 200);
+  assert.equal(res.body.verification, 'simulation : aucun ordre envoyé');
+  assert.equal(res.body.strategie5520.statut, 'simulation : ordre non envoyé');
+  assert.ok(Number.isFinite(res.body.duree_ms));
+  assert.ok(!f.calls.some((c) => c.m === 'POST' && c.path === '/positions'));
+  assert.ok(!f.calls.some((c) => c.host === 'api.telegram.org'));
+});

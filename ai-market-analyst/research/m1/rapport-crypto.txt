@@ -1,0 +1,58 @@
+
+### XAUUSD : données absentes
+
+### EURUSD : données absentes
+
+### BTCUSDT : 1051200 bougies M1, 2024-12-01 → 2026-11-30
+144 configurations testées, 144 avec ≥ 200 trades en année 1.
+Rentables APRÈS coûts : année 1 0, année 2 0. Avant coûts (année 1) : 127.
+Top 5 choisis sur l'année 1, puis jugés sur l'année 2 :
+- ORB NewYork 30min tp2R trend1
+    année 1 :    353 trades | PF 0.66 | t -3.5 | -0.224 R/trade | gain 36.5 % | rendement -33.1 % | DD max 33.9 %
+    année 2 :    346 trades | PF 0.67 | t -3.3 | -0.221 R/trade | gain 36.4 % | rendement -32.2 % | DD max 35.6 %
+    année 2 sans coûts :    346 trades | PF 1.04 | t 0.3 | +0.020 R/trade | gain 39.6 % | rendement 2.8 % | DD max 12.5 %
+- ORB NewYork 30min tp1R trend0
+    année 1 :    359 trades | PF 0.60 | t -4.6 | -0.230 R/trade | gain 46.5 % | rendement -34.1 % | DD max 35.9 %
+    année 2 :    357 trades | PF 0.58 | t -4.7 | -0.240 R/trade | gain 46.2 % | rendement -35.1 % | DD max 36.1 %
+    année 2 sans coûts :    357 trades | PF 1.00 | t -0.0 | -0.001 R/trade | gain 49.3 % | rendement -0.6 % | DD max 10.2 %
+- ORB Londres 30min tp1R trend0
+    année 1 :    364 trades | PF 0.59 | t -4.5 | -0.238 R/trade | gain 52.7 % | rendement -35.5 % | DD max 38.3 %
+    année 2 :    361 trades | PF 0.48 | t -6.3 | -0.347 R/trade | gain 47.9 % | rendement -46.8 % | DD max 47.8 %
+    année 2 sans coûts :    361 trades | PF 1.10 | t 0.9 | +0.044 R/trade | gain 51.5 % | rendement 7.9 % | DD max 7.3 %
+- ORB NewYork 30min tp1R trend1
+    année 1 :    353 trades | PF 0.58 | t -4.7 | -0.239 R/trade | gain 45.9 % | rendement -34.7 % | DD max 35.1 %
+    année 2 :    346 trades | PF 0.65 | t -3.6 | -0.184 R/trade | gain 49.4 % | rendement -27.5 % | DD max 29.4 %
+    année 2 sans coûts :    346 trades | PF 1.14 | t 1.1 | +0.057 R/trade | gain 52.3 % | rendement 10.0 % | DD max 8.3 %
+- ORB NewYork 15min tp2R trend1
+    année 1 :    359 trades | PF 0.67 | t -3.5 | -0.251 R/trade | gain 37.6 % | rendement -36.8 % | DD max 37.9 %
+    année 2 :    358 trades | PF 0.57 | t -4.7 | -0.356 R/trade | gain 34.1 % | rendement -47.6 % | DD max 49.5 %
+    année 2 sans coûts :    358 trades | PF 0.99 | t -0.1 | -0.006 R/trade | gain 36.3 % | rendement -1.9 % | DD max 15.9 %
+Rentables les DEUX années après coûts (≥ 100 trades en année 2) : 0
+ROBUSTES (rentables les 2 années, t > 2 chaque année) : 0 | sur le témoin aléatoire : 0 | témoin rentable les 2 années (sans exigence de t) : 0
+
+### ETHUSDT : 1051200 bougies M1, 2024-12-01 → 2026-11-30
+144 configurations testées, 142 avec ≥ 200 trades en année 1.
+Rentables APRÈS coûts : année 1 0, année 2 0. Avant coûts (année 1) : 97.
+Top 5 choisis sur l'année 1, puis jugés sur l'année 2 :
+- ORB NewYork 15min tp2R trend1
+    année 1 :    362 trades | PF 0.83 | t -1.7 | -0.119 R/trade | gain 37.3 % | rendement -20.0 % | DD max 22.2 %
+    année 2 :    351 trades | PF 0.70 | t -3.1 | -0.218 R/trade | gain 38.7 % | rendement -32.3 % | DD max 32.5 %
+    année 2 sans coûts :    351 trades | PF 1.13 | t 1.0 | +0.074 R/trade | gain 40.2 % | rendement 13.0 % | DD max 8.5 %
+- ORB NewYork 30min tp1R trend1
+    année 1 :    349 trades | PF 0.73 | t -2.8 | -0.141 R/trade | gain 47.9 % | rendement -22.1 % | DD max 22.3 %
+    année 2 :    343 trades | PF 0.69 | t -3.2 | -0.165 R/trade | gain 51.0 % | rendement -24.9 % | DD max 26.1 %
+    année 2 sans coûts :    343 trades | PF 1.12 | t 1.0 | +0.053 R/trade | gain 52.8 % | rendement 9.0 % | DD max 8.2 %
+- ORB NewYork 30min tp2R trend1
+    année 1 :    349 trades | PF 0.75 | t -2.4 | -0.159 R/trade | gain 36.1 % | rendement -24.7 % | DD max 25.9 %
+    année 2 :    343 trades | PF 0.87 | t -1.2 | -0.081 R/trade | gain 42.6 % | rendement -13.5 % | DD max 20.0 %
+    année 2 sans coûts :    343 trades | PF 1.27 | t 2.0 | +0.137 R/trade | gain 43.7 % | rendement 25.5 % | DD max 9.7 %
+- ORB NewYork 15min tp2R trend0
+    année 1 :    365 trades | PF 0.77 | t -2.3 | -0.165 R/trade | gain 35.3 % | rendement -26.6 % | DD max 27.8 %
+    année 2 :    362 trades | PF 0.69 | t -3.3 | -0.234 R/trade | gain 37.3 % | rendement -35.0 % | DD max 35.8 %
+    année 2 sans coûts :    362 trades | PF 1.09 | t 0.8 | +0.054 R/trade | gain 38.4 % | rendement 9.5 % | DD max 8.0 %
+- ORB NewYork 15min tp1R trend1
+    année 1 :    362 trades | PF 0.70 | t -3.2 | -0.168 R/trade | gain 50.0 % | rendement -26.5 % | DD max 27.1 %
+    année 2 :    351 trades | PF 0.55 | t -5.2 | -0.282 R/trade | gain 48.1 % | rendement -39.3 % | DD max 39.7 %
+    année 2 sans coûts :    351 trades | PF 1.02 | t 0.2 | +0.010 R/trade | gain 50.4 % | rendement 1.4 % | DD max 7.8 %
+Rentables les DEUX années après coûts (≥ 100 trades en année 2) : 0
+ROBUSTES (rentables les 2 années, t > 2 chaque année) : 0 | sur le témoin aléatoire : 0 | témoin rentable les 2 années (sans exigence de t) : 0

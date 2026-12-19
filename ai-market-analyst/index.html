@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#191919">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Market Analyst">
+  <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>AI Market Analyst — Forex &amp; Crypto</title>
+  <meta name="description" content="Analyse technique forex et crypto, signaux IA, scanner, alertes, backtest et journal de trading.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img class="logo" src="icons/logo.svg" alt="" width="26" height="26"> AI Market Analyst</div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-view="dashboard" class="active">Tableau de bord</button>
+      <button role="tab" data-view="analysis">Analyse</button>
+      <button role="tab" data-view="scanner">Scanner</button>
+      <button role="tab" data-view="signals">Signaux</button>
+      <button role="tab" data-view="backtest">Backtest</button>
+      <button role="tab" data-view="alerts">Alertes <span id="alertBadge" class="badge" hidden></span></button>
+      <button role="tab" data-view="journal">Journal</button>
+      <button role="tab" data-view="tools">Calculateur</button>
+      <button role="tab" data-view="assistant">Assistant IA</button>
+      <button role="tab" data-view="robot">Robot</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- TABLEAU DE BORD -->
+    <section id="view-dashboard" class="view active">
+      <div class="row between">
+        <h1>Vue d'ensemble des marchés</h1>
+        <div class="controls">
+          <label>Unité de temps <select id="dashTf"></select></label>
+          <button id="dashRefresh" class="btn">Actualiser</button>
+        </div>
+      </div>
+      <p class="muted" id="dashStatus">Chargement…</p>
+      <div class="kpis" id="dashKpis"></div>
+      <h2>Carte de chaleur du sentiment IA</h2>
+      <p class="muted small">Score du moteur de −100 (vente forte) à +100 (achat fort). Cliquez sur une case pour l'analyser.</p>
+      <div class="legend-scale" aria-hidden="true"><span>Vente forte</span><i></i><span>Achat fort</span></div>
+      <h3>Crypto</h3>
+      <div class="heatmap" id="heatCrypto"></div>
+      <h3>Forex &amp; or</h3>
+      <div class="heatmap" id="heatForex"></div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Meilleures opportunités</h2>
+          <div id="dashTop"></div>
+        </div>
+        <div class="card">
+          <h2>Plus fortes variations</h2>
+          <div id="dashMovers"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ANALYSE -->
+    <section id="view-analysis" class="view">
+      <div class="row between">
+        <div class="controls">
+          <label>Marché <select id="anMarket"></select></label>
+          <label>Unité de temps <select id="anTf"></select></label>
+          <label class="check"><input type="checkbox" id="anBB"> Bollinger</label>
+          <label class="check"><input type="checkbox" id="anLevels" checked> Supports / résistances</label>
+          <label class="check"><input type="checkbox" id="anMarkers" checked> Signaux passés</label>
+        </div>
+        <div class="controls">
+          <button id="anRefresh" class="btn">Actualiser</button>
+          <button id="anAlert" class="btn">Créer une alerte</button>
+          <button id="anPaper" class="btn primary">Prendre en paper trading</button>
+        </div>
+      </div>
+      <p class="muted small" id="anSource"></p>
+      <div class="analysis-layout">
+        <div class="chart-wrap">
+          <div id="chart" class="chart"></div>
+          <div id="chartRsi" class="chart sub"></div>
+        </div>
+        <aside class="side">
+          <div class="card verdict" id="anVerdict"></div>
+          <div class="card" id="anPlan"></div>
+          <div class="card" id="anMtf"></div>
+        </aside>
+      </div>
+      <div class="grid3">
+        <div class="card"><h2>Pourquoi ce signal</h2><ul id="anReasons" class="reasons"></ul></div>
+        <div class="card"><h2>Résumé technique</h2><div id="anSummary"></div></div>
+        <div class="card"><h2>Indicateurs</h2><div id="anIndicators"></div></div>
+      </div>
+      <div class="grid2">
+        <div class="card"><h2>Niveaux clés</h2><div id="anLevelsBox"></div></div>
+        <div class="card"><h2>Figures de chandeliers</h2><div id="anPatterns"></div></div>
+      </div>
+      <div class="card ai-card">
+        <div class="row between">
+          <h2>Avis de l'analyste IA</h2>
+          <button id="anAsk" class="btn primary">Demander l'avis de l'IA</button>
+        </div>
+        <div id="anAi" class="muted">L'IA relit l'analyse technique ci-dessus (toutes unités de temps) et rend un verdict argumenté, avec scénario haussier, baissier et conditions d'invalidation.</div>
+      </div>
+    </section>
+
+    <!-- SCANNER -->
+    <section id="view-scanner" class="view">
+      <div class="row between">
+        <h1>Scanner de marché</h1>
+        <div class="controls">
+          <label>Unité de temps <select id="scTf"></select></label>
+          <label>Type
+            <select id="scType"><option value="all">Tous</option><option value="crypto">Crypto</option><option value="forex">Forex</option></select>
+          </label>
+          <label>Signal
+            <select id="scSide"><option value="all">Tous</option><option value="BUY">Achat</option><option value="SELL">Vente</option><option value="NEUTRAL">Neutre</option></select>
+          </label>
+          <label>Confiance min. <input type="number" id="scConf" value="0" min="0" max="100" step="5"></label>
+          <button id="scRun" class="btn primary">Scanner</button>
+        </div>
+      </div>
+      <p class="muted" id="scStatus"></p>
+      <div class="table-wrap"><table class="table sortable" id="scTable"></table></div>
+    </section>
+
+    <!-- SIGNAUX -->
+    <section id="view-signals" class="view">
+      <div class="row between">
+        <h1>Signaux IA</h1>
+        <div class="controls">
+          <label>Unité de temps <select id="sgTf"></select></label>
+          <label>Confiance min. <input type="number" id="sgConf" value="40" min="0" max="100" step="5"></label>
+          <button id="sgRun" class="btn primary">Générer les signaux</button>
+        </div>
+      </div>
+      <p class="muted small">Chaque signal donne une entrée, un stop placé derrière la structure (≥ 1,2 ATR) et deux objectifs (1,5 R et 3 R, ou la prochaine résistance/support).</p>
+      <div id="sgCards" class="signal-cards"></div>
+      <h2>Historique des signaux</h2>
+      <p class="muted small">Les signaux générés sont enregistrés dans ce navigateur, avec leur issue mise à jour (objectif atteint, stop touché, ou en cours).</p>
+      <div class="row"><button id="sgCheck" class="btn">Mettre à jour les issues</button><button id="sgClear" class="btn ghost">Effacer l'historique</button></div>
+      <div class="table-wrap"><table class="table" id="sgHistory"></table></div>
+    </section>
+
+    <!-- BACKTEST -->
+    <section id="view-backtest" class="view">
+      <div class="row between">
+        <h1>Backtest des signaux IA</h1>
+        <div class="controls">
+          <label>Marché <select id="btMarket"></select></label>
+          <label>Unité de temps <select id="btTf"></select></label>
+          <label>Objectif <select id="btTarget"><option value="tp1">TP1 (1,5 R)</option><option value="tp2" selected>TP2 (3 R)</option></select></label>
+          <label>Confiance min. <input type="number" id="btConf" value="40" min="0" max="100" step="5"></label>
+          <label>Frais A/R % <input type="number" id="btFee" value="0.05" min="0" step="0.01"></label>
+          <button id="btRun" class="btn primary">Lancer</button>
+        </div>
+      </div>
+      <p class="muted small">Exactement les signaux que l'application aurait affichés à chaque bougie (aucun regard vers le futur) : entrée à l'ouverture suivante, sortie au stop, à l'objectif ou au signal opposé. Si le stop et l'objectif sont touchés dans la même bougie, le stop l'emporte.</p>
+      <div class="kpis" id="btKpis"></div>
+      <div class="card"><h2>Courbe de résultat cumulé (en R)</h2><div id="btChart" class="chart small-chart"></div></div>
+      <div class="table-wrap"><table class="table" id="btTrades"></table></div>
+    </section>
+
+    <!-- ALERTES -->
+    <section id="view-alerts" class="view">
+      <h1>Alertes</h1>
+      <div class="card">
+        <h2>Nouvelle alerte</h2>
+        <div class="controls wrap">
+          <label>Marché <select id="alMarket"></select></label>
+          <label>Type
+            <select id="alType">
+              <option value="above">Prix au-dessus de</option>
+              <option value="below">Prix en dessous de</option>
+              <option value="signal">Nouveau signal IA (achat ou vente)</option>
+              <option value="rsi_low">RSI sous</option>
+              <option value="rsi_high">RSI au-dessus de</option>
+              <option value="breakout5520">Stratégie 55/20 journalière (entrée / sortie)</option>
+            </select>
+          </label>
+          <label>Unité de temps <select id="alTf"></select></label>
+          <label>Valeur <input type="number" id="alValue" step="any"></label>
+          <button id="alAdd" class="btn primary">Ajouter</button>
+        </div>
+        <div class="card inner">
+          <h3>Stratégie 55/20 sur l'or (journalier, achat uniquement)</h3>
+          <p class="small">Entrée quand la <b>clôture du jour</b> dépasse le plus haut des 55 jours précédents ; sortie quand elle passe sous le plus bas des 20 jours précédents. Jamais de vente à découvert. L'alerte vous prévient à chaque entrée et à chaque sortie, et affiche si vous devriez être investi ou non.</p>
+          <p class="muted small">Test sur 20 ans (2006-2026, frais de financement CFD compris) : environ +3,9 %/an, pire baisse −20 %, environ 5 trades par an. Le passé ne garantit rien ; ce n'est pas un conseil financier. Testée seulement sur l'or.</p>
+          <button id="al5520" class="btn primary">Ajouter l'alerte 55/20 sur l'or</button>
+        </div>
+        <p class="muted small">Les alertes sont vérifiées chaque minute tant que la page est ouverte. Une notification du navigateur est envoyée si vous l'avez autorisée. <button id="alNotif" class="btn ghost">Autoriser les notifications</button></p>
+      </div>
+      <div class="table-wrap"><table class="table" id="alTable"></table></div>
+      <h2>Déclenchements récents</h2>
+      <ul id="alLog" class="log"></ul>
+    </section>
+
+    <!-- JOURNAL -->
+    <section id="view-journal" class="view">
+      <div class="row between">
+        <h1>Journal &amp; paper trading</h1>
+        <div class="controls">
+          <button id="jrRefresh" class="btn">Mettre à jour les prix</button>
+          <button id="jrExport" class="btn">Exporter CSV</button>
+        </div>
+      </div>
+      <div class="kpis" id="jrKpis"></div>
+      <div class="card">
+        <h2>Ouvrir une position manuelle</h2>
+        <div class="controls wrap">
+          <label>Marché <select id="jrMarket"></select></label>
+          <label>Sens <select id="jrSide"><option value="long">Achat</option><option value="short">Vente</option></select></label>
+          <label>Entrée <input type="number" id="jrEntry" step="any" placeholder="prix actuel"></label>
+          <label>Stop <input type="number" id="jrStop" step="any"></label>
+          <label>Objectif <input type="number" id="jrTp" step="any"></label>
+          <label>Note <input type="text" id="jrNote" placeholder="raison du trade"></label>
+          <button id="jrAdd" class="btn primary">Ouvrir</button>
+        </div>
+      </div>
+      <h2>Positions ouvertes</h2>
+      <div class="table-wrap"><table class="table" id="jrOpen"></table></div>
+      <h2>Positions clôturées</h2>
+      <div class="table-wrap"><table class="table" id="jrClosed"></table></div>
+    </section>
+
+    <!-- CALCULATEUR -->
+    <section id="view-tools" class="view">
+      <h1>Calculateur de taille de position et de risque</h1>
+      <div class="grid2">
+        <div class="card">
+          <div class="form">
+            <label>Marché <select id="tlMarket"></select></label>
+            <label>Capital du compte <input type="number" id="tlCapital" value="10000" step="any"></label>
+            <label>Risque par trade (%) <input type="number" id="tlRisk" value="1" step="0.1"></label>
+            <label>Prix d'entrée <input type="number" id="tlEntry" step="any"></label>
+            <label>Stop-loss <input type="number" id="tlStop" step="any"></label>
+            <label>Objectif <input type="number" id="tlTp" step="any"></label>
+            <label>Levier max. du compte <input type="number" id="tlLev" value="30" step="1"></label>
+            <button id="tlFill" class="btn">Remplir avec le dernier signal</button>
+          </div>
+        </div>
+        <div class="card"><div id="tlOut"></div></div>
+      </div>
+    </section>
+
+    <!-- ASSISTANT -->
+    <section id="view-assistant" class="view">
+      <div class="row between">
+        <h1>Assistant IA</h1>
+        <div class="controls">
+          <label>Contexte <select id="asMarket"></select></label>
+          <label>Unité principale <select id="asTf"></select></label>
+          <button id="asReset" class="btn ghost">Nouvelle conversation</button>
+        </div>
+      </div>
+      <p class="muted small">Sans clé d'API, c'est l'analyste local (gratuit, sans IA générative) qui répond. L'assistant reçoit l'analyse technique du marché choisi (toutes unités de temps, de 1m à 1d) ; il prend l'entrée, le stop, les objectifs et les niveaux proches sur l'<strong>unité principale</strong> (1m pour du scalping en M1), et les autres unités pour le biais. Exemples : « Scalping en M1 : quel sens et quels niveaux ? », « Le setup est-il meilleur en 4h ou en 1h ? », « Où placer mon stop ? », « Explique-moi le régime actuel ».</p>
+      <div id="asLog" class="chat"></div>
+      <form id="asForm" class="chat-form">
+        <textarea id="asInput" rows="2" placeholder="Posez votre question…" required maxlength="4000"></textarea>
+        <button class="btn primary" type="submit">Envoyer</button>
+      </form>
+      <details class="small muted">
+        <summary>Réglages</summary>
+        <label>Jeton d'accès (si APP_TOKEN est défini côté serveur) <input type="password" id="asToken" autocomplete="off"></label>
+      </details>
+    </section>
+    <!-- ROBOT CAPITAL.COM -->
+    <section id="view-robot" class="view">
+      <div class="row between">
+        <h1>Robot de trading</h1>
+        <div class="controls"><button id="rbRefresh" class="btn">Actualiser</button></div>
+      </div>
+      <p class="muted small">Le robot exécute sur votre compte Capital.com les nouveaux signaux « Achat fort » et « Vente forte » uniquement : deux positions de demi-taille, même stop, objectifs TP1 et TP2, taille selon le risque réglé. Il analyse les marchés environ chaque minute, 24 h/24.</p>
+      <div class="card" id="rbKeyCard">
+        <h2>Clé du robot</h2>
+        <p class="muted small">Saisissez une fois la valeur de <code>CRON_SECRET</code> (réglée dans Vercel). Elle reste uniquement sur cet appareil.</p>
+        <div class="row"><input type="password" id="rbKey" autocomplete="off" placeholder="CRON_SECRET" style="flex:1;min-width:0"><button id="rbKeySave" class="btn primary">Enregistrer</button></div>
+      </div>
+      <div class="card robot-card">
+        <div id="rbState" class="robot-state">État inconnu</div>
+        <button id="rbToggle" class="btn robot-toggle" disabled>…</button>
+        <div id="rbInfo" class="muted small"></div>
+      </div>
+      <div class="card robot-card">
+        <h2>Stratégie 55/20 sur l'or (journalier, achat uniquement)</h2>
+        <div id="rbS5520State" class="robot-state">État inconnu</div>
+        <button id="rbS5520Toggle" class="btn robot-toggle" disabled>…</button>
+        <div id="rbS5520Info" class="muted small"></div>
+      </div>
+      <div class="card">
+        <h2>Vérifier le fonctionnement</h2>
+        <p class="muted small">Lance tout de suite un passage complet du robot et de la stratégie 55/20, comme cron-job.org chaque minute, mais <b>en simulation : aucun ordre</b>. Pour vérifier le 24 h/24, regardez aussi l'historique de la tâche sur cron-job.org : un appel par minute, réponse 200.</p>
+        <button id="rbCheck" class="btn primary">Vérifier maintenant</button>
+        <div id="rbCheckOut" class="small" style="margin-top:8px"></div>
+        <p class="muted small">Indépendante du robot ci-dessus. Vérifiée une fois par heure par cron-job.org : achat de l'or quand la clôture journalière dépasse le plus haut des 55 jours précédents, vente de cette position quand elle passe sous le plus bas des 20 jours précédents. Jamais de vente à découvert. Position sans objectif, avec un stop de protection 3 % sous le plus bas 20 jours, remonté chaque jour. Test sur 20 ans : environ +3,9 %/an, pire baisse −20 % ; le passé ne garantit rien.</p>
+      </div>
+      <div class="kpis" id="rbKpis"></div>
+      <h2>Positions ouvertes</h2>
+      <div class="table-wrap"><table class="table" id="rbPositions"></table></div>
+      <p class="muted small">Arrêter le robot n'ouvre ni ne ferme aucune position : celles déjà ouvertes gardent leur stop et leurs objectifs chez Capital.com.</p>
+
+      <div class="card">
+        <h2>Backtest du robot</h2>
+        <p class="muted small">Rejoue exactement les règles du robot sur l'historique 1h des 21 marchés : seuls les nouveaux signaux « Achat fort » / « Vente forte », entrée à l'ouverture suivante, deux demi-positions au même stop (TP1 et TP2), une position par marché, spread déduit. Si stop et objectif sont touchés dans la même bougie, le stop compte (hypothèse prudente). Non simulés : frais de financement overnight, glissement. Les résultats passés ne garantissent rien.</p>
+        <div class="row">
+          <label>Période <select id="rbtDays"><option value="365" selected>1 an</option><option value="540">18 mois</option><option value="700">2 ans</option></select></label>
+          <label>Risque / signal (%) <input type="number" id="rbtRisk" value="0.5" step="0.1" min="0.1" max="5"></label>
+          <label>Marchés ouverts max <input type="number" id="rbtMax" value="3" step="1" min="1" max="21"></label>
+          <button id="rbtRun" class="btn primary">Lancer le backtest</button>
+        </div>
+        <div id="rbtStatus" class="muted small"></div>
+      </div>
+      <div class="kpis" id="rbtKpis"></div>
+      <div class="card" id="rbtChartCard" hidden><h2>Capital (base 100)</h2><div id="rbtChart" style="height:260px"></div></div>
+      <div class="table-wrap"><table class="table" id="rbtMarkets"></table></div>
+      <div class="table-wrap"><table class="table" id="rbtTrades"></table></div>
+    </section>
+  </main>
+
+  <footer class="muted small">
+    Outil d'aide à la décision, pas un conseil en investissement. Les signaux passés ne garantissent rien pour la suite ;
+    le forex et la crypto à effet de levier peuvent faire perdre plus que la mise.
+    Données : Binance (crypto), Yahoo Finance / BCE (forex). Si une source est injoignable, une série <strong>simulée</strong> est utilisée et signalée.
+  </footer>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="vendor/lightweight-charts.standalone.production.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

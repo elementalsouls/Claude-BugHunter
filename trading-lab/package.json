@@ -1,0 +1,10 @@
+{
+  "name": "trading-lab",
+  "private": true,
+  "type": "module",
+  "description": "Backtesting + suivi smart money (Hyperliquid, Polymarket) dans le navigateur",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
