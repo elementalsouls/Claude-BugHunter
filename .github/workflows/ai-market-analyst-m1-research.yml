@@ -1,0 +1,35 @@
+# Recherche ponctuelle : backtest de stratégies de scalping M1 sur 2 ans (BTC, ETH, or, EUR/USD).
+# Les données (Binance, Dukascopy) sont téléchargées par le runner ; rien n'est publié ni tradé.
+name: ai-market-analyst M1 research
+
+on:
+  push:
+    branches: [claude/lucid-einstein-uomerf]
+    paths: ['ai-market-analyst/research/m1/**', '.github/workflows/ai-market-analyst-m1-research.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: ai-market-analyst/research/m1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Téléchargement des bougies M1 (24 mois)
+        run: ./download.sh
+      - name: Backtest
+        run: node --max-old-space-size=6000 backtest.mjs . | tee report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m1-research
+          path: |
+            ai-market-analyst/research/m1/report.txt
+            ai-market-analyst/research/m1/results.json
