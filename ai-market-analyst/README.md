@@ -149,9 +149,12 @@ les flux de prix ne sont pas identiques.
    | `TRADE_TIMEFRAME` | `15m`, `1h` (défaut), `4h` ou `1d` (le 1m est réservé à l'analyse : pas d'ordres automatiques en 1m) |
    | `TRADE_MARKETS` | facultatif, ex. `EURUSD,XAUUSD,BTCUSDT` (défaut : les 21 marchés) |
    | `CAPITAL_ACCOUNT_ID` | facultatif, sous-compte à utiliser |
+   | `STRAT5520_EXPOSURE` | stratégie 55/20 : valeur de la position en % du solde (défaut 100 = sans levier, plafonné à 200) |
+   | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | facultatifs : message Telegram à chaque entrée / sortie de la stratégie 55/20 |
 
    Puis redéployez.
-3. Planification 24 h/24 : le workflow `.github/workflows/ai-market-analyst-autotrade.yml` appelle
+3. Planification 24 h/24 : un service comme cron-job.org appelle `/api/autotrade` chaque minute avec l'en-tête
+   `Authorization: Bearer <CRON_SECRET>` (recommandé). À défaut, le workflow `.github/workflows/ai-market-analyst-autotrade.yml` appelle
    `/api/autotrade` chaque minute pendant 5 h 45, puis se relance lui-même ; une planification horaire le relance
    s'il s'est arrêté. Dans GitHub, **Settings > Secrets and variables > Actions**, créez le secret
    `AUTOTRADE_CRON_SECRET` avec la même valeur que `CRON_SECRET`, puis lancez-le une fois (**Actions > Run workflow**).
@@ -161,7 +164,15 @@ les flux de prix ne sont pas identiques.
    l'appareil), puis **Démarrer** ou **Arrêter le robot**. L'état est conservé dans votre compte Capital.com sous la
    forme d'une liste de suivi nommée « Robot IA actif » (la supprimer arrête aussi le robot). `AUTOTRADE_ENABLED`
    reste l'interrupteur général : à `false`, aucun ordre n'est envoyé même si le robot est en marche.
-5. Suivi : chaque exécution écrit son rapport dans les journaux de la fonction (Vercel > Logs).
+5. Stratégie 55/20 sur l'or (journalier, achat uniquement) : second bouton de l'onglet **Robot**, indépendant du
+   premier (liste de suivi « Strategie 55-20 active »). Vérifiée à la minute 2 de chaque heure : achat quand la
+   clôture journalière dépasse le plus haut des 55 jours précédents, fermeture de cette position quand elle passe
+   sous le plus bas des 20 jours précédents. Position sans objectif, avec un stop de protection 3 % sous le plus bas
+   20 jours, remonté chaque jour (jamais descendu) : c'est ainsi que le robot reconnaît sa position (n'ouvrez pas à la
+   main d'achat sur l'or sans objectif). Tant qu'elle est en marche, le robot 1h ne trade plus l'or. Elle suit aussi
+   `AUTOTRADE_ENABLED`. Les ordres passent quand le marché de l'or est ouvert (un signal du vendredi s'exécute à la
+   réouverture du dimanche soir).
+6. Suivi : chaque exécution écrit son rapport dans les journaux de la fonction (Vercel > Logs).
 
 ### Backtest du robot
 

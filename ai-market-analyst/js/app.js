@@ -1032,6 +1032,7 @@ function init() {
   $('rbKey').value = store('robotKey', '');
   $('rbKeySave').addEventListener('click', () => { save('robotKey', $('rbKey').value.trim()); loadRobot(); });
   $('rbToggle').addEventListener('click', toggleRobot);
+  $('rbS5520Toggle').addEventListener('click', toggle5520);
   $('rbRefresh').addEventListener('click', loadRobot);
   $('rbtRun').addEventListener('click', () => runRobotBacktest().catch((e) => { $('rbtStatus').textContent = `Erreur : ${e.message}`; $('rbtRun').disabled = false; }));
   $('asToken').value = store('token', '');
@@ -1076,6 +1077,17 @@ function renderRobot(st, err) {
   btn.dataset.next = st.actif ? 'off' : 'on';
   $('rbInfo').innerHTML = `Compte <strong>${esc(st.mode)}</strong> · ${st.ordres ? 'ordres autorisés' : '<span class="down">ordres bloqués par AUTOTRADE_ENABLED (simulation)</span>'}
     · risque ${num(st.risque, 1)} % par signal · ${st.maxMarches} marchés max · signaux en ${esc(st.timeframe)} sur ${st.marches} marchés`;
+  const s5 = st.strategie5520 || {};
+  const sb = $('rbS5520Toggle');
+  $('rbS5520State').className = `robot-state ${s5.actif ? 'on' : 'off'}`;
+  $('rbS5520State').textContent = s5.actif ? '● Stratégie 55/20 EN MARCHE' : '○ Stratégie 55/20 ARRÊTÉE';
+  sb.disabled = false;
+  sb.className = `btn robot-toggle ${s5.actif ? 'stop' : 'start'}`;
+  sb.textContent = s5.actif ? 'Arrêter la stratégie 55/20' : 'Démarrer la stratégie 55/20';
+  sb.dataset.next = s5.actif ? 'off' : 'on';
+  $('rbS5520Info').innerHTML = `${s5.position ? `Position 55/20 ouverte : ${esc(s5.position.taille)} à ${esc(s5.position.entree)}, stop ${esc(s5.position.stop ?? '—')}` : 'Aucune position 55/20 ouverte'}
+    · exposition ${num(s5.exposition, 0)} % du solde (STRAT5520_EXPOSURE) · ${st.ordres ? 'ordres autorisés' : '<span class="down">simulation (AUTOTRADE_ENABLED)</span>'}
+    · ${st.telegram ? 'messages Telegram activés' : 'Telegram non configuré (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)'}`;
   const c = st.compte || {};
   $('rbKpis').innerHTML = [
     ['Solde', `${num(c.solde)} ${esc(c.devise || '')}`],
@@ -1104,6 +1116,16 @@ async function toggleRobot() {
   if (!confirm(msg)) return;
   $('rbToggle').disabled = true; $('rbToggle').textContent = on ? 'Démarrage…' : 'Arrêt…';
   try { renderRobot(await robotApi('POST', { actif: on })); } catch (e) { renderRobot(null, e.message); }
+}
+
+async function toggle5520() {
+  const on = $('rbS5520Toggle').dataset.next === 'on';
+  const msg = on
+    ? 'Démarrer la stratégie 55/20 ? Le robot achètera de l\'or sur votre compte Capital.com à chaque entrée de la stratégie et revendra cette position à la sortie.'
+    : 'Arrêter la stratégie 55/20 ? Aucun nouvel ordre ne sera passé ; une position 55/20 déjà ouverte reste en place avec son stop de protection.';
+  if (!confirm(msg)) return;
+  $('rbS5520Toggle').disabled = true;
+  try { renderRobot(await robotApi('POST', { strategie5520: on })); } catch (e) { renderRobot(null, e.message); }
 }
 
 // --- Backtest du robot (règles exactes, 21 marchés, 1h) ---

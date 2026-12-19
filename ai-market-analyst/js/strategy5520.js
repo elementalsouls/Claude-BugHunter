@@ -59,3 +59,45 @@ export function newEvent5520(prev, st) {
   if (!fresh.length) return null;
   return fresh[fresh.length - 1];
 }
+
+// --- Exécution par le robot (serveur) ---
+export const STOP_BUFFER = 0.03; // stop de protection 3 % sous le plus bas 20 jours (krach, gap)
+
+/** Niveau du stop de protection pour un état donné (plus bas 20 jours − 3 %). */
+export const protectiveStop = (st) => +(st.nextExit * (1 - STOP_BUFFER)).toFixed(2);
+
+/**
+ * Taille pour une exposition de `exposurePct` % du solde (100 % = sans effet de levier,
+ * comme dans le test sur 20 ans). valeur = taille × lotSize × prix × conversion.
+ */
+export function exposureSize({ balance, exposurePct, price, lotSize = 1, quoteToAccount = 1, step = 0.01, min, max }) {
+  const unit = price * lotSize * quoteToAccount;
+  if (!(balance > 0 && exposurePct > 0 && unit > 0)) return { size: 0, reason: 'données de taille invalides' };
+  const dec = (String(step).split('.')[1] || '').length;
+  let size = +(Math.floor((balance * exposurePct) / 100 / unit / step + 1e-9) * step).toFixed(dec);
+  if (max && size > max) size = max;
+  if (min && size < min) return { size: 0, reason: `taille ${size} sous le minimum du courtier (${min})` };
+  return { size, value: size * unit };
+}
+
+/**
+ * Décision du robot : compare l'état voulu par la stratégie à la position réellement tenue.
+ * holding : la position 55/20 ouverte ({ dealId, stopLevel }) ou null.
+ * Renvoie { action: 'open' | 'close' | 'trail' | 'hold' | 'wait', ... }.
+ */
+export function decide5520(st, holding) {
+  if (!st) return { action: 'wait', reason: 'historique journalier insuffisant' };
+  const stop = protectiveStop(st);
+  if (st.pos && !holding) return { action: 'open', stop };
+  if (!st.pos && holding) return { action: 'close' };
+  if (st.pos && holding && (!holding.stopLevel || stop > holding.stopLevel)) return { action: 'trail', stop };
+  return { action: st.pos ? 'hold' : 'wait' };
+}
+
+/** Le dernier jour terminé contient-il un nouvel événement, et sommes-nous dans l'heure qui suit sa clôture ? */
+export function freshEvent(st, nowSec = Date.now() / 1000) {
+  const ev = st?.lastEvent;
+  if (!ev || ev.time !== st.lastTime) return null;
+  const since = nowSec - (st.lastTime + DAY);
+  return since >= 0 && since < 3600 ? ev : null;
+}
