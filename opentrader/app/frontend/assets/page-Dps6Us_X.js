@@ -71,7 +71,7 @@ const Ss = () => {
       { mutate: n, isPending: c } = D(
         e.gridBot.update.mutationOptions({
           onSuccess(r) {
-            d("Bot updated successfully"),
+            d("Bot mis à jour"),
               setTimeout(() => {
                 o({ to: C("grid-bot/:id", r.id) });
               }, 1e3);
@@ -89,7 +89,7 @@ const Ss = () => {
       startDecorator: c ? s.jsx(O, { size: "md" }) : null,
       type: "submit",
       variant: "outlined",
-      children: "Update",
+      children: "Mettre à jour",
     });
   },
   js = () => {

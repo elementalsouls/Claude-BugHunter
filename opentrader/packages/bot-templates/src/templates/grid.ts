@@ -34,13 +34,13 @@ export function* grid(ctx: TBotContext<GridBotLiteConfig>) {
 
 grid.displayName = "Grid Bot";
 grid.description =
-  "A grid trading strategy is a market-neutral approach that works by placing a series of buy and sell orders at predetermined intervals above and below the current price. It capitalizes on market volatility, aiming to profit from price fluctuations rather than predicting market direction.";
+  "La stratégie de grille est une approche neutre vis-à-vis du marché : elle place une série d'ordres d'achat et de vente à intervalles réguliers au-dessus et en dessous du prix actuel. Elle tire parti de la volatilité pour profiter des fluctuations de prix, sans chercher à prédire la direction du marché.";
 grid.hidden = true;
 grid.schema = z.object({
-  highPrice: z.number().positive().describe("Highest price of the grid"),
-  lowPrice: z.number().positive().describe("Lowest price of the grid"),
-  gridLevels: z.number().positive().describe("Number of grid lines"),
-  quantityPerGrid: z.number().positive().describe("Quantity of base currency per each grid"),
+  highPrice: z.number().positive().describe("Prix le plus haut de la grille"),
+  lowPrice: z.number().positive().describe("Prix le plus bas de la grille"),
+  gridLevels: z.number().positive().describe("Nombre de niveaux de la grille"),
+  quantityPerGrid: z.number().positive().describe("Quantité de devise de base par niveau"),
 });
 grid.runPolicy = {
   onTradeCompleted: true,
