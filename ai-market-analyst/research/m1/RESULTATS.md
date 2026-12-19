@@ -1,4 +1,4 @@
-# Résultats : scalping M1, déc. 2024 → nov. 2026 (BTC/USDT, ETH/USDT)
+# Résultats : scalping M1, déc. 2024 → nov. 2026 (or, EUR/USD, BTC, ETH)
 
 Données : 1 051 200 bougies M1 par marché (Binance). Coûts : spread Capital.com estimé
 (BTC 0,08 %, ETH 0,10 % aller-retour). Détail complet : `rapport-crypto.txt`.
@@ -16,5 +16,18 @@ Données : 1 051 200 bougies M1 par marché (Binance). Coûts : spread Capital.c
 - Avant coûts, des gains apparents existent, mais le témoin (bougies mélangées) en montre autant : ce sont
   des effets de la forme des bougies, pas un avantage exploitable.
 
-Or et EUR/USD : non testés (données Dukascopy injoignables depuis l'environnement de développement) ;
-le workflow `ai-market-analyst M1 research` peut les télécharger et les tester.
+## Or et EUR/USD (Dukascopy, exécution GitHub Actions du 19/12/2026)
+
+Coûts : or 0,30 $, EUR/USD 0,7 pip aller-retour. Détail complet : `rapport-complet.txt`.
+
+| | XAU/USD | EUR/USD |
+|---|---|---|
+| Rentables après coûts, année 1 | 14 / 144 | 12 / 144 |
+| Rentables après coûts, année 2 | 10 / 144 | 3 / 144 |
+| Rentables les 2 années | 2 | 2 |
+| Robustes (2 années, t > 2) | 0 | 0 |
+
+- Les meilleures configurations de l'année 1 (cassures du range d'ouverture) s'effondrent en année 2.
+- Les 4 configurations rentables les deux années gagnent +0,01 à +0,08 R par trade avec t < 1 :
+  statistiquement indiscernable du hasard (avec 144 essais, quelques succès sont attendus par chance).
+- Conclusion : aucune stratégie de scalping M1 robuste n'a été trouvée, sur aucun des 4 marchés.
