@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14171c"/>
+      <stop offset="1" stop-color="#2b4166"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.62" r="0.5">
+      <stop offset="0" stop-color="#3ddc97" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#3ddc97" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <!-- antenne -->
+  <rect x="206" y="78" width="100" height="30" rx="15" fill="#fff"/>
+  <rect x="242" y="96" width="28" height="62" fill="#fff"/>
+  <!-- tête -->
+  <rect x="104" y="150" width="304" height="282" rx="86" fill="none" stroke="#fff" stroke-width="34"/>
+  <!-- yeux -->
+  <ellipse cx="200" cy="262" rx="30" ry="34" fill="#fff"/>
+  <ellipse cx="312" cy="262" rx="30" ry="34" fill="#fff"/>
+  <!-- bouche : courbe de cours haussière -->
+  <polyline points="180,386 220,362 250,374 302,334" fill="none" stroke="#3ddc97"
+            stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M326 316 L285 320 L310 353 Z" fill="#3ddc97" stroke="#3ddc97" stroke-width="8" stroke-linejoin="round"/>
+</svg>
