@@ -354,7 +354,13 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: 'Identifiants Capital.com manquants (CAPITAL_API_KEY, CAPITAL_IDENTIFIER, CAPITAL_PASSWORD).' });
   }
   try {
-    const report = await run(process.env, { force: req.query?.force === '1' });
+    // ?force=1&dry=1 : vérification depuis l'application — passage complet, sans ordre ni message.
+    const dry = req.query?.dry === '1';
+    const env = dry ? { ...process.env, AUTOTRADE_ENABLED: 'false', TELEGRAM_BOT_TOKEN: '' } : process.env;
+    const t0 = Date.now();
+    const report = await run(env, { force: req.query?.force === '1' });
+    report.duree_ms = Date.now() - t0;
+    if (dry) report.verification = 'simulation : aucun ordre envoyé';
     if (report.signaux.length || report.erreurs.length || report.robot !== 'en attente de la prochaine clôture de bougie') console.log(JSON.stringify(report));
     return res.status(200).json(report);
   } catch (e) {

@@ -114,3 +114,20 @@ test('robot 55/20 en marche : le robot 1h ne trade plus l\'or', async () => {
   await withFetch(g.fetchImpl, () => run({ ...ENV, TRADE_MARKETS: 'XAUUSD' }, { now: NOW + 120e3 }));
   assert.ok(g.calls.some((c) => c.path === '/prices/GOLD'));
 });
+
+test('vérification depuis l\'application : simulation, aucun ordre ni message', async () => {
+  const { default: handler } = await import('../api/autotrade.js');
+  const f = fakeCapital({ closes: BREAKOUT });
+  const old = { ...process.env };
+  Object.assign(process.env, ENV, { CRON_SECRET: 's' });
+  const res = { code: 0, body: null, setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+  try {
+    await withFetch(f.fetchImpl, () => handler({ headers: { authorization: 'Bearer s' }, query: { force: '1', dry: '1' } }, res));
+  } finally { process.env = old; }
+  assert.equal(res.code, 200);
+  assert.equal(res.body.verification, 'simulation : aucun ordre envoyé');
+  assert.equal(res.body.strategie5520.statut, 'simulation : ordre non envoyé');
+  assert.ok(Number.isFinite(res.body.duree_ms));
+  assert.ok(!f.calls.some((c) => c.m === 'POST' && c.path === '/positions'));
+  assert.ok(!f.calls.some((c) => c.host === 'api.telegram.org'));
+});

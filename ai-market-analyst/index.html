@@ -292,6 +292,12 @@
         <div id="rbS5520State" class="robot-state">État inconnu</div>
         <button id="rbS5520Toggle" class="btn robot-toggle" disabled>…</button>
         <div id="rbS5520Info" class="muted small"></div>
+      </div>
+      <div class="card">
+        <h2>Vérifier le fonctionnement</h2>
+        <p class="muted small">Lance tout de suite un passage complet du robot et de la stratégie 55/20, comme cron-job.org chaque minute, mais <b>en simulation : aucun ordre</b>. Pour vérifier le 24 h/24, regardez aussi l'historique de la tâche sur cron-job.org : un appel par minute, réponse 200.</p>
+        <button id="rbCheck" class="btn primary">Vérifier maintenant</button>
+        <div id="rbCheckOut" class="small" style="margin-top:8px"></div>
         <p class="muted small">Indépendante du robot ci-dessus. Vérifiée une fois par heure par cron-job.org : achat de l'or quand la clôture journalière dépasse le plus haut des 55 jours précédents, vente de cette position quand elle passe sous le plus bas des 20 jours précédents. Jamais de vente à découvert. Position sans objectif, avec un stop de protection 3 % sous le plus bas 20 jours, remonté chaque jour. Test sur 20 ans : environ +3,9 %/an, pire baisse −20 % ; le passé ne garantit rien.</p>
       </div>
       <div class="kpis" id="rbKpis"></div>

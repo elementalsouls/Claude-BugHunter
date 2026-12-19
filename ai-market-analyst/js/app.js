@@ -1033,6 +1033,7 @@ function init() {
   $('rbKeySave').addEventListener('click', () => { save('robotKey', $('rbKey').value.trim()); loadRobot(); });
   $('rbToggle').addEventListener('click', toggleRobot);
   $('rbS5520Toggle').addEventListener('click', toggle5520);
+  $('rbCheck').addEventListener('click', checkRobot);
   $('rbRefresh').addEventListener('click', loadRobot);
   $('rbtRun').addEventListener('click', () => runRobotBacktest().catch((e) => { $('rbtStatus').textContent = `Erreur : ${e.message}`; $('rbtRun').disabled = false; }));
   $('asToken').value = store('token', '');
@@ -1116,6 +1117,34 @@ async function toggleRobot() {
   if (!confirm(msg)) return;
   $('rbToggle').disabled = true; $('rbToggle').textContent = on ? 'Démarrage…' : 'Arrêt…';
   try { renderRobot(await robotApi('POST', { actif: on })); } catch (e) { renderRobot(null, e.message); }
+}
+
+// Vérification : passage complet en simulation (aucun ordre), résultat lisible.
+async function checkRobot() {
+  const key = store('robotKey', '');
+  const out = $('rbCheckOut');
+  if (!key) { out.innerHTML = '<span class="down">Saisissez d\'abord la clé du robot (CRON_SECRET).</span>'; return; }
+  $('rbCheck').disabled = true; out.textContent = 'Vérification en cours (jusqu\'à 30 s)…';
+  try {
+    const r = await fetch('/api/autotrade?force=1&dry=1', { headers: { Authorization: `Bearer ${key}` } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Erreur ${r.status}`);
+    const s5 = j.strategie5520;
+    const n = s5?.niveaux;
+    const lines = [
+      `✅ Connexion Capital.com : compte <b>${esc(j.mode)}</b>, solde ${num(j.compte?.solde)} ${esc(j.compte?.devise || '')}`,
+      `Robot 1h : <b>${esc(j.robot)}</b>${j.signaux?.length ? ` · ${j.signaux.length} marchés avec signal fort, dont ${j.signaux.filter((x) => x.nouveau).length} nouveaux` : ''}`,
+      typeof s5 === 'string' ? `Stratégie 55/20 : <b>${esc(s5)}</b>`
+        : s5?.erreur ? `<span class="down">Stratégie 55/20 : erreur ${esc(s5.erreur)}</span>`
+        : `Stratégie 55/20 : <b>${esc(s5?.etat)}</b> · prochaine action : ${esc({ open: 'acheter', close: 'fermer la position', trail: 'remonter le stop', hold: 'garder la position', wait: 'attendre une entrée' }[s5?.action] || s5?.action)}${n ? ` · dernière clôture ${num(n.derniere_cloture)} · entrée si clôture &gt; ${num(n.entree_si_cloture_au_dessus)} · sortie si clôture &lt; ${num(n.sortie_si_cloture_sous)}` : ''}${s5?.statut ? ` · ${esc(s5.statut)}` : ''}`,
+      `Durée du passage : ${num((j.duree_ms || 0) / 1000, 1)} s ${j.duree_ms > 25000 ? '<span class="down">(proche de la limite de 30 s de cron-job.org)</span>' : '(sous la limite de 30 s de cron-job.org)'}`,
+      ...(j.erreurs || []).map((e) => `<span class="down">⚠ ${esc(e)}</span>`),
+      '<span class="muted">Simulation : aucun ordre envoyé.</span>',
+    ];
+    out.innerHTML = lines.join('<br>');
+  } catch (e) {
+    out.innerHTML = `<span class="down">⚠ ${esc(e.message)}</span>`;
+  } finally { $('rbCheck').disabled = false; }
 }
 
 async function toggle5520() {
