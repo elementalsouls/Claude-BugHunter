@@ -16,6 +16,8 @@ for sym in BTCUSDT ETHUSDT; do
 done
 END=$(date -u -d "${FROM}-01 +${MONTHS} months" +%Y-%m-%d)
 for ins in xauusd eurusd; do
-  npx -y dukascopy-node@latest -i "$ins" -from "${FROM}-01" -to "$END" -t m1 -f csv -dir . -fn "$ins" -r 3 -bs 15 -bp 500 >/dev/null 2>&1 || echo "échec Dukascopy $ins"
-  [ -f "$ins.csv" ] && mv "$ins.csv" "../${ins^^}.csv" && echo "${ins^^} : $(wc -l < "../${ins^^}.csv") lignes"
+  mkdir -p "dk-$ins"
+  npx -y dukascopy-node@latest -i "$ins" -from "${FROM}-01" -to "$END" -t m1 -f csv -dir "dk-$ins" -r 3 -fr -bs 10 -bp 300 -s || echo "échec Dukascopy $ins"
+  f=$(find "dk-$ins" -name '*.csv' | head -1)
+  if [ -n "$f" ]; then mv "$f" "../${ins^^}.csv"; echo "${ins^^} : $(wc -l < "../${ins^^}.csv") lignes"; else echo "${ins^^} : aucune donnée"; fi
 done

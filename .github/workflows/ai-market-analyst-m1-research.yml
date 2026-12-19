@@ -6,6 +6,8 @@ on:
   push:
     branches: [claude/lucid-einstein-uomerf]
     paths: ['ai-market-analyst/research/m1/**', '.github/workflows/ai-market-analyst-m1-research.yml']
+  pull_request:
+    paths: ['ai-market-analyst/research/m1/**', '.github/workflows/ai-market-analyst-m1-research.yml']
   workflow_dispatch:
 
 permissions:
@@ -14,7 +16,7 @@ permissions:
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: ai-market-analyst/research/m1
