@@ -6,6 +6,7 @@ import {
   analyze, computeSeries, scoreAt, multiTimeframe, backtestSignals, ratingLabel, SIGNAL_THRESHOLD,
 } from './engine.js';
 import { firstTouch, rMultiple } from './outcome.js';
+import { breakout5520, closedDaily, newEvent5520, ENTRY_DAYS, EXIT_DAYS } from './strategy5520.js';
 import { localAnalysis, localChat } from './localAnalyst.js';
 import { robotCandidates, robotPortfolio, robotStats, defaultCostPct } from './robotBacktest.js';
 
@@ -641,10 +642,19 @@ async function runBacktest() {
 
 function renderAlerts() {
   const al = store('alerts', []);
-  const typeLabel = { above: 'Prix >', below: 'Prix <', signal: 'Nouveau signal IA', rsi_low: 'RSI <', rsi_high: 'RSI >' };
+  const typeLabel = { above: 'Prix >', below: 'Prix <', signal: 'Nouveau signal IA', rsi_low: 'RSI <', rsi_high: 'RSI >', breakout5520: `Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} (achat seul)` };
+  const cond = (a) => {
+    if (a.type === 'signal') return '';
+    if (a.type !== 'breakout5520') return esc(a.type.startsWith('rsi') ? a.value : fmtPrice(a.value, a.market));
+    if (a.lastTime === undefined) return '<br><span class="muted small">Calcul au prochain passage…</span>';
+    const p = (v) => fmtPrice(v, a.market);
+    return a.pos
+      ? `<br><span class="up">Investi</span> depuis ${p(a.entryPrice)}${a.entryTime ? ` (${dt(a.entryTime).split(' ')[0]})` : ''} · sortie si clôture &lt; ${p(a.nextExit)}`
+      : `<br><span class="muted">Hors marché</span> · entrée si clôture &gt; ${p(a.nextEntry)}`;
+  };
   $('alTable').innerHTML = `<thead><tr><th>Marché</th><th>Condition</th><th>UT</th><th>État</th><th></th></tr></thead>
-    <tbody>${al.map((a) => `<tr><td>${esc(market(a.market)?.label)}</td><td>${typeLabel[a.type]} ${a.type === 'signal' ? '' : esc(a.type.startsWith('rsi') ? a.value : fmtPrice(a.value, a.market))}</td>
-      <td>${esc(a.tf)}</td><td>${a.active ? 'Active' : `<span class="muted">Déclenchée ${a.firedAt ? dt(a.firedAt) : ''}</span>`}</td>
+    <tbody>${al.map((a) => `<tr><td>${esc(market(a.market)?.label)}</td><td>${typeLabel[a.type]} ${cond(a)}</td>
+      <td>${esc(a.tf)}</td><td>${a.active ? `Active${a.firedAt ? `<br><span class="muted small">Dernier déclenchement ${dt(a.firedAt)}</span>` : ''}` : `<span class="muted">${a.type === 'breakout5520' || a.type === 'signal' ? 'En pause' : `Déclenchée ${a.firedAt ? dt(a.firedAt) : ''}`}</span>`}</td>
       <td><button class="btn small" data-toggle="${a.id}">${a.active ? 'Pause' : 'Réactiver'}</button> <button class="btn small ghost" data-del="${a.id}">Supprimer</button></td></tr>`).join('')
       || '<tr><td colspan="5" class="muted">Aucune alerte.</td></tr>'}</tbody>`;
   $('alTable').querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
@@ -674,6 +684,12 @@ function addAlert(a) {
   toast('Alerte créée');
 }
 
+function addStrategyAlert(id) {
+  if (store('alerts', []).some((a) => a.type === 'breakout5520' && a.market === id)) { toast('Cette alerte existe déjà.'); return; }
+  addAlert({ market: id, tf: '1d', type: 'breakout5520' });
+  setTimeout(checkAlerts, 300); // calcule tout de suite l'état actuel (investi ou hors marché)
+}
+
 function notify(text) {
   const log = store('alertLog', []);
   log.unshift({ time: Date.now() / 1000, text });
@@ -694,6 +710,20 @@ async function checkAlerts() {
       const { candles, demo } = await getCandles(a.market, a.tf);
       if (demo) continue; // pas d'alerte sur des données simulées
       const label = market(a.market).label;
+      if (a.type === 'breakout5520') {
+        const st = breakout5520(closedDaily(candles));
+        if (!st) continue;
+        const ev = newEvent5520(a, st);
+        if (ev) {
+          a.firedAt = Date.now() / 1000;
+          const p = (v) => fmtPrice(v, a.market);
+          notify(ev.type === 'entry'
+            ? `${label} — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : ENTRÉE ACHAT. Clôture journalière ${p(ev.price)} au-dessus du plus haut ${ENTRY_DAYS} jours (${p(ev.level)}).`
+            : `${label} — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : SORTIE. Clôture journalière ${p(ev.price)} sous le plus bas ${EXIT_DAYS} jours (${p(ev.level)}), résultat ${ev.pnlPct >= 0 ? '+' : ''}${num(ev.pnlPct, 1)} %.`);
+        }
+        Object.assign(a, { pos: st.pos, entryPrice: st.entryPrice, entryTime: st.entryTime, lastTime: st.lastTime, nextEntry: st.nextEntry, nextExit: st.nextExit });
+        continue;
+      }
       const price = candles[candles.length - 1].close;
       if (a.type === 'above' && price >= a.value) { a.active = false; a.firedAt = Date.now() / 1000; notify(`${label} est passé au-dessus de ${fmtPrice(a.value, a.market)} (${fmtPrice(price, a.market)})`); }
       if (a.type === 'below' && price <= a.value) { a.active = false; a.firedAt = Date.now() / 1000; notify(`${label} est passé sous ${fmtPrice(a.value, a.market)} (${fmtPrice(price, a.market)})`); }
@@ -936,9 +966,17 @@ function init() {
   $('alAdd').addEventListener('click', () => {
     const type = $('alType').value;
     const value = +$('alValue').value;
+    if (type === 'breakout5520') { addStrategyAlert($('alMarket').value); return; }
     if (type !== 'signal' && !Number.isFinite(value)) { toast('Indiquez une valeur.'); return; }
     addAlert({ market: $('alMarket').value, tf: $('alTf').value, type, value });
   });
+  $('alType').addEventListener('change', () => {
+    const strat = $('alType').value === 'breakout5520';
+    $('alValue').disabled = strat || $('alType').value === 'signal';
+    $('alTf').disabled = strat;
+    if (strat) { $('alTf').value = '1d'; if ($('alMarket').value !== 'XAUUSD') $('alMarket').value = 'XAUUSD'; }
+  });
+  $('al5520').addEventListener('click', () => addStrategyAlert('XAUUSD'));
   $('alNotif').addEventListener('click', async () => {
     if (!('Notification' in window)) { toast('Ce navigateur ne gère pas les notifications.'); return; }
     const p = await Notification.requestPermission();

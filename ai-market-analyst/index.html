@@ -181,11 +181,18 @@
               <option value="signal">Nouveau signal IA (achat ou vente)</option>
               <option value="rsi_low">RSI sous</option>
               <option value="rsi_high">RSI au-dessus de</option>
+              <option value="breakout5520">Stratégie 55/20 journalière (entrée / sortie)</option>
             </select>
           </label>
           <label>Unité de temps <select id="alTf"></select></label>
           <label>Valeur <input type="number" id="alValue" step="any"></label>
           <button id="alAdd" class="btn primary">Ajouter</button>
+        </div>
+        <div class="card inner">
+          <h3>Stratégie 55/20 sur l'or (journalier, achat uniquement)</h3>
+          <p class="small">Entrée quand la <b>clôture du jour</b> dépasse le plus haut des 55 jours précédents ; sortie quand elle passe sous le plus bas des 20 jours précédents. Jamais de vente à découvert. L'alerte vous prévient à chaque entrée et à chaque sortie, et affiche si vous devriez être investi ou non.</p>
+          <p class="muted small">Test sur 20 ans (2006-2026, frais de financement CFD compris) : environ +3,9 %/an, pire baisse −20 %, environ 5 trades par an. Le passé ne garantit rien ; ce n'est pas un conseil financier. Testée seulement sur l'or.</p>
+          <button id="al5520" class="btn primary">Ajouter l'alerte 55/20 sur l'or</button>
         </div>
         <p class="muted small">Les alertes sont vérifiées chaque minute tant que la page est ouverte. Une notification du navigateur est envoyée si vous l'avez autorisée. <button id="alNotif" class="btn ghost">Autoriser les notifications</button></p>
       </div>

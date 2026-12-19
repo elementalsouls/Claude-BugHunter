@@ -18,7 +18,7 @@ pour 21 marchés, et un **analyste IA** relit cette analyse pour rendre un verdi
 | **Scanner** | Tous les marchés sur une unité de temps, triables et filtrables (type, sens, confiance minimale). |
 | **Signaux** | Cartes de signaux prêts à l'emploi (entrée, stop, TP1, TP2, R:R) et **historique** des signaux avec leur issue réelle (TP1/TP2 atteint, stop touché, expiré). |
 | **Backtest** | Rejoue exactement les signaux que l'application aurait affichés à chaque bougie, sans regard vers le futur : taux de réussite, résultat en R, espérance, profit factor, drawdown, comparaison à l'achat-conservation, courbe et liste des trades. |
-| **Alertes** | Prix au-dessus / en dessous, RSI, ou nouveau signal IA ; vérifiées chaque minute, notification du navigateur. |
+| **Alertes** | Prix au-dessus / en dessous, RSI, nouveau signal IA, ou **stratégie 55/20 journalière** (or, achat uniquement : entrée sur clôture au-dessus du plus haut 55 jours, sortie sur clôture sous le plus bas 20 jours, état « investi / hors marché » affiché) ; vérifiées chaque minute, notification du navigateur. |
 | **Journal** | Paper trading en un clic depuis un signal, ou position manuelle ; suivi du latent, clôture automatique au stop ou à l'objectif, statistiques, export CSV. |
 | **Calculateur** | Taille de position selon le capital et le risque (unités, lots forex, pips), notionnel, marge selon le levier, R:R, taux de réussite minimal. |
 | **Assistant IA** | Conversation avec l'IA sur le marché choisi, avec l'analyse technique en contexte. |
@@ -183,6 +183,7 @@ js/indicators.js      SMA, EMA, RSI, MACD, Bollinger, ATR, stochastique, ADX, CC
 js/engine.js          moteur de signaux, régimes, supports/résistances, figures, plan de trade, backtest
 js/outcome.js         issue d'un signal ou d'une position (stop / objectifs)
 js/localAnalyst.js    analyste local gratuit (avis et réponses sans IA générative)
+js/strategy5520.js    stratégie de cassure 55/20 journalière (achat seul) pour l'alerte
 js/app.js             interface : tableau de bord, analyse, scanner, signaux, backtest, alertes, journal, calculateur, assistant
 api/forex.js          relais forex (Yahoo Finance ; or en temps réel via Capital.com)
 api/ai.js             analyste IA : Groq, Gemini, OpenRouter, compatible OpenAI, Claude, ou local
