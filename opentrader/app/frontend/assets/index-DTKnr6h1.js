@@ -10477,7 +10477,7 @@ function cI({ error: c }) {
       P.jsxs("div", {
         style: { display: "flex", alignItems: "center", gap: ".5rem" },
         children: [
-          P.jsx("strong", { style: { fontSize: "1rem" }, children: "Something went wrong!" }),
+          P.jsx("strong", { style: { fontSize: "1rem" }, children: "Une erreur s'est produite !" }),
           P.jsx("button", {
             style: {
               appearance: "none",
@@ -11129,7 +11129,7 @@ function MX(c) {
   });
 }
 function AX() {
-  return P.jsx("p", { children: "Not Found" });
+  return P.jsx("p", { children: "Page introuvable" });
 }
 function Mx(c) {
   return P.jsx(P.Fragment, { children: c.children });
@@ -21088,7 +21088,7 @@ Pse.refine(
     }
     return !0;
   },
-  { message: "SL must be placed below the Safety Orders." },
+  { message: "Le stop loss doit être placé sous les ordres de sécurité." },
 );
 const Ise = Tu({ price: vc(), quantity: vc() });
 Tu({ gridLines: rB(Ise) });
@@ -31858,9 +31858,9 @@ const Hce = () => {
           P.jsx(hce, {}),
           P.jsx(Ct, { level: "h2", children: r }),
           P.jsx(Ct, { children: c.message }),
-          r ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "Code:" }), " ", r] }) : null,
-          s ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "Path:" }), " ", s] }) : null,
-          n ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "HTTP Status:" }), " ", n] }) : null,
+          r ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "Code :" }), " ", r] }) : null,
+          s ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "Chemin :" }), " ", s] }) : null,
+          n ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "Statut HTTP :" }), " ", n] }) : null,
           P.jsx(NB, { children: i ? P.jsx("pre", { children: i }) : null }),
         ],
       }),
@@ -32877,10 +32877,10 @@ const Pue = [
     variant: "outlined",
     layout: "center",
     dialogTitle: "Confirmation",
-    confirmText: "Confirm",
+    confirmText: "Confirmer",
     confirmButtonColor: "primary",
     confirmButtonVariant: "solid",
-    cancelText: "Cancel",
+    cancelText: "Annuler",
     cancelButtonColor: "neutral",
     cancelButtonVariant: "outlined",
   },
@@ -35761,7 +35761,7 @@ const G8 = Oi(
       s = Pm(c.data, "httpStatus"),
       i = Pm(c.data, "code");
     return b8(c)
-      ? (hue() || setTimeout(() => { window.location.hash = "#" + Js("login"); window.location.reload(); }, 300), P.jsx("div", { children: "Unauthorized. Redirecting to login page..." }))
+      ? (hue() || setTimeout(() => { window.location.hash = "#" + Js("login"); window.location.reload(); }, 300), P.jsx("div", { children: "Non autorisé. Redirection vers la page de connexion…" }))
       : P.jsxs(nr, {
           children: [
             P.jsx(Ct, { level: "h2", children: i }),
@@ -35769,9 +35769,9 @@ const G8 = Oi(
             P.jsx(Vu, {}),
             P.jsxs(jm, {
               children: [
-                i ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "Code:" }), " ", i] }) : null,
-                e ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "Path:" }), " ", e] }) : null,
-                s ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "HTTP Status:" }), " ", s] }) : null,
+                i ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "Code :" }), " ", i] }) : null,
+                e ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "Chemin :" }), " ", e] }) : null,
+                s ? P.jsxs(Ct, { children: [P.jsx("strong", { children: "Statut HTTP :" }), " ", s] }) : null,
                 t ? P.jsx("pre", { children: t }) : null,
               ],
             }),
@@ -35785,14 +35785,14 @@ const xfe = ({ error: c }) =>
   Ofe(c)
     ? P.jsxs(nr, {
         children: [
-          P.jsx(Ct, { level: "h2", children: "An error occurred" }),
+          P.jsx(Ct, { level: "h2", children: "Une erreur s'est produite" }),
           P.jsx(Ct, { children: c.message }),
           c.stack ? P.jsx("pre", { children: c.stack }) : null,
         ],
       })
     : P.jsxs(nr, {
         children: [
-          P.jsx(Ct, { level: "h2", children: "An error occurred" }),
+          P.jsx(Ct, { level: "h2", children: "Une erreur s'est produite" }),
           P.jsxs(Ct, { children: ["JSON: ", JSON.stringify(c)] }),
         ],
       });
@@ -36773,7 +36773,7 @@ const Z8 = () => {
           onClick: () => s(),
           sx: { width: 88 },
           variant: "soft",
-          children: t ? P.jsx($fe, {}) : "Update",
+          children: t ? P.jsx($fe, {}) : "Valider",
         }),
         onChange: (i) => e(i.target.value),
         onKeyUp: (i) => {
@@ -36789,12 +36789,12 @@ const Z8 = () => {
         P.jsxs(Zt, {
           sx: { display: "flex", justifyContent: "space-between" },
           children: [
-            P.jsx(Ct, { level: "title-lg", children: "Healthcheck status" }),
-            P.jsx(sr, { color: "danger", startDecorator: P.jsx(a0, {}), variant: "soft", children: "Offline" }),
+            P.jsx(Ct, { level: "title-lg", children: "État du serveur" }),
+            P.jsx(sr, { color: "danger", startDecorator: P.jsx(a0, {}), variant: "soft", children: "Hors ligne" }),
           ],
         }),
-        P.jsx(jm, { children: "Looks like the backend is offline. Review the backendURL and recheck the status." }),
-        P.jsx(jm, { children: P.jsxs(tn, { children: [P.jsx(Pn, { children: "Backend URL" }), P.jsx(Z8, {})] }) }),
+        P.jsx(jm, { children: "Le serveur semble hors ligne. Vérifiez l'URL du serveur puis relancez la vérification." }),
+        P.jsx(jm, { children: P.jsxs(tn, { children: [P.jsx(Pn, { children: "URL du serveur" }), P.jsx(Z8, {})] }) }),
       ],
     }),
   ipe = ({ children: c }) => {
@@ -37535,9 +37535,9 @@ const qpe = Oi(
       size: "lg",
       children: [
         P.jsx(Pv, { href: Js("bot"), icon: P.jsx(tG, {}), size: c, onClick: e, children: "Bots" }),
-        P.jsx(Pv, { href: Js("strategies"), icon: P.jsx(Fpe, {}), size: c, onClick: e, children: "Strategies" }),
-        P.jsx(Pv, { href: Js("accounts"), icon: P.jsx(qpe, {}), size: c, onClick: e, children: "Exchange Accounts" }),
-        P.jsx(Pv, { href: Js("settings"), icon: P.jsx(Vpe, {}), size: c, onClick: e, children: "Settings" }),
+        P.jsx(Pv, { href: Js("strategies"), icon: P.jsx(Fpe, {}), size: c, onClick: e, children: "Stratégies" }),
+        P.jsx(Pv, { href: Js("accounts"), icon: P.jsx(qpe, {}), size: c, onClick: e, children: "Comptes d'échange" }),
+        P.jsx(Pv, { href: Js("settings"), icon: P.jsx(Vpe, {}), size: c, onClick: e, children: "Réglages" }),
       ],
     });
 function Gpe() {
@@ -37610,7 +37610,7 @@ const Upe = 16,
           size: "lg",
           variant: "plain",
           sx: { backgroundColor: t(Js("strategies")) },
-          children: "Strategies",
+          children: "Stratégies",
         }),
         P.jsx(yi, {
           color: "neutral",
@@ -37619,7 +37619,7 @@ const Upe = 16,
           size: "lg",
           variant: "plain",
           sx: { backgroundColor: t(Js("accounts")) },
-          children: "Exchange Accounts",
+          children: "Comptes d'échange",
         }),
         P.jsx(yi, {
           color: "neutral",
@@ -37628,7 +37628,7 @@ const Upe = 16,
           size: "lg",
           variant: "plain",
           sx: { backgroundColor: t(Js("settings")) },
-          children: "Settings",
+          children: "Réglages",
         }),
       ],
     });
@@ -43609,7 +43609,7 @@ const J0e = ({ strategy: c, hasExchangeAccounts: e }) => {
   const t = _A(c),
     s = Y0e(c),
     i = c.displayName || "Unnamed",
-    n = c.description || "No description";
+    n = c.description || "Aucune description";
   return P.jsxs(Zt, {
     sx: { display: "flex", alignItems: "start", gap: 1 },
     children: [
@@ -43619,7 +43619,7 @@ const J0e = ({ strategy: c, hasExchangeAccounts: e }) => {
       }),
       P.jsxs(Zt, {
         children: [
-          P.jsxs(Ct, { level: "h2", children: [i, " ", P.jsx(sr, { children: t ? "Built-in" : "Custom" })] }),
+          P.jsxs(Ct, { level: "h2", children: [i, " ", P.jsx(sr, { children: t ? "Intégrée" : "Personnalisée" })] }),
           P.jsx(Ct, { children: n }),
           P.jsxs(Zt, {
             sx: { display: "flex", gap: 1, mt: 1 },
@@ -43630,7 +43630,7 @@ const J0e = ({ strategy: c, hasExchangeAccounts: e }) => {
                 size: "lg",
                 href: e ? Z0e(c) : Js("bot"),
                 component: Uo,
-                children: "Create a bot",
+                children: "Créer un bot",
               }),
               t
                 ? P.jsx(Nu, { variant: "plain", component: "a", href: s, target: "_blank", children: P.jsx(Q0e, {}) })
@@ -43684,8 +43684,8 @@ const iwe = () => {
     const [c, e] = $f();
     return P.jsxs(tn, {
       children: [
-        P.jsx(rg, { label: "Developer mode", checked: c, onChange: (t) => e(t.target.checked) }),
-        P.jsx(Km, { children: "For debugging and experimental features." }),
+        P.jsx(rg, { label: "Mode développeur", checked: c, onChange: (t) => e(t.target.checked) }),
+        P.jsx(Km, { children: "Pour le débogage et les fonctions expérimentales." }),
       ],
     });
   },
@@ -43694,15 +43694,15 @@ const iwe = () => {
       e = () => {
         localStorage.removeItem(yB), c({ to: Js("login"), replace: !0 });
       };
-    return P.jsx(yi, { onClick: e, variant: "solid", color: "neutral", children: "Logout" });
+    return P.jsx(yi, { onClick: e, variant: "solid", color: "neutral", children: "Se déconnecter" });
   },
-  rwe = () => P.jsxs(tn, { children: [P.jsx(Pn, { children: "Backend URL" }), P.jsx(Z8, {})] });
+  rwe = () => P.jsxs(tn, { children: [P.jsx(Pn, { children: "URL du serveur" }), P.jsx(Z8, {})] });
 function awe() {
   return P.jsx(zt, {
     container: !0,
     children: P.jsxs(Zt, {
       sx: { display: "grid", gap: 2 },
-      children: [P.jsx(Ct, { level: "h3", children: "App settings" }), P.jsx(rwe, {}), P.jsx(iwe, {}), P.jsx(nwe, {})],
+      children: [P.jsx(Ct, { level: "h3", children: "Réglages de l'application" }), P.jsx(rwe, {}), P.jsx(iwe, {}), P.jsx(nwe, {})],
     }),
   });
 }
@@ -43729,11 +43729,11 @@ function dwe() {
     },
     variant: "outlined",
     children: [
-      P.jsx(Ct, { component: "h1", level: "h4", children: "Welcome Trader!" }),
-      P.jsx(Ct, { level: "body-sm", children: "Sign in to continue." }),
+      P.jsx(Ct, { component: "h1", level: "h4", children: "Bienvenue, trader !" }),
+      P.jsx(Ct, { level: "body-sm", children: "Connectez-vous pour continuer." }),
       P.jsxs(tn, {
         children: [
-          P.jsx(Pn, { children: "Backend URL" }),
+          P.jsx(Pn, { children: "URL du serveur" }),
           P.jsx(Rr, {
             name: "username",
             onChange: (d) => e(d.target.value),
@@ -43745,7 +43745,7 @@ function dwe() {
       }),
       P.jsxs(tn, {
         children: [
-          P.jsx(Pn, { children: "Username" }),
+          P.jsx(Pn, { children: "Nom d'utilisateur" }),
           P.jsx(Rr, {
             name: "username",
             onChange: (d) => i(d.target.value),
@@ -43757,7 +43757,7 @@ function dwe() {
       }),
       P.jsxs(tn, {
         children: [
-          P.jsx(Pn, { children: "Password" }),
+          P.jsx(Pn, { children: "Mot de passe" }),
           P.jsx(Rr, {
             name: "password",
             onChange: (d) => r(d.target.value),
@@ -43771,7 +43771,7 @@ function dwe() {
           }),
         ],
       }),
-      P.jsx(yi, { onClick: o, sx: { mt: 1 }, children: "Log in" }),
+      P.jsx(yi, { onClick: o, sx: { mt: 1 }, children: "Se connecter" }),
     ],
   });
 }
@@ -43863,27 +43863,27 @@ const kwe = { narrow: ["B", "A"], abbreviated: ["BC", "AD"], wide: ["Before Chri
   },
   vwe = {
     narrow: ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"],
-    abbreviated: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    abbreviated: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
     wide: [
-      "January",
-      "February",
-      "March",
-      "April",
-      "May",
-      "June",
-      "July",
-      "August",
-      "September",
-      "October",
-      "November",
-      "December",
+      "janvier",
+      "février",
+      "mars",
+      "avril",
+      "mai",
+      "juin",
+      "juillet",
+      "août",
+      "septembre",
+      "octobre",
+      "novembre",
+      "décembre",
     ],
   },
   Twe = {
     narrow: ["S", "M", "T", "W", "T", "F", "S"],
-    short: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
-    abbreviated: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-    wide: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+    short: ["di", "lu", "ma", "me", "je", "ve", "sa"],
+    abbreviated: ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."],
+    wide: ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"],
   },
   Owe = {
     narrow: {
@@ -44772,18 +44772,18 @@ const wbe = ({ account: c }) => {
         const { valid: a } = await i({ id: c.id });
         await s.invalidateQueries(t.exchangeAccount.list.queryOptions()),
           a
-            ? e("Account checked. Credentials are valid.")
-            : e("Credentials are invalid or expired. Please update them.", { color: "warning", autoHideDuration: 3e3 });
+            ? e("Compte vérifié. Les identifiants sont valides.")
+            : e("Identifiants invalides ou expirés. Veuillez les mettre à jour.", { color: "warning", autoHideDuration: 3e3 });
       };
     return n
-      ? P.jsx(sr, { color: "neutral", variant: "outlined", children: "Checking…" })
+      ? P.jsx(sr, { color: "neutral", variant: "outlined", children: "Vérification…" })
       : c.expired
-        ? P.jsx(sr, { onClick: r, color: "warning", children: "Expired" })
-        : P.jsx(sr, { onClick: r, color: "primary", children: "Active" });
+        ? P.jsx(sr, { onClick: r, color: "warning", children: "Expiré" })
+        : P.jsx(sr, { onClick: r, color: "primary", children: "Actif" });
   },
-  bbe = { [Sf.Real]: "Real trading account", [Sf.Demo]: "Demo trading account", [Sf.Paper]: "Paper trading account" },
+  bbe = { [Sf.Real]: "Compte de trading réel", [Sf.Demo]: "Compte de trading démo", [Sf.Paper]: "Compte de trading simulé" },
   kbe = ({ account: c, selected: e, onClick: t }) => {
-    const s = c.credentials.isPaperAccount ? "Paper" : c.credentials.isDemoAccount ? "Demo" : "Real",
+    const s = c.credentials.isPaperAccount ? "Simulé" : c.credentials.isDemoAccount ? "Demo" : "Réel",
       i = s === Sf.Real;
     return P.jsxs("tr", {
       children: [
@@ -44843,7 +44843,7 @@ const wbe = ({ account: c }) => {
       },
       children: [
         e > 0
-          ? P.jsxs(Ct, { component: "div", sx: { flex: "1 1 100%" }, children: [e, " selected"] })
+          ? P.jsxs(Ct, { component: "div", sx: { flex: "1 1 100%" }, children: [e, " sélectionné(s)"] })
           : P.jsx(Ct, { component: "div", level: "body-lg", sx: { flex: "1 1 100%" }, children: t }),
         P.jsx("div", {
           children:
@@ -44853,7 +44853,7 @@ const wbe = ({ account: c }) => {
                   gap: 1,
                   children: [
                     P.jsx(tr, {
-                      title: "Edit exchange",
+                      title: "Modifier la plateforme",
                       children: P.jsx(Nu, {
                         color: "neutral",
                         disabled: e !== 1,
@@ -44864,7 +44864,7 @@ const wbe = ({ account: c }) => {
                       }),
                     }),
                     P.jsx(tr, {
-                      title: "Delete exchange",
+                      title: "Supprimer la plateforme",
                       children: P.jsx(Nu, {
                         color: "neutral",
                         disabled: e !== 1,
@@ -44877,7 +44877,7 @@ const wbe = ({ account: c }) => {
                   ],
                 })
               : P.jsx(tr, {
-                  title: "Add new exchange",
+                  title: "Ajouter une plateforme",
                   children: P.jsx(Nu, {
                     color: "neutral",
                     onClick: () => {
@@ -44903,15 +44903,15 @@ const wbe = ({ account: c }) => {
               color: "primary",
               indeterminate: t > 0 && t < s,
               onChange: e,
-              slotProps: { input: { "aria-label": "select all accounts" } },
+              slotProps: { input: { "aria-label": "sélectionner tous les comptes" } },
               sx: { verticalAlign: "sub" },
             }),
           }),
           P.jsx("th", { children: "ID" }),
-          P.jsx("th", { children: "Exchange" }),
-          P.jsx("th", { children: "Created" }),
-          P.jsx("th", { children: "Updated" }),
-          P.jsx("th", { children: "Status" }),
+          P.jsx("th", { children: "Plateforme" }),
+          P.jsx("th", { children: "Créé" }),
+          P.jsx("th", { children: "Modifié" }),
+          P.jsx("th", { children: "Statut" }),
         ],
       }),
     });
@@ -44923,7 +44923,7 @@ const wbe = ({ account: c }) => {
         fontWeight: "400",
         level: "h4",
         textAlign: "center",
-        children: "Not exchange account yet",
+        children: "Aucun compte d'échange pour l'instant",
       }),
     }),
   Pbe = (c) => {
@@ -44965,7 +44965,7 @@ const wbe = ({ account: c }) => {
             const u = e.find((l) => l.id === n[0]);
             u ? (i(u), r([])) : console.log(`AccountsListTable: Account ${n[0]} not found`);
           },
-          title: "Exchange Accounts",
+          title: "Comptes d'échange",
         }),
         P.jsxs(uC, {
           sx: {
@@ -46599,7 +46599,7 @@ const pke = V.forwardRef(function (e, t) {
       children: ({ input: c }) =>
         P.jsxs(pke, {
           children: [
-            P.jsx(Pn, { children: "Account type" }),
+            P.jsx(Pn, { children: "Type de compte" }),
             P.jsxs(lG, {
               sx: { mt: 1 },
               size: "md",
@@ -46608,8 +46608,8 @@ const pke = V.forwardRef(function (e, t) {
                 c.onChange(t === Sf.Paper);
               },
               children: [
-                P.jsx(yi, { value: Sf.Real, fullWidth: !0, children: "Real" }),
-                P.jsx(yi, { value: Sf.Paper, fullWidth: !0, children: "Paper" }),
+                P.jsx(yi, { value: Sf.Real, fullWidth: !0, children: "Réel" }),
+                P.jsx(yi, { value: Sf.Paper, fullWidth: !0, children: "Simulé" }),
               ],
             }),
           ],
@@ -46622,7 +46622,7 @@ const pke = V.forwardRef(function (e, t) {
       children: ({ input: c }) =>
         P.jsxs(tn, {
           children: [
-            P.jsx(Pn, { children: "Account name" }),
+            P.jsx(Pn, { children: "Nom du compte" }),
             P.jsx(Rr, { autoComplete: "off", name: c.name, onChange: c.onChange, required: !0, value: c.value }),
           ],
         }),
@@ -46634,7 +46634,7 @@ const pke = V.forwardRef(function (e, t) {
       children: ({ input: c }) =>
         P.jsxs(tn, {
           children: [
-            P.jsx(Pn, { children: "API Key" }),
+            P.jsx(Pn, { children: "Clé API" }),
             P.jsx(Rr, { autoComplete: "off", name: c.name, onChange: c.onChange, required: !0, value: c.value }),
           ],
         }),
@@ -46661,7 +46661,7 @@ const kke = "isDemoAccount",
       name: kke,
       type: "checkbox",
       children: ({ input: c }) =>
-        P.jsx(rg, { checked: c.checked, label: "Is Demo Account?", name: c.name, onChange: c.onChange }),
+        P.jsx(rg, { checked: c.checked, label: "Compte de démonstration ?", name: c.name, onChange: c.onChange }),
     }),
   Ske = "password",
   DG = () =>
@@ -46670,7 +46670,7 @@ const kke = "isDemoAccount",
       children: ({ input: c }) =>
         P.jsxs(tn, {
           children: [
-            P.jsx(Pn, { children: "Password" }),
+            P.jsx(Pn, { children: "Mot de passe" }),
             P.jsx(Rr, { autoComplete: "off", name: c.name, onChange: c.onChange, value: c.value }),
           ],
         }),
@@ -46682,7 +46682,7 @@ const kke = "isDemoAccount",
       children: ({ input: c }) =>
         P.jsxs(tn, {
           children: [
-            P.jsx(Pn, { children: "Secret key" }),
+            P.jsx(Pn, { children: "Clé secrète" }),
             P.jsx(Rr, { autoComplete: "off", name: c.name, onChange: c.onChange, required: !0, value: c.value }),
           ],
         }),
@@ -46788,7 +46788,7 @@ const Oke = (c) => {
                         loading: a,
                         type: "submit",
                         variant: "soft",
-                        children: "Create",
+                        children: "Créer",
                       }),
                     }),
                   }),
@@ -46810,10 +46810,10 @@ const Oke = (c) => {
       children: P.jsxs(NT, {
         maxWidth: 500,
         children: [
-          P.jsx(XI, { children: "New exchange account" }),
+          P.jsx(XI, { children: "Nouveau compte d'échange" }),
           P.jsx(Oke, {
             onCreated: () => {
-              s(), t(), i("Account created");
+              s(), t(), i("Compte créé");
             },
             onError: (n) => {
               i(JSON.stringify(n), { color: "danger", autoHideDuration: 5e3 }), console.log(n);
@@ -46826,7 +46826,7 @@ const Oke = (c) => {
   Pke = (c) => {
     const { disabled: e, value: t } = c;
     return P.jsxs(tn, {
-      children: [P.jsx(Pn, { children: "Account ID" }), P.jsx(Rr, { autoComplete: "off", disabled: e, value: t })],
+      children: [P.jsx(Pn, { children: "ID du compte" }), P.jsx(Rr, { autoComplete: "off", disabled: e, value: t })],
     });
   };
 function Ike(c) {
@@ -46927,7 +46927,7 @@ const Cke = (c) => {
                         startDecorator: o,
                         type: "submit",
                         variant: "soft",
-                        children: "Save",
+                        children: "Enregistrer",
                       }),
                     }),
                   }),
@@ -46949,14 +46949,14 @@ const Cke = (c) => {
       children: P.jsxs(NT, {
         maxWidth: 500,
         children: [
-          P.jsx(XI, { children: "Edit exchange account" }),
+          P.jsx(XI, { children: "Modifier le compte d'échange" }),
           P.jsx(Cke, {
             account: i,
             onError: (r) => {
               n(JSON.stringify(r), { color: "danger" }), console.log(r);
             },
             onUpdated: () => {
-              s(), t(), n("Account updated");
+              s(), t(), n("Compte mis à jour");
             },
           }),
         ],
@@ -46976,7 +46976,7 @@ function Mke() {
       await l({ id: f.id }),
         await t.invalidateQueries(e.exchangeAccount.list.queryOptions()),
         o(null),
-        c("Account deleted");
+        c("Compte supprimé");
     };
   return P.jsxs(Zt, {
     children: [
@@ -47029,14 +47029,14 @@ const Ake = ea("/_layout/dashboard/accounts")({ component: Mke }),
       o = Xo(
         n.bot.start.mutationOptions({
           onSuccess() {
-            a(), i("Bot has been enabled");
+            a(), i("Le bot a été activé");
           },
         }),
       ),
       d = Xo(
         n.bot.stop.mutationOptions({
           onSuccess() {
-            a(), i("Bot has been stopped");
+            a(), i("Le bot a été arrêté");
           },
         }),
       );
@@ -47059,7 +47059,7 @@ const Ake = ea("/_layout/dashboard/accounts")({ component: Mke }),
             startDecorator: P.jsx(a0, {}),
             sx: s,
             variant: "soft",
-            children: "Running",
+            children: "En marche",
           })
         : P.jsx(OM, {
             className: Ms(zx.root, e),
@@ -47070,7 +47070,7 @@ const Ake = ea("/_layout/dashboard/accounts")({ component: Mke }),
             startDecorator: P.jsx(a0, {}),
             sx: s,
             variant: "soft",
-            children: "Disabled",
+            children: "Désactivé",
           });
   },
   Cf = () =>
@@ -47099,7 +47099,7 @@ const Ake = ea("/_layout/dashboard/accounts")({ component: Mke }),
   Rke = (c) => {
     const { bot: e, sx: t, className: s } = c,
       i = e.symbol,
-      n = e.timeframe || "No timeframe";
+      n = e.timeframe || "Aucune unité de temps";
     return P.jsx(Bke, {
       className: Ms(jP.root, s),
       sx: t,
@@ -47252,7 +47252,7 @@ const g5 = "GridBotCard",
                 P.jsx(Cf, {}),
                 " ",
                 e.settings.gridLines.length,
-                " grids",
+                " niveaux",
               ],
             }),
           ],
@@ -47320,14 +47320,14 @@ const g5 = "GridBotCard",
           color: "primary",
           variant: "soft",
           startDecorator: P.jsx(Gke, {}),
-          children: "New bot",
+          children: "Nouveau bot",
         }),
         P.jsxs(tye, {
           size: "lg",
           children: [
-            P.jsx(wM, { component: Uo, href: Js("grid-bot/create"), children: "Grid bot" }),
-            P.jsx(wM, { component: Uo, href: Js("dca-bot/create"), children: "DCA bot" }),
-            P.jsx(wM, { component: Uo, href: Js("bot/create"), children: "Custom bot" }),
+            P.jsx(wM, { component: Uo, href: Js("grid-bot/create"), children: "Bot grille" }),
+            P.jsx(wM, { component: Uo, href: Js("dca-bot/create"), children: "Bot DCA" }),
+            P.jsx(wM, { component: Uo, href: Js("bot/create"), children: "Bot personnalisé" }),
           ],
         }),
       ],
@@ -47339,14 +47339,14 @@ const g5 = "GridBotCard",
       children: P.jsxs(Zt, {
         sx: { textAlign: "center", mt: 2 },
         children: [
-          P.jsx(Ct, { level: "body-lg", children: "You must add an exchange account before creating a bot" }),
+          P.jsx(Ct, { level: "body-lg", children: "Ajoutez un compte d'échange avant de créer un bot" }),
           P.jsx(yi, {
             component: Uo,
             href: Js("accounts"),
             variant: "soft",
             size: "md",
             sx: { mt: 1 },
-            children: "Add exchange account",
+            children: "Ajouter un compte d'échange",
           }),
         ],
       }),
@@ -47463,7 +47463,7 @@ function Yke() {
           level: "h4",
           sx: { py: 2 },
           textAlign: "center",
-          children: "No logs yet",
+          children: "Aucun journal pour l'instant",
         }),
       }),
     }),
@@ -47480,8 +47480,8 @@ const GG = 80,
           P.jsx("th", {
             style: { textAlign: "right", width: GG },
             children: P.jsx(tr, {
-              title: "Strategy execution duration",
-              children: P.jsx(Ct, { children: "Duration" }),
+              title: "Durée d'exécution de la stratégie",
+              children: P.jsx(Ct, { children: "Durée" }),
             }),
           }),
           P.jsx("th", { style: { textAlign: "right", width: UG }, children: "Date" }),
@@ -47541,7 +47541,7 @@ const tSe = ({ action: c }) => P.jsx(sr, { color: eSe(c), children: c }),
               P.jsxs(XI, {
                 children: [
                   P.jsx(G8, {}),
-                  "An error occurred in the strategy template",
+                  "Une erreur s'est produite dans le modèle de stratégie",
                   P.jsx($m, {}),
                   P.jsx(Nu, { onClick: i, children: P.jsx(sSe, {}) }),
                 ],
@@ -47574,23 +47574,23 @@ const oSe = (c) => {
     var e;
     if (c.action === "start") {
       const t = c == null ? void 0 : c.error;
-      return t ? `An error occurred when starting the bot: ${t.message}` : "Bot started";
+      return t ? `Erreur au démarrage du bot : ${t.message}` : "Bot démarré";
     }
     if (c.action === "stop") {
       const t = c == null ? void 0 : c.error;
-      return t ? `An error occurred while stopping the bot: ${t.message}` : "Bot stopped";
+      return t ? `Erreur à l'arrêt du bot : ${t.message}` : "Bot arrêté";
     }
-    if (c.triggerEventType === QO.onOrderFilled) return "An order was filled";
+    if (c.triggerEventType === QO.onOrderFilled) return "Un ordre a été exécuté";
     if (c.triggerEventType === QO.onCandleClosed) {
       const t = (e = c.context) == null ? void 0 : e.candle,
         s = t != null && t.timestamp ? aSe(t.timestamp) : "MISSING_TIMESTAMP";
       return P.jsxs(P.Fragment, {
         children: [
-          "Candle",
+          "Bougie",
           " ",
           P.jsx(sr, { size: "sm", variant: "outlined", color: "neutral", children: s }),
           " ",
-          "closed at price",
+          "clôturée au prix",
           " ",
           P.jsx(Jke, {
             log: c,
@@ -47604,10 +47604,10 @@ const oSe = (c) => {
         ],
       });
     } else {
-      if (c.triggerEventType === QO.onPublicTrade) return "A public trade happened";
-      if (c.triggerEventType === QO.onTradeCompleted) return "A trade was completed";
+      if (c.triggerEventType === QO.onPublicTrade) return "Une transaction publique a eu lieu";
+      if (c.triggerEventType === QO.onTradeCompleted) return "Une transaction a été finalisée";
     }
-    return "Unhandled log message";
+    return "Message de journal non géré";
   },
   dSe = ({ log: c }) => {
     const e = b0(c.createdAt.getTime(), !0);
@@ -47679,7 +47679,7 @@ const oSe = (c) => {
               color: "neutral",
               variant: "outlined",
               disabled: !s,
-              children: "Load more",
+              children: "Charger plus",
             }),
           }),
         ],
@@ -47701,19 +47701,19 @@ const oSe = (c) => {
                 value: xM.Orders,
                 sx: { borderTopLeftRadius: 6, borderTopRightRadius: 6 },
                 disableIndicator: !0,
-                children: "Orders",
+                children: "Ordres",
               }),
               P.jsx(bM, {
                 value: xM.SmartTrades,
                 sx: { borderTopLeftRadius: 6, borderTopRightRadius: 6 },
                 disableIndicator: !0,
-                children: "Trades",
+                children: "Transactions",
               }),
               P.jsx(bM, {
                 value: xM.StrategyLogs,
                 sx: { borderTopLeftRadius: 6, borderTopRightRadius: 6 },
                 disableIndicator: !0,
-                children: "Strategy logs",
+                children: "Journal de la stratégie",
               }),
               P.jsx($m, {}),
               s ? P.jsx(Zt, { children: s }) : null,
@@ -47737,7 +47737,7 @@ const oSe = (c) => {
       transition: "0.2s",
       variant: "plain",
       children: P.jsxs(bme, {
-        children: [P.jsx(Dme, { children: "More actions" }), P.jsx(Ome, { variant: "soft", children: c })],
+        children: [P.jsx(Dme, { children: "Plus d'actions" }), P.jsx(Ome, { variant: "soft", children: c })],
       }),
     }),
   uSe = "StartStopBotButton",
@@ -47761,14 +47761,14 @@ const oSe = (c) => {
       r = Xo(
         s.bot.start.mutationOptions({
           onSuccess() {
-            n(), t("Bot has been enabled");
+            n(), t("Le bot a été activé");
           },
         }),
       ),
       a = Xo(
         s.bot.stop.mutationOptions({
           onSuccess() {
-            n(), t("Bot has been stopped");
+            n(), t("Le bot a été arrêté");
           },
         }),
       );
@@ -47791,7 +47791,7 @@ const oSe = (c) => {
             },
             size: "lg",
             variant: "soft",
-            children: "Stop bot",
+            children: "Arrêter le bot",
           })
         : P.jsx(yi, {
             className: Ms(PM.root, c),
@@ -47801,7 +47801,7 @@ const oSe = (c) => {
             },
             size: "lg",
             variant: "soft",
-            children: "Start bot",
+            children: "Démarrer le bot",
           });
   },
   cR = ({ bot: c, href: e }) => {
@@ -47809,13 +47809,13 @@ const oSe = (c) => {
     return c.enabled
       ? P.jsx(yi, {
           onClick: () =>
-            t("Bot is currently running. Stop it first to edit.", { color: "warning", autoHideDuration: 3e3 }),
+            t("Le bot est en marche. Arrêtez-le avant de le modifier.", { color: "warning", autoHideDuration: 3e3 }),
           size: "lg",
           color: "neutral",
           variant: "solid",
-          children: "Edit",
+          children: "Modifier",
         })
-      : P.jsx(yi, { component: Uo, href: e, size: "lg", color: "neutral", variant: "solid", children: "Edit" });
+      : P.jsx(yi, { component: Uo, href: e, size: "lg", color: "neutral", variant: "solid", children: "Modifier" });
   },
   lSe = "DeleteBotButton",
   w5 = { root: `${lSe}-root` },
@@ -47832,7 +47832,7 @@ const oSe = (c) => {
         r.bot.delete.mutationOptions({
           onSuccess() {
             o(),
-              i("Bot has been deleted"),
+              i("Le bot a été supprimé"),
               setTimeout(() => {
                 s({ to: t });
               }, 1500);
@@ -47847,7 +47847,7 @@ const oSe = (c) => {
           loadingPosition: "start",
           size: "lg",
           variant: "soft",
-          children: "Deleting...",
+          children: "Suppression…",
         })
       : P.jsx(yi, {
           className: Ms(w5.root, c),
@@ -47856,16 +47856,16 @@ const oSe = (c) => {
           loadingPosition: "start",
           onClick: () => {
             n(
-              "Are you sure you want to delete the bot? All orders and profit history will be deleted as well.",
+              "Voulez-vous vraiment supprimer le bot ? Tous ses ordres et l'historique des profits seront aussi supprimés.",
               () => {
                 d.mutate({ botId: e.id });
               },
-              { confirmText: "Delete", confirmButtonColor: "danger", confirmButtonVariant: "outlined" },
+              { confirmText: "Supprimer", confirmButtonColor: "danger", confirmButtonVariant: "outlined" },
             );
           },
           size: "lg",
           variant: "soft",
-          children: "Delete bot",
+          children: "Supprimer le bot",
         });
   },
   lR = ({ children: c }) => P.jsx(P.Fragment, { children: c }),
@@ -47907,14 +47907,14 @@ const oSe = (c) => {
       d = Xo(
         r.bot.start.mutationOptions({
           onSuccess() {
-            o(), n("Bot has been enabled");
+            o(), n("Le bot a été activé");
           },
         }),
       ),
       u = Xo(
         r.bot.stop.mutationOptions({
           onSuccess() {
-            o(), n("Bot has been stopped");
+            o(), n("Le bot a été arrêté");
           },
         }),
       );
@@ -47939,7 +47939,7 @@ const oSe = (c) => {
             startDecorator: P.jsx(a0, {}),
             sx: s,
             variant: "outlined",
-            children: "Running",
+            children: "En marche",
           })
         : P.jsx(IM, {
             className: Ms($x.root, e),
@@ -47951,14 +47951,14 @@ const oSe = (c) => {
             startDecorator: P.jsx(a0, {}),
             sx: s,
             variant: "outlined",
-            children: "Disabled",
+            children: "Désactivé",
           });
   },
   fR = ({ bot: c }) =>
     P.jsxs(Go, {
       children: [
         P.jsx(ng, { children: P.jsx(pSe, {}) }),
-        P.jsx(Oc, { children: "Status" }),
+        P.jsx(Oc, { children: "Statut" }),
         P.jsx(gSe, { bot: c, size: "lg" }),
       ],
     }),
@@ -47977,7 +47977,7 @@ const mR = ({ bot: c }) => {
     return P.jsxs(Go, {
       children: [
         P.jsx(ng, { children: P.jsx(ySe, {}) }),
-        P.jsx(Oc, { children: "Pair" }),
+        P.jsx(Oc, { children: "Paire" }),
         P.jsxs(Zt, {
           alignItems: "center",
           display: "flex",
@@ -48008,17 +48008,17 @@ const mR = ({ bot: c }) => {
         P.jsx(Va, { inset: "startContent" }),
         P.jsx(mR, { bot: c }),
         P.jsx(Va, { inset: "startContent" }),
-        P.jsxs(xu, { icon: P.jsx(jG, {}), name: "High price", children: [t, " ", n] }),
+        P.jsxs(xu, { icon: P.jsx(jG, {}), name: "Prix haut", children: [t, " ", n] }),
         P.jsx(Va, { inset: "startContent" }),
-        P.jsxs(xu, { icon: P.jsx(WG, {}), name: "Low price", children: [e, " ", n] }),
+        P.jsxs(xu, { icon: P.jsx(WG, {}), name: "Prix bas", children: [e, " ", n] }),
         P.jsx(Va, { inset: "startContent" }),
-        P.jsxs(xu, { icon: P.jsx(fSe, {}), name: "Av. quantity per grid", children: [s.toFixed(6), " ", i] }),
+        P.jsxs(xu, { icon: P.jsx(fSe, {}), name: "Quantité moy. par niveau", children: [s.toFixed(6), " ", i] }),
         P.jsx(Va, { inset: "startContent" }),
-        P.jsx(xu, { icon: P.jsx(hSe, {}), name: "Grid levels", children: c.settings.gridLines.length }),
+        P.jsx(xu, { icon: P.jsx(hSe, {}), name: "Niveaux de grille", children: c.settings.gridLines.length }),
         P.jsx(Va, { inset: "startContent" }),
         P.jsx(xu, {
           icon: P.jsx(hR, {}),
-          name: "Template",
+          name: "Modèle",
           children: P.jsx(sr, { color: "primary", variant: "soft", children: c.template }),
         }),
       ],
@@ -235658,7 +235658,7 @@ const kNe = ({
               onClick: () => (e == null ? void 0 : e(!c)),
               startDecorator: P.jsx(TNe, {}),
               sx: (r) => ({ ...d3(r.vars.palette.primary.outlinedHoverBg)(c) }),
-              children: "Grid",
+              children: "Grille",
             }),
         n
           ? null
@@ -235667,7 +235667,7 @@ const kNe = ({
               onClick: () => (i == null ? void 0 : i(!s)),
               startDecorator: P.jsx(ONe, {}),
               sx: (r) => ({ ...d3(r.vars.palette.success.outlinedHoverBg)(s) }),
-              children: "Trades",
+              children: "Transactions",
             }),
       ],
     }),
@@ -236765,14 +236765,14 @@ const fEe = Oi(
           size: "sm",
           children: [
             P.jsxs(Go, { children: [P.jsx(Oc, { children: "ID" }), e] }),
-            P.jsxs(Go, { children: [P.jsx(Oc, { children: "Qty" }), s.quantity, " ", n] }),
+            P.jsxs(Go, { children: [P.jsx(Oc, { children: "Qté" }), s.quantity, " ", n] }),
             P.jsxs(Go, {
-              children: [P.jsx(Oc, { children: "Buy" }), (a = t.filledPrice) == null ? void 0 : a.toFixed(2), " ", r],
+              children: [P.jsx(Oc, { children: "Achat" }), (a = t.filledPrice) == null ? void 0 : a.toFixed(2), " ", r],
             }),
             P.jsxs(Go, {
-              children: [P.jsx(Oc, { children: "Sell" }), (o = s.filledPrice) == null ? void 0 : o.toFixed(2), " ", r],
+              children: [P.jsx(Oc, { children: "Vente" }), (o = s.filledPrice) == null ? void 0 : o.toFixed(2), " ", r],
             }),
-            P.jsxs(Go, { children: [P.jsx(Oc, { children: "Fee" }), i.toFixed(2), " ", r] }),
+            P.jsxs(Go, { children: [P.jsx(Oc, { children: "Frais" }), i.toFixed(2), " ", r] }),
           ],
         }),
       ],
@@ -236791,13 +236791,13 @@ const fEe = Oi(
   mEe = ({ smartTrade: c }) => {
     const { netProfit: e } = jC(c),
       { filledAt: t } = c.takeProfitOrder,
-      s = t ? b0(t.getTime()) : "Missing date",
+      s = t ? b0(t.getTime()) : "Date manquante",
       { quoteCurrency: i } = ah(c.symbol);
     return P.jsxs(Go, {
       children: [
         P.jsx(ng, { children: P.jsx(IN, { currency: i, profit: e }) }),
         P.jsx(Oc, {}),
-        P.jsx(tr, { title: s, children: P.jsx(Ct, { children: t ? hL(t) : "Missing date" }) }),
+        P.jsx(tr, { title: s, children: P.jsx(Ct, { children: t ? hL(t) : "Date manquante" }) }),
         P.jsx(tr, { title: P.jsx(pEe, { smartTrade: c }), children: P.jsx(fEe, {}) }),
       ],
     });
@@ -236818,7 +236818,7 @@ const fEe = Oi(
             P.jsx(Ct, { fontSize: "xl2", fontWeight: "xl", level: "h3", children: "Profits" }),
             s.length > 0
               ? P.jsx(tr, {
-                  title: "Total profit",
+                  title: "Profit total",
                   children: P.jsx(Ct, {
                     fontSize: "xl2",
                     fontWeight: "xl",
@@ -236843,7 +236843,7 @@ const fEe = Oi(
                 ),
               }),
             })
-          : P.jsx(jm, { children: P.jsx(Ct, { children: "No profits yet" }) }),
+          : P.jsx(jm, { children: P.jsx(Ct, { children: "Aucun profit pour l'instant" }) }),
       ],
     });
   },
@@ -236854,20 +236854,20 @@ const fEe = Oi(
       children: P.jsxs("tr", {
         children: [
           P.jsx("th", { children: "Type" }),
-          P.jsx("th", { style: { textAlign: "right" }, children: "Quantity" }),
-          P.jsx("th", { children: "Price" }),
-          P.jsx("th", { children: "Amount" }),
-          P.jsx("th", { children: "Status" }),
-          P.jsx("th", { children: "Orders status" }),
-          P.jsx("th", { style: { textAlign: "right" }, children: "Created" }),
+          P.jsx("th", { style: { textAlign: "right" }, children: "Quantité" }),
+          P.jsx("th", { children: "Prix" }),
+          P.jsx("th", { children: "Montant" }),
+          P.jsx("th", { children: "Statut" }),
+          P.jsx("th", { children: "Statut des ordres" }),
+          P.jsx("th", { style: { textAlign: "right" }, children: "Créé" }),
           P.jsx("th", { style: { width: Q7, textAlign: "right" }, children: "ID" }),
         ],
       }),
     }),
   wEe = ({ smartTrade: c }) =>
     c.entryOrder.status === "Filled"
-      ? P.jsx(sr, { color: "danger", variant: "soft", children: "Exiting" })
-      : P.jsx(sr, { color: "success", variant: "soft", children: "Entering" }),
+      ? P.jsx(sr, { color: "danger", variant: "soft", children: "Sortie en cours" })
+      : P.jsx(sr, { color: "success", variant: "soft", children: "Entrée en cours" }),
   bEe = ({ type: c }) => P.jsx(sr, { color: "neutral", size: "sm", variant: "outlined", children: c }),
   kEe = ({ smartTrade: c }) => {
     const e = c.entryOrder.status === "Filled",
@@ -236907,8 +236907,8 @@ const fEe = Oi(
           children: P.jsx(tr, {
             title: P.jsxs(Zt, {
               children: [
-                P.jsxs(Ct, { children: ["SmartTrade ID: ", c.id] }),
-                P.jsxs(Ct, { children: ["SmartTrade Ref: ", c.ref] }),
+                P.jsxs(Ct, { children: ["ID SmartTrade : ", c.id] }),
+                P.jsxs(Ct, { children: ["Réf. SmartTrade : ", c.ref] }),
               ],
             }),
             children: P.jsx(Ct, { children: c.id }),
@@ -236950,7 +236950,7 @@ const fEe = Oi(
           P.jsx(yEe, {}),
           t.length > 0
             ? P.jsx("tbody", { children: t.map((s) => P.jsx(kEe, { smartTrade: s }, s.id)) })
-            : P.jsx(vEe, { placeholder: "No active trades" }),
+            : P.jsx(vEe, { placeholder: "Aucune transaction active" }),
         ],
       }),
     });
@@ -236995,15 +236995,15 @@ const OEe = Xe("tr")({ "&:hover": { backgroundColor: "unset !important" } }),
     P.jsx("thead", {
       children: P.jsxs("tr", {
         children: [
-          P.jsx("th", { children: "Side" }),
+          P.jsx("th", { children: "Sens" }),
           P.jsx("th", { style: { width: Y7 }, children: "Type" }),
-          P.jsx("th", { style: { textAlign: "right" }, children: "Quantity" }),
-          P.jsx("th", { children: "Price" }),
-          P.jsx("th", { children: "Amount" }),
-          P.jsx("th", { children: "Status" }),
+          P.jsx("th", { style: { textAlign: "right" }, children: "Quantité" }),
+          P.jsx("th", { children: "Prix" }),
+          P.jsx("th", { children: "Montant" }),
+          P.jsx("th", { children: "Statut" }),
           P.jsx("th", { children: "PnL" }),
-          P.jsx("th", { style: { textAlign: "right" }, children: "Opened" }),
-          P.jsx("th", { style: { textAlign: "right" }, children: "Filled" }),
+          P.jsx("th", { style: { textAlign: "right" }, children: "Ouvert" }),
+          P.jsx("th", { style: { textAlign: "right" }, children: "Exécuté" }),
           P.jsx("th", { style: { textAlign: "right", width: Z7 }, children: "ID" }),
         ],
       }),
@@ -237077,8 +237077,8 @@ const IEe = { EntryOrder: "success", TakeProfitOrder: "danger", SafetyOrder: "wa
               : P.jsx(tr, {
                   title: P.jsxs(Zt, {
                     children: [
-                      P.jsxs(Ct, { children: ["Limit price: ", t.price] }),
-                      P.jsxs(Ct, { children: ["Filled price: ", t.filledPrice] }),
+                      P.jsxs(Ct, { children: ["Prix limite : ", t.price] }),
+                      P.jsxs(Ct, { children: ["Prix d'exécution : ", t.filledPrice] }),
                     ],
                   }),
                   children: P.jsxs(Ct, { children: [t.filledPrice || t.price, " ", r] }),
@@ -237109,9 +237109,9 @@ const IEe = { EntryOrder: "success", TakeProfitOrder: "danger", SafetyOrder: "wa
           children: P.jsx(tr, {
             title: P.jsxs(Zt, {
               children: [
-                P.jsxs(Ct, { children: ["SmartTrade ID: ", t.smartTradeId] }),
-                P.jsxs(Ct, { children: ["Order ID: ", t.id] }),
-                P.jsxs(Ct, { children: ["ExchangeOrder ID: ", t.exchangeOrderId] }),
+                P.jsxs(Ct, { children: ["ID SmartTrade : ", t.smartTradeId] }),
+                P.jsxs(Ct, { children: ["ID de l'ordre : ", t.id] }),
+                P.jsxs(Ct, { children: ["ID de l'ordre sur la plateforme : ", t.exchangeOrderId] }),
               ],
             }),
             children: P.jsx(Ct, { children: t.smartTradeId }),
@@ -237158,26 +237158,26 @@ const AN = ({ botId: c, filterOrderStatuses: e = [], displayEntityType: t }) => 
               fontWeight: 700,
               sx: { textTransform: "uppercase" },
               color: "neutral",
-              children: "Open orders",
+              children: "Ordres ouverts",
             }),
           }),
           P.jsx(v3, {}),
           n.length > 0
             ? P.jsx("tbody", { children: n.map((u) => P.jsx(T3, { orderInfo: u, displayEntityType: t }, u.order.id)) })
-            : P.jsx(S3, { placeholder: "No open orders" }),
+            : P.jsx(S3, { placeholder: "Aucun ordre ouvert" }),
           P.jsx(b3, {
             children: P.jsx(Ct, {
               level: "body-sm",
               fontWeight: 700,
               sx: { textTransform: "uppercase" },
               color: "neutral",
-              children: "Closed orders",
+              children: "Ordres clôturés",
             }),
           }),
           P.jsx(v3, {}),
           d.length > 0
             ? P.jsx("tbody", { children: d.map((u) => P.jsx(T3, { orderInfo: u, displayEntityType: t }, u.order.id)) })
-            : P.jsx(S3, { placeholder: "No closed orders" }),
+            : P.jsx(S3, { placeholder: "Aucun ordre clôturé" }),
           P.jsx(xEe, {
             children: P.jsx(yi, {
               onClick: () => o(),
@@ -237185,7 +237185,7 @@ const AN = ({ botId: c, filterOrderStatuses: e = [], displayEntityType: t }) => 
               color: "neutral",
               variant: "outlined",
               disabled: !a,
-              children: "Load more",
+              children: "Charger plus",
             }),
           }),
         ],
@@ -237201,7 +237201,7 @@ const AN = ({ botId: c, filterOrderStatuses: e = [], displayEntityType: t }) => 
       onChange: (s, i) => e(i),
       size: "sm",
       sx: { minWidth: "13rem" },
-      placeholder: "Any status",
+      placeholder: "Tous les statuts",
       children: [t(Yw.Filled), t(Yw.Placed), t(Yw.Canceled), t(Yw.Revoked), t(Yw.Deleted), t(Yw.Idle)],
     });
   };
@@ -237446,7 +237446,7 @@ function BN() {
 const ez = ({ value: c, onChange: e, exchangeCode: t, isDemoAccount: s }) =>
     P.jsxs(tn, {
       children: [
-        P.jsx(Pn, { children: "Symbol" }),
+        P.jsx(Pn, { children: "Symbole" }),
         P.jsx(nO, {
           exchangeCode: t,
           isDemoAccount: s,
@@ -237460,7 +237460,7 @@ const ez = ({ value: c, onChange: e, exchangeCode: t, isDemoAccount: s }) =>
   tz = ({ value: c, onChange: e }) =>
     P.jsxs(tn, {
       children: [
-        P.jsx(Pn, { children: "Exchange" }),
+        P.jsx(Pn, { children: "Plateforme" }),
         P.jsx(iO, {
           onChange: (t) => {
             t && e(t);
@@ -237486,7 +237486,7 @@ const ez = ({ value: c, onChange: e, exchangeCode: t, isDemoAccount: s }) =>
     return P.jsxs(tn, {
       error: !!i,
       children: [
-        P.jsx(Pn, { children: "Bot name" }),
+        P.jsx(Pn, { children: "Nom du bot" }),
         P.jsx(Rr, { endDecorator: P.jsx(Nu, { onClick: s, children: P.jsx(LEe, {}) }), onChange: t, value: c }),
         i ? P.jsx(Km, { children: i }) : null,
       ],
@@ -237494,10 +237494,10 @@ const ez = ({ value: c, onChange: e, exchangeCode: t, isDemoAccount: s }) =>
   },
   iz = ({ value: c, onChange: e }) =>
     P.jsxs(tn, {
-      children: [P.jsx(Pn, { children: "Timeframe" }), P.jsx(oS, { onChange: e, optional: !0, value: c })],
+      children: [P.jsx(Pn, { children: "Unité de temps" }), P.jsx(oS, { onChange: e, optional: !0, value: c })],
     }),
   nz = ({ checked: c, onChange: e }) =>
-    P.jsx(rg, { checked: c, label: "Enabled Logging", onChange: (t) => e(t.target.checked) }),
+    P.jsx(rg, { checked: c, label: "Journalisation activée", onChange: (t) => e(t.target.checked) }),
   I3 = (c) => {
     if (c.length === 0) throw new Error("Empty symbols array provided");
     return c.find((t) => t.currencyPair === "BTC/USDT") || c[0];
@@ -237545,7 +237545,7 @@ const ez = ({ value: c, onChange: e, exchangeCode: t, isDemoAccount: s }) =>
           onClick: b,
           size: "lg",
           variant: "soft",
-          children: "Create a bot",
+          children: "Créer un bot",
         }),
       ],
     });
@@ -237591,7 +237591,7 @@ const ez = ({ value: c, onChange: e, exchangeCode: t, isDemoAccount: s }) =>
           onClick: T,
           size: "lg",
           variant: "soft",
-          children: "Update bot",
+          children: "Modifier le bot",
         }),
       ],
     });
@@ -238699,7 +238699,7 @@ const wDe = (c) => {
       disabled: e,
       filter: a.filters,
       fullWidth: !0,
-      label: "Entry order quantity",
+      label: "Quantité de l'ordre d'entrée",
       onBlur: u,
       onChange: d,
       readOnly: t,
@@ -238723,7 +238723,7 @@ const wDe = (c) => {
       t = (s) => {
         s !== null && e(aie(s));
       };
-    return P.jsx(bDe, { value: c, onChange: t, label: "Entry order type" });
+    return P.jsx(bDe, { value: c, onChange: t, label: "Type d'ordre d'entrée" });
   };
 var Sz = {
     "¼": "1/4",
@@ -238901,21 +238901,21 @@ var EN = V.createContext({}),
     { name: "<=", value: "<=", label: "<=" },
     { name: ">=", value: ">=", label: ">=" },
     { name: "contains", value: "contains", label: "contains" },
-    { name: "beginsWith", value: "beginsWith", label: "begins with" },
-    { name: "endsWith", value: "endsWith", label: "ends with" },
-    { name: "doesNotContain", value: "doesNotContain", label: "does not contain" },
-    { name: "doesNotBeginWith", value: "doesNotBeginWith", label: "does not begin with" },
-    { name: "doesNotEndWith", value: "doesNotEndWith", label: "does not end with" },
-    { name: "null", value: "null", label: "is null" },
-    { name: "notNull", value: "notNull", label: "is not null" },
+    { name: "beginsWith", value: "beginsWith", label: "commence par" },
+    { name: "endsWith", value: "endsWith", label: "finit par" },
+    { name: "doesNotContain", value: "doesNotContain", label: "ne contient pas" },
+    { name: "doesNotBeginWith", value: "doesNotBeginWith", label: "ne commence pas par" },
+    { name: "doesNotEndWith", value: "doesNotEndWith", label: "ne finit pas par" },
+    { name: "null", value: "null", label: "est vide" },
+    { name: "notNull", value: "notNull", label: "n'est pas vide" },
     { name: "in", value: "in", label: "in" },
-    { name: "notIn", value: "notIn", label: "not in" },
+    { name: "notIn", value: "notIn", label: "pas dans" },
     { name: "between", value: "between", label: "between" },
-    { name: "notBetween", value: "notBetween", label: "not between" },
+    { name: "notBetween", value: "notBetween", label: "pas entre" },
   ],
   rO = [
-    { name: "and", value: "and", label: "AND" },
-    { name: "or", value: "or", label: "OR" },
+    { name: "and", value: "and", label: "ET" },
+    { name: "or", value: "or", label: "OU" },
   ];
 [...rO];
 var zs = {
@@ -241091,26 +241091,26 @@ var wv = (c) => {
     );
   },
   Ez = {
-    fields: { title: "Fields", placeholderName: _De, placeholderLabel: MDe, placeholderGroupLabel: ADe },
-    operators: { title: "Operators", placeholderName: LDe, placeholderLabel: BDe, placeholderGroupLabel: RDe },
-    values: { title: "Values", placeholderName: NDe, placeholderLabel: EDe, placeholderGroupLabel: DDe },
-    value: { title: "Value" },
-    removeRule: { label: "⨯", title: "Remove rule" },
-    removeGroup: { label: "⨯", title: "Remove group" },
-    addRule: { label: "+ Rule", title: "Add rule" },
-    addGroup: { label: "+ Group", title: "Add group" },
-    combinators: { title: "Combinators" },
-    notToggle: { label: "Not", title: "Invert this group" },
-    cloneRule: { label: "⧉", title: "Clone rule" },
-    cloneRuleGroup: { label: "⧉", title: "Clone group" },
-    shiftActionUp: { label: "˄", title: "Shift up" },
-    shiftActionDown: { label: "˅", title: "Shift down" },
-    dragHandle: { label: "⁞⁞", title: "Drag handle" },
-    lockRule: { label: "🔓", title: "Lock rule" },
-    lockGroup: { label: "🔓", title: "Lock group" },
-    lockRuleDisabled: { label: "🔒", title: "Unlock rule" },
-    lockGroupDisabled: { label: "🔒", title: "Unlock group" },
-    valueSourceSelector: { title: "Value source" },
+    fields: { title: "Champs", placeholderName: _De, placeholderLabel: MDe, placeholderGroupLabel: ADe },
+    operators: { title: "Opérateurs", placeholderName: LDe, placeholderLabel: BDe, placeholderGroupLabel: RDe },
+    values: { title: "Valeurs", placeholderName: NDe, placeholderLabel: EDe, placeholderGroupLabel: DDe },
+    value: { title: "Valeur" },
+    removeRule: { label: "⨯", title: "Supprimer la règle" },
+    removeGroup: { label: "⨯", title: "Supprimer le groupe" },
+    addRule: { label: "+ Règle", title: "Ajouter une règle" },
+    addGroup: { label: "+ Groupe", title: "Ajouter un groupe" },
+    combinators: { title: "Combinaisons" },
+    notToggle: { label: "Non", title: "Inverser ce groupe" },
+    cloneRule: { label: "⧉", title: "Dupliquer la règle" },
+    cloneRuleGroup: { label: "⧉", title: "Dupliquer le groupe" },
+    shiftActionUp: { label: "˄", title: "Monter" },
+    shiftActionDown: { label: "˅", title: "Descendre" },
+    dragHandle: { label: "⁞⁞", title: "Poignée de déplacement" },
+    lockRule: { label: "🔓", title: "Verrouiller la règle" },
+    lockGroup: { label: "🔓", title: "Verrouiller le groupe" },
+    lockRuleDisabled: { label: "🔒", title: "Déverrouiller la règle" },
+    lockGroupDisabled: { label: "🔒", title: "Déverrouiller le groupe" },
+    valueSourceSelector: { title: "Source de la valeur" },
   },
   Cx = {
     actionElement: lf,
@@ -243068,21 +243068,21 @@ const Wqe = ({
               onChange: (u) => i({ ...s, indicatorValue: u.target.value }),
               ...o,
             }),
-            P.jsx(Ct, { children: "with periods" }),
+            P.jsx(Ct, { children: "avec périodes" }),
             P.jsx(Rr, {
               className: n,
               sx: { maxWidth: 64 },
-              placeholder: "Periods",
+              placeholder: "Périodes",
               value: s.periods,
               disabled: a,
               onChange: (u) => i({ ...s, periods: u.target.value }),
               ...o,
             }),
-            P.jsx(Ct, { children: "on timeframe" }),
+            P.jsx(Ct, { children: "sur l'unité de temps" }),
             P.jsx(oS, { value: s.timeframe, onChange: (u) => i({ ...s, timeframe: u }) }),
           ],
         })
-      : P.jsx("div", { children: "Missing default indicator value" });
+      : P.jsx("div", { children: "Valeur par défaut de l'indicateur manquante" });
   },
   zqe = (c) => {
     const { ...e } = c,
@@ -243317,7 +243317,7 @@ const Wqe = ({
   Zqe = () =>
     P.jsxs(nr, {
       children: [
-        P.jsx(Ct, { level: "title-lg", children: "Entry order" }),
+        P.jsx(Ct, { level: "title-lg", children: "Ordre d'entrée" }),
         P.jsx(Vu, {}),
         P.jsxs(zt, {
           container: !0,
@@ -243328,7 +243328,7 @@ const Wqe = ({
           ],
         }),
         P.jsx(Vu, {}),
-        P.jsx(Ct, { level: "title-sm", children: "Entry condition" }),
+        P.jsx(Ct, { level: "title-sm", children: "Condition d'entrée" }),
         P.jsx(Yqe, {}),
       ],
     }),
@@ -243338,7 +243338,7 @@ const Wqe = ({
       { value: i, onChange: n, onBlur: r } = $C({ state: on(NH), action: (a) => s(hie(a)), allowEmpty: !1 });
     return P.jsxs(tn, {
       children: [
-        P.jsx(Pn, { children: "Take profit %" }),
+        P.jsx(Pn, { children: "Prise de profit %" }),
         P.jsx(Rr, { autoComplete: "off", disabled: e, onBlur: r, onChange: n, readOnly: t, required: !0, value: i }),
       ],
     });
@@ -243346,7 +243346,7 @@ const Wqe = ({
   e5e = () =>
     P.jsxs(nr, {
       children: [
-        P.jsx(Ct, { level: "title-lg", children: "Take profit" }),
+        P.jsx(Ct, { level: "title-lg", children: "Prise de profit" }),
         P.jsx(Vu, {}),
         P.jsx(zt, { container: !0, spacing: 2, children: P.jsx(zt, { md: 6, xs: 12, children: P.jsx(Jqe, {}) }) }),
       ],
@@ -243357,7 +243357,7 @@ const Wqe = ({
       { value: i, onChange: n, onBlur: r } = $C({ state: on(EH), action: (a) => s(pie(a)), allowEmpty: !1 });
     return P.jsxs(tn, {
       children: [
-        P.jsx(Pn, { children: "Stop Loss %" }),
+        P.jsx(Pn, { children: "Stop loss %" }),
         P.jsx(Rr, { autoComplete: "off", disabled: e, onBlur: r, onChange: n, readOnly: t, required: !0, value: i }),
       ],
     });
@@ -243373,7 +243373,7 @@ const Wqe = ({
       children: [
         P.jsxs(Zt, {
           sx: { display: "flex", gap: 1, alignItems: "center" },
-          children: [P.jsx(Ct, { level: "title-lg", children: "Stop Loss" }), P.jsx(s5e, {})],
+          children: [P.jsx(Ct, { level: "title-lg", children: "Stop loss" }), P.jsx(s5e, {})],
         }),
         c
           ? P.jsxs(P.Fragment, {
@@ -243393,7 +243393,7 @@ const Wqe = ({
   n5e = (c) => {
     const { className: e, index: t } = c,
       s = Ec();
-    return P.jsx(yi, { className: e, color: "danger", onClick: () => s(wie(t)), size: "sm", children: "Remove" });
+    return P.jsx(yi, { className: e, color: "danger", onClick: () => s(wie(t)), size: "sm", children: "Supprimer" });
   };
 function r5e(c) {
   return { decimalScale: c.decimals.price };
@@ -243445,7 +243445,7 @@ const o5e = (c) => {
       className: c,
       filter: r.filters,
       fullWidth: !0,
-      label: "Price deviation %",
+      label: "Écart de prix %",
       onBlur: u,
       onChange: d,
       size: "sm",
@@ -243476,7 +243476,7 @@ const o5e = (c) => {
       disabled: s,
       filter: o.filters,
       fullWidth: !0,
-      label: "Quantity",
+      label: "Quantité",
       onBlur: h,
       onChange: l,
       size: "sm",
@@ -243520,7 +243520,7 @@ const o5e = (c) => {
       spacing: 2,
       children: [
         P.jsx(zt, { xs: 12, children: e.map((i, n) => P.jsx(u5e, { index: n }, n)) }),
-        P.jsx(zt, { xs: 12, children: P.jsx(yi, { onClick: s, children: "Add" }) }),
+        P.jsx(zt, { xs: 12, children: P.jsx(yi, { onClick: s, children: "Ajouter" }) }),
       ],
     });
   };
@@ -243587,7 +243587,7 @@ function p5e() {
         P.jsxs(zt, {
           md: 3,
           children: [
-            P.jsx(Ct, { level: "h2", sx: { mb: 1 }, children: "Bot settings" }),
+            P.jsx(Ct, { level: "h2", sx: { mb: 1 }, children: "Réglages du bot" }),
             P.jsx(V.Suspense, {
               fallback: P.jsx(mn, {
                 animation: "wave",
@@ -243623,7 +243623,7 @@ function p5e() {
               P.jsx(e5e, {}),
               P.jsx(i5e, {}),
               P.jsxs(nr, {
-                children: [P.jsx(Ct, { level: "title-lg", children: "Safety orders" }), P.jsx(Vu, {}), P.jsx(l5e, {})],
+                children: [P.jsx(Ct, { level: "title-lg", children: "Ordres de sécurité" }), P.jsx(Vu, {}), P.jsx(l5e, {})],
               }),
             ],
           }),
@@ -243642,21 +243642,21 @@ const m5e = ea("/_layout/dashboard/dca-bot/create")({ component: p5e }),
         P.jsx(Va, { inset: "startContent" }),
         P.jsx(mR, { bot: c }),
         P.jsx(Va, { inset: "startContent" }),
-        P.jsxs(xu, { icon: P.jsx(jG, {}), name: "Target TP", children: [c.settings.tp.percent, "%"] }),
+        P.jsxs(xu, { icon: P.jsx(jG, {}), name: "Objectif TP", children: [c.settings.tp.percent, "%"] }),
         P.jsx(Va, { inset: "startContent" }),
         c.settings.sl
           ? P.jsxs(P.Fragment, {
               children: [
-                P.jsxs(xu, { icon: P.jsx(WG, {}), name: "Stop Loss", children: [c.settings.sl.percent, "%"] }),
+                P.jsxs(xu, { icon: P.jsx(WG, {}), name: "Stop loss", children: [c.settings.sl.percent, "%"] }),
                 P.jsx(Va, { inset: "startContent" }),
               ],
             })
           : null,
-        P.jsx(xu, { icon: P.jsx(g5e, {}), name: "Safety orders", children: c.settings.safetyOrders.length }),
+        P.jsx(xu, { icon: P.jsx(g5e, {}), name: "Ordres de sécurité", children: c.settings.safetyOrders.length }),
         P.jsx(Va, { inset: "startContent" }),
         P.jsx(xu, {
           icon: P.jsx(hR, {}),
-          name: "Template",
+          name: "Modèle",
           children: P.jsx(tr, {
             title: P.jsx("pre", { children: JSON.stringify(c.settings, null, 2) }),
             children: P.jsx(sr, { color: "primary", variant: "soft", children: c.template }),
@@ -248770,11 +248770,11 @@ const zN = (c) => "type" in c && c.type === "object" && "properties" in c && !!c
         ? P.jsxs(P.Fragment, {
             children: [
               P.jsx($N, { basePath: "", name: "", root: !0, schema: c }),
-              P.jsx(yi, { sx: { mt: 2 }, variant: "outlined", onClick: i, children: "Reset to defauts" }),
+              P.jsx(yi, { sx: { mt: 2 }, variant: "outlined", onClick: i, children: "Valeurs par défaut" }),
               e
                 ? P.jsxs(nr, {
                     children: [
-                      P.jsx(Ct, { children: "State" }),
+                      P.jsx(Ct, { children: "État" }),
                       P.jsx("pre", { children: JSON.stringify(t, null, 2) }),
                     ],
                   })
@@ -248782,7 +248782,7 @@ const zN = (c) => "type" in c && c.type === "object" && "properties" in c && !!c
               e
                 ? P.jsxs(nr, {
                     children: [
-                      P.jsx(Ct, { children: "Schema" }),
+                      P.jsx(Ct, { children: "Schéma" }),
                       P.jsx("pre", { children: JSON.stringify(c, null, 2) }),
                     ],
                   })
@@ -248794,7 +248794,7 @@ const zN = (c) => "type" in c && c.type === "object" && "properties" in c && !!c
   },
   Gz = ({ strategy: c }) =>
     P.jsx(nr, {
-      children: P.jsxs(Ct, { children: ["Strategy ", P.jsx("strong", { children: c }), " has no params"] }),
+      children: P.jsxs(Ct, { children: ["La stratégie ", P.jsx("strong", { children: c }), " n'a pas de paramètres"] }),
     }),
   A5e = ({ value: c, onChange: e, templates: t }) => {
     const [s] = $f(),
@@ -248809,7 +248809,7 @@ const zN = (c) => "type" in c && c.type === "object" && "properties" in c && !!c
   },
   Uz = ({ value: c, onChange: e, templates: t }) =>
     P.jsxs(tn, {
-      children: [P.jsx(Pn, { children: "Strategy" }), P.jsx(A5e, { onChange: e, value: c, templates: t })],
+      children: [P.jsx(Pn, { children: "Stratégie" }), P.jsx(A5e, { onChange: e, value: c, templates: t })],
     }),
   Wz = (c, e) =>
     c.anyOf.length
@@ -249299,7 +249299,7 @@ function tVe({ strategies: c, defaultStrategy: e }) {
       const m = KN(i).safeParse(n);
       if (!m.success) {
         console.warn("Strategy params are not valid", m.error),
-          a("Strategy params are not valid.", { color: "danger" });
+          a("Les paramètres de la stratégie ne sont pas valides.", { color: "danger" });
         return;
       }
       const g = eVe(f, t, m.data);
@@ -249314,9 +249314,9 @@ function tVe({ strategies: c, defaultStrategy: e }) {
         md: 6,
         xs: 12,
         children: [
-          P.jsx(Ct, { level: "h2", sx: { mb: 1 }, children: "Strategy settings" }),
+          P.jsx(Ct, { level: "h2", sx: { mb: 1 }, children: "Réglages de la stratégie" }),
           P.jsx(Uz, { onChange: s, value: t, templates: c }),
-          P.jsx(Ct, { level: "body-sm", sx: { mt: 2, mb: 1 }, children: "Strategy params" }),
+          P.jsx(Ct, { level: "body-sm", sx: { mt: 2, mb: 1 }, children: "Paramètres de la stratégie" }),
           h ? P.jsx(Hz, { schema: i, strategy: t }) : P.jsx(Gz, { strategy: t }),
         ],
       }),
@@ -249324,7 +249324,7 @@ function tVe({ strategies: c, defaultStrategy: e }) {
         md: 6,
         xs: 12,
         children: [
-          P.jsx(Ct, { level: "h2", sx: { mb: 1 }, children: "Bot settings" }),
+          P.jsx(Ct, { level: "h2", sx: { mb: 1 }, children: "Réglages du bot" }),
           P.jsx(V.Suspense, {
             fallback: P.jsx(mn, {
               animation: "wave",
@@ -249364,14 +249364,14 @@ const Xz = ea("/_layout/dashboard/bot/create")({
         P.jsx(Va, { inset: "startContent" }),
         P.jsx(xu, {
           icon: P.jsx(hR, {}),
-          name: "Template",
+          name: "Modèle",
           children: P.jsx(tr, {
             title: P.jsx("pre", { children: JSON.stringify(c.settings, null, 2) }),
             children: P.jsx(sr, { color: "primary", variant: "soft", children: c.template }),
           }),
         }),
         P.jsx(Va, { inset: "startContent" }),
-        P.jsx(xu, { icon: P.jsx(iVe, {}), name: "Timeframe", children: c.timeframe ? c.timeframe : "No timeframe" }),
+        P.jsx(xu, { icon: P.jsx(iVe, {}), name: "Unité de temps", children: c.timeframe ? c.timeframe : "Aucune unité de temps" }),
       ],
     }),
   rVe = ({ botId: c }) => {
@@ -249569,7 +249569,7 @@ const mVe = ({ bot: c, strategies: e }) => {
     { mutate: d, isPending: u } = Xo(
       r.bot.update.mutationOptions({
         onSuccess(f) {
-          a("Bot updated successfully"),
+          a("Bot mis à jour"),
             setTimeout(() => {
               o({ to: Js(qB[f.type], f.id) });
             }, 1e3);
@@ -249580,7 +249580,7 @@ const mVe = ({ bot: c, strategies: e }) => {
       const m = KN(i).safeParse(n);
       if (!m.success) {
         console.warn("Strategy params are not valid", m.error),
-          a("Strategy params are not valid.", { color: "danger" });
+          a("Les paramètres de la stratégie ne sont pas valides.", { color: "danger" });
         return;
       }
       const g = pVe(f, t, m.data);
@@ -249595,9 +249595,9 @@ const mVe = ({ bot: c, strategies: e }) => {
         md: 6,
         xs: 12,
         children: [
-          P.jsx(Ct, { level: "h2", sx: { mb: 1 }, children: "Strategy settings" }),
+          P.jsx(Ct, { level: "h2", sx: { mb: 1 }, children: "Réglages de la stratégie" }),
           P.jsx(Uz, { onChange: s, value: t, templates: e }),
-          P.jsx(Ct, { level: "body-sm", sx: { mt: 2, mb: 1 }, children: "Strategy params" }),
+          P.jsx(Ct, { level: "body-sm", sx: { mt: 2, mb: 1 }, children: "Paramètres de la stratégie" }),
           h ? P.jsx(Hz, { schema: i, strategy: t }) : P.jsx(Gz, { strategy: t }),
         ],
       }),
@@ -249605,7 +249605,7 @@ const mVe = ({ bot: c, strategies: e }) => {
         md: 6,
         xs: 12,
         children: [
-          P.jsx(Ct, { level: "h2", sx: { mb: 1 }, children: "Bot settings" }),
+          P.jsx(Ct, { level: "h2", sx: { mb: 1 }, children: "Réglages du bot" }),
           P.jsx(V.Suspense, {
             fallback: P.jsx(mn, {
               animation: "wave",

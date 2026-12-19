@@ -397,8 +397,8 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
           },
           tabFlex: "auto",
           children: [
-            s.jsx(V, { disableIndicator: !0, value: w.simple, children: "Easy form" }),
-            s.jsx(V, { disableIndicator: !0, value: w.advanced, children: "Advanced form" }),
+            s.jsx(V, { disableIndicator: !0, value: w.simple, children: "Formulaire simple" }),
+            s.jsx(V, { disableIndicator: !0, value: w.advanced, children: "Formulaire avancé" }),
           ],
         }),
         s.jsx(Q, { value: w.simple, children: e }),
@@ -426,7 +426,7 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
     return s.jsxs(L, {
       error: !!c,
       children: [
-        s.jsx(N, { children: "Bot name" }),
+        s.jsx(N, { children: "Nom du bot" }),
         s.jsx(D, {
           endDecorator: s.jsx(Le, { onClick: i, children: s.jsx(Ne, {}) }),
           onBlur: a,
@@ -443,7 +443,7 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
       o = () => {
         r(Ee(t));
       };
-    return s.jsx(_, { className: n, color: "danger", onClick: o, size: "sm", children: "Remove" });
+    return s.jsx(_, { className: n, color: "danger", onClick: o, size: "sm", children: "Supprimer" });
   },
   yt = (e) => {
     const { className: n, gridLineIndex: t } = e,
@@ -467,7 +467,7 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
       className: n,
       filter: m.filters,
       fullWidth: !0,
-      label: "Price",
+      label: "Prix",
       onBlur: g,
       onChange: p,
       size: "sm",
@@ -497,7 +497,7 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
       disabled: r,
       filter: l.filters,
       fullWidth: !0,
-      label: "Quantity",
+      label: "Quantité",
       onBlur: f,
       onChange: g,
       size: "sm",
@@ -543,7 +543,7 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
       spacing: 2,
       children: [
         s.jsx(b, { xs: 12, children: n.map((o, a) => s.jsx(vt, { gridLineIndex: r(a) }, a)) }),
-        s.jsx(b, { xs: 12, children: s.jsx(_, { onClick: t, children: "Add" }) }),
+        s.jsx(b, { xs: 12, children: s.jsx(_, { onClick: t, children: "Ajouter" }) }),
       ],
     });
   },
@@ -574,7 +574,7 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
     return s.jsxs(L, {
       className: n,
       children: [
-        s.jsx(N, { htmlFor: g, children: "Investment" }),
+        s.jsx(N, { htmlFor: g, children: "Investissement" }),
         s.jsx(D, { disabled: !0, endDecorator: s.jsx(s.Fragment, { children: o }), id: g, type: "number", value: p }),
         s.jsx(Ct, { baseCurrencyAmount: u, quoteCurrencyAmount: m, totalInQuoteCurrency: p }),
       ],
@@ -602,7 +602,7 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
       disabled: n,
       filter: i.filters,
       fullWidth: !0,
-      label: "Quantity per grid",
+      label: "Quantité par niveau",
       onBlur: g,
       onChange: p,
       readOnly: t,
@@ -624,7 +624,7 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
       };
     return s.jsxs(L, {
       children: [
-        s.jsx(N, { children: "Grid levels" }),
+        s.jsx(N, { children: "Niveaux de grille" }),
         s.jsx(D, {
           autoComplete: "off",
           disabled: n,
@@ -661,7 +661,7 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
       disabled: n,
       filter: i.filters,
       fullWidth: !0,
-      label: "High price",
+      label: "Prix haut",
       onBlur: g,
       onChange: p,
       readOnly: t,
@@ -690,7 +690,7 @@ const Lt = ({ symbolId: e, isDemoAccount: n, barSize: t, onBarSizeChange: r, gri
       disabled: n,
       filter: i.filters,
       fullWidth: !0,
-      label: "Low price",
+      label: "Prix bas",
       onBlur: g,
       onChange: p,
       readOnly: t,

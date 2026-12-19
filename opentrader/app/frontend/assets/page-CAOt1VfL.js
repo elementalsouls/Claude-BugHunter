@@ -172,7 +172,7 @@ function Ne() {
         s.jsxs(m, {
           md: 3,
           children: [
-            s.jsx(I, { level: "h2", sx: { mb: 1 }, children: "Bot settings" }),
+            s.jsx(I, { level: "h2", sx: { mb: 1 }, children: "Réglages du bot" }),
             s.jsx(be.Suspense, {
               fallback: s.jsx(Se, {
                 animation: "wave",
@@ -207,7 +207,7 @@ function Ne() {
               s.jsx(Pe, {}),
               s.jsx(Ae, {}),
               s.jsxs(Oe, {
-                children: [s.jsx(I, { level: "title-lg", children: "Safety orders" }), s.jsx(je, {}), s.jsx(Be, {})],
+                children: [s.jsx(I, { level: "title-lg", children: "Ordres de sécurité" }), s.jsx(je, {}), s.jsx(Be, {})],
               }),
             ],
           }),

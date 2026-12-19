@@ -100,11 +100,11 @@ export function* rsi(ctx: TBotContext<RsiParams, RsiState>) {
 
 rsi.displayName = "RSI Strategy";
 rsi.schema = z.object({
-  high: z.number().min(0).max(100).default(70).describe("Sell when RSI is above this value"),
-  low: z.number().min(0).max(100).default(30).describe("Buy when RSI is below this value"),
-  periods: z.number().positive().default(14).describe("RSI period"),
-  persistence: z.number().positive().default(1).describe("Number of candles to persist in trend before buying/selling"),
-  quantity: z.number().positive().default(0.0001).describe("Quantity to buy/sell"),
+  high: z.number().min(0).max(100).default(70).describe("Vendre quand le RSI dépasse cette valeur"),
+  low: z.number().min(0).max(100).default(30).describe("Acheter quand le RSI passe sous cette valeur"),
+  periods: z.number().positive().default(14).describe("Période du RSI"),
+  persistence: z.number().positive().default(1).describe("Nombre de bougies dans la tendance avant d'acheter/vendre"),
+  quantity: z.number().positive().default(0.0001).describe("Quantité à acheter/vendre"),
 });
 
 rsi.requiredHistory = 15;

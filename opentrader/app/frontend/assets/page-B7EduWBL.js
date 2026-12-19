@@ -83,7 +83,7 @@ const ls = () => {
       startDecorator: e ? s.jsx(v, { size: "md" }) : null,
       type: "submit",
       variant: "outlined",
-      children: "Create",
+      children: "Créer",
     });
   },
   ms = () => {
