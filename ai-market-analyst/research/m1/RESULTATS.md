@@ -49,3 +49,22 @@ Réglages choisis sur déc. 2021 → nov. 2024 (3 ans), vérifiés sur déc. 202
 - EUR/USD : une seule configuration positive les deux périodes (cassure du range asiatique, +0,004 R puis
   +0,023 R par trade, t < 1) : indiscernable du hasard. La cassure du range d'ouverture de Londres repérée
   en M1 ne tient pas sur 5 ans.
+
+## Or en journalier, sept. 2006 → nov. 2026 : suivi de tendance contre achat-conservation
+
+Exposition 1x, spread 0,30 $, financement CFD modélisé (taux USD + 2,5 %/an pour un achat). Détail :
+`rapport-or-journalier-20ans.txt`.
+
+| Stratégie | Rendement/an | Pire baisse | Pire année | 1re moitié | 2e moitié |
+|---|---|---|---|---|---|
+| Achat-conservation, type ETF (0,25 %/an) | +9,1 % | −45,4 % | −28,0 % | +8,4 %/an | +9,7 %/an |
+| Achat-conservation, CFD | +4,9 % | −50,8 % | −29,7 % | +4,9 %/an | +4,7 %/an |
+| Croisement 50/200 j, acheteur seulement (CFD) | +5,6 % | −44,0 % | −13,8 % | +3,1 %/an | +7,8 %/an |
+| Cassure 55 j / sortie 20 j, acheteur seulement (CFD) | +3,9 % | −20,0 % | −7,4 % | +3,1 %/an | +4,7 %/an |
+| Versions acheteur / vendeur | −0,7 à −1,2 % | −58 % | −39 % | négatif | faible |
+
+- Le financement overnight d'un CFD coûte environ 4 %/an sur 20 ans : l'achat-conservation rapporte
+  +9,1 %/an en ETF contre +4,9 %/an en CFD.
+- La cassure 55/20 j (acheteuse seulement) est la plus régulière : pire baisse divisée par 2,5, rendement
+  positif sur les deux moitiés, mais plus faible que l'achat-conservation.
+- Vendre l'or à découvert a fait perdre de l'argent sur 20 ans dans toutes les variantes.
