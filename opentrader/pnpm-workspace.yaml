@@ -1,0 +1,11 @@
+packages:
+  - "app"
+  - "packages/*"
+
+onlyBuiltDependencies:
+  - "@moonrepo/cli"
+  - "@prisma/client"
+  - "@prisma/engines"
+  - ccxt
+  - esbuild
+  - prisma
