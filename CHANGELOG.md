@@ -6,6 +6,16 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
 
 ## [Unreleased]
 
+### Added
+- `hunt-crypto` skill — non-JWT application cryptography flaws that produce a
+  forged artifact: ECB cut-and-paste block forgery, CBC padding-oracle
+  decrypt/forge, length-extension against homemade `H(secret‖msg)` MACs, and
+  static-IV / hardcoded-key client crypto. Deliberately narrow, with a large
+  always-rejected list (SSL ciphers, "uses MD5", theory with no decrypt) and
+  explicit boundaries ceding JWT to `hunt-jwt-crypto`, weak token RNG to
+  `hunt-ato`/`hunt-brute-force`/`hunt-session`, and TLS to `hunt-tls-network`.
+  Bundle now ships 88 skills (59 `hunt-*`).
+
 ## [2.1.1] - 2026-12-15
 
 Security + feature release. Ships the four published GitHub Security Advisories
