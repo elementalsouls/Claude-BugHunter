@@ -133,3 +133,16 @@ class CoverageWorkItemTests(unittest.TestCase):
             "coverage": {"a.test|idor": {"verdict": "clean"}},
         }
         self.assertEqual(len(closure.coverage_gaps(state)), 2)
+
+    def test_host_case_and_fragment_do_not_hide_a_covered_pair(self):
+        state = {
+            "surface": [
+                {"url": "https://A.TEST/x", "vuln_class": "idor"},
+                {"url": "https://a.test#frag", "vuln_class": "xss"},
+            ],
+            "coverage": {"a.test|idor": {"verdict": "clean"},
+                         "a.test|xss": {"verdict": "clean"}},
+        }
+        self.assertEqual(closure.coverage_gaps(state), [])
+        self.assertEqual(closure._host("https://a.test#frag"), "a.test")
+        self.assertEqual(closure._host("https://H.test:8443/a?b=1#f"), "h.test:8443")
