@@ -29,7 +29,8 @@ class RankHostTests(unittest.TestCase):
     def test_hint_must_be_a_whole_label_or_dash_part(self):
         target = "example.com"
         for host in ("latest.example.com", "contest.example.com", "oauth.example.com",
-                     "lasso.example.com", "acmevpn.example.com", "squad.example.com"):
+                     "lasso.example.com", "acmevpn.example.com", "squad.example.com",
+                     "my-latest-app.example.com", "eu-acmevpn-prod.example.com"):
             with self.subTest(host=host):
                 self.assertEqual(self.rank(host, target), "P2")
 
@@ -37,6 +38,8 @@ class RankHostTests(unittest.TestCase):
         target = "example.com"
         for host in ("api.example.com", "api-v2.example.com", "v2.api.example.com",
                      "partner-api.example.com", "dev-portal.example.com",
+                     "my-api-v2.example.com", "acme-staging-eu.example.com",
+                     "eu-auth-service.example.com",
                      "staging.app.example.com", "auth.example.com", "sso.example.com",
                      "vpn.example.com", "qa.example.com", "gw.example.com",
                      "graphql.example.com", "mygraphql.example.com",
