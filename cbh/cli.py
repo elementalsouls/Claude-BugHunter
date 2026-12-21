@@ -1057,7 +1057,7 @@ def cmd_correlate(args: argparse.Namespace) -> int:
             return 2
         raw = p.read_text(encoding="utf-8")
     observed = [ln.strip() for ln in raw.splitlines() if ln.strip()]
-    findings = mem.correlate_callbacks(observed)
+    findings = mem.correlate_callbacks(observed, commit=bool(args.record))
     section("correlate — blind-XSS OOB callbacks")
     if not findings:
         pend = mem.pending_plants()
