@@ -1133,7 +1133,11 @@ async function checkRobot() {
     const n = s5?.niveaux;
     const lines = [
       `✅ Connexion Capital.com : compte <b>${esc(j.mode)}</b>, solde ${num(j.compte?.solde)} ${esc(j.compte?.devise || '')}`,
-      `Robot 1h : <b>${esc(j.robot)}</b>${j.signaux?.length ? ` · ${j.signaux.length} marchés avec signal fort, dont ${j.signaux.filter((x) => x.nouveau).length} nouveaux` : ''}`,
+      (() => {
+        const sig = j.signaux || [];
+        const strong = sig.filter((x) => Math.abs(x.score) >= 55);
+        return `Robot 1h : <b>${esc(j.robot)}</b>${sig.length ? ` · ${sig.length} marchés analysés · ${strong.length ? `${strong.length} en signal fort (${strong.map((x) => `${esc(x.marche)} ${esc(x.note)}`).join(', ')}), dont ${sig.filter((x) => x.nouveau).length} nouveau(x) à exécuter` : 'aucun signal fort en ce moment'}` : ''}`;
+      })(),
       typeof s5 === 'string' ? `Stratégie 55/20 : <b>${esc(s5)}</b>`
         : s5?.erreur ? `<span class="down">Stratégie 55/20 : erreur ${esc(s5.erreur)}</span>`
         : `Stratégie 55/20 : <b>${esc(s5?.etat)}</b> · prochaine action : ${esc({ open: 'acheter', close: 'fermer la position', trail: 'remonter le stop', hold: 'garder la position', wait: 'attendre une entrée' }[s5?.action] || s5?.action)}${n ? ` · dernière clôture ${num(n.derniere_cloture)} · entrée si clôture &gt; ${num(n.entree_si_cloture_au_dessus)} · sortie si clôture &lt; ${num(n.sortie_si_cloture_sous)}` : ''}${s5?.statut ? ` · ${esc(s5.statut)}` : ''}`,
