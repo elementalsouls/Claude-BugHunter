@@ -150,7 +150,7 @@ les flux de prix ne sont pas identiques.
    | `TRADE_MARKETS` | facultatif, ex. `EURUSD,XAUUSD,BTCUSDT` (défaut : les 21 marchés) |
    | `CAPITAL_ACCOUNT_ID` | facultatif, sous-compte à utiliser |
    | `STRAT5520_EXPOSURE` | stratégie 55/20 : valeur de la position en % du solde (défaut 100 = sans levier, plafonné à 200) |
-   | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | facultatifs : message Telegram à chaque entrée / sortie de la stratégie 55/20 |
+   | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | facultatifs : message Telegram à chaque ordre (robot 1h, stratégie 55/20, « Suivre le plan analyste IA ») ; bouton « Envoyer un message test » dans l'onglet Robot |
 
    Puis redéployez.
 3. Planification 24 h/24 : un service comme cron-job.org appelle `/api/autotrade` chaque minute avec l'en-tête

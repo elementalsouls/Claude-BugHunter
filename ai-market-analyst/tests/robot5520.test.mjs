@@ -131,3 +131,15 @@ test('vérification depuis l\'application : simulation, aucun ordre ni message',
   assert.ok(!f.calls.some((c) => c.m === 'POST' && c.path === '/positions'));
   assert.ok(!f.calls.some((c) => c.host === 'api.telegram.org'));
 });
+
+test('Telegram : message test et raison d\'un échec, sans jamais renvoyer le jeton', async () => {
+  const { telegramSend } = await import('../api/autotrade.js');
+  assert.match((await telegramSend({}, 'x')).error, /absent/);
+  const ok = await withFetch(async () => new Response('{"ok":true}', { status: 200 }), () => telegramSend({ TELEGRAM_BOT_TOKEN: 'SECRET123', TELEGRAM_CHAT_ID: ' 42 ' }, 'x'));
+  assert.equal(ok.ok, true);
+  const nf = await withFetch(async () => new Response('{"ok":false,"description":"Bad Request: chat not found"}', { status: 400 }), () => telegramSend({ TELEGRAM_BOT_TOKEN: 'SECRET123', TELEGRAM_CHAT_ID: '1' }, 'x'));
+  assert.match(nf.error, /Démarrer/);
+  const bad = await withFetch(async () => new Response('{"ok":false}', { status: 401 }), () => telegramSend({ TELEGRAM_BOT_TOKEN: 'SECRET123', TELEGRAM_CHAT_ID: '1' }, 'x'));
+  assert.match(bad.error, /jeton/);
+  assert.ok(!JSON.stringify([nf, bad]).includes('SECRET123'));
+});

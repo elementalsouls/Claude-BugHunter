@@ -1081,6 +1081,13 @@ function init() {
   $('rbToggle').addEventListener('click', toggleRobot);
   $('rbS5520Toggle').addEventListener('click', toggle5520);
   $('rbCheck').addEventListener('click', checkRobot);
+  $('rbTg').addEventListener('click', async () => {
+    const out = $('rbTgOut');
+    $('rbTg').disabled = true; out.textContent = 'Envoi…';
+    try { await robotApi('POST', { testTelegram: true }); out.innerHTML = '<span class="up">✅ Message envoyé : regardez votre conversation Telegram avec le bot.</span>'; }
+    catch (e) { out.innerHTML = `<span class="down">⚠ ${esc(e.message)}</span>`; }
+    finally { $('rbTg').disabled = false; }
+  });
   $('rbRefresh').addEventListener('click', loadRobot);
   $('rbtRun').addEventListener('click', () => runRobotBacktest().catch((e) => { $('rbtStatus').textContent = `Erreur : ${e.message}`; $('rbtRun').disabled = false; }));
   $('asToken').value = store('token', '');
@@ -1136,6 +1143,7 @@ function renderRobot(st, err) {
   $('rbS5520Info').innerHTML = `${s5.position ? `Position 55/20 ouverte : ${esc(s5.position.taille)} à ${esc(s5.position.entree)}, stop ${esc(s5.position.stop ?? '—')}` : 'Aucune position 55/20 ouverte'}
     · exposition ${num(s5.exposition, 0)} % du solde (STRAT5520_EXPOSURE) · ${st.ordres ? 'ordres autorisés' : '<span class="down">simulation (AUTOTRADE_ENABLED)</span>'}
     · ${st.telegram ? 'messages Telegram activés' : 'Telegram non configuré (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)'}`;
+  $('rbTgOut').innerHTML = st.telegram ? '' : '<span class="muted">Telegram n\'est pas encore configuré dans Vercel.</span>';
   const c = st.compte || {};
   $('rbKpis').innerHTML = [
     ['Solde', `${num(c.solde)} ${esc(c.devise || '')}`],

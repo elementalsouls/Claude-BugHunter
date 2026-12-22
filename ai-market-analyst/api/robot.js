@@ -5,7 +5,7 @@
 // Protégé par l'en-tête  x-robot-key: <CRON_SECRET>  (saisi une fois dans l'application).
 
 import { timingSafeEqual } from 'node:crypto';
-import { readConfig, connect, setRobot, switches, find5520, STRATEGY_SWITCH } from './autotrade.js';
+import { readConfig, connect, setRobot, switches, find5520, STRATEGY_SWITCH, telegramSend } from './autotrade.js';
 
 export function sameSecret(a, b) {
   const x = Buffer.from(String(a || ''));
@@ -21,6 +21,14 @@ export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'GET ou POST uniquement' });
 
   const cfg = readConfig();
+  // Message test Telegram : aucun accès à Capital.com nécessaire.
+  if (req.method === 'POST') {
+    const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    if (b.testTelegram === true) {
+      const r = await telegramSend(process.env, `✅ AI Market Analyst : les messages du robot arrivent bien (compte ${cfg.live ? 'RÉEL' : 'démo'}). Vous serez prévenu à chaque ordre du robot 1h, de la stratégie 55/20 et du bouton « Suivre le plan analyste IA ».`);
+      return res.status(r.ok ? 200 : 502).json(r.ok ? { telegram: 'message envoyé' } : { error: r.error });
+    }
+  }
   try {
     const { cap, sess } = await connect(process.env, cfg);
     if (req.method === 'POST') {
