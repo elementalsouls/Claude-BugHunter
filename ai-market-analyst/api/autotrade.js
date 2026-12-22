@@ -236,7 +236,7 @@ export function inAnalysisWindow(tf, nowMs = Date.now(), windowMin = 6) {
 }
 
 /** Taux devise de cotation -> devise du compte, via les paires Capital.com. */
-async function conversion(cap, from, to) {
+export async function conversion(cap, from, to) {
   if (!from || from === to) return 1;
   for (const [epic, inv] of [[`${from}${to}`, false], [`${to}${from}`, true]]) {
     try {

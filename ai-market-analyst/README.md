@@ -174,6 +174,15 @@ les flux de prix ne sont pas identiques.
    réouverture du dimanche soir).
 6. Suivi : chaque exécution écrit son rapport dans les journaux de la fonction (Vercel > Logs).
 
+### Suivre le plan analyste IA (ordre manuel)
+
+Onglet **Analyse**, bouton **Suivre le plan analyste IA** : après confirmation (marché, sens, entrée, stop, objectifs,
+et avis de l'IA s'il a été demandé), `api/trade.js` passe le plan affiché sur le compte Capital.com réglé dans Vercel :
+deux positions de demi-taille, stop et objectifs aux niveaux du plan, taille pour risquer `RISK_PERCENT` % du solde.
+Même clé que l'onglet Robot (`CRON_SECRET`). Refus si `AUTOTRADE_ENABLED` n'est pas `true` (simulation), si une
+position est déjà ouverte sur ce marché, si le marché est fermé ou si le prix a déjà dépassé le stop ou l'objectif 1.
+La position est aussi notée dans le Journal.
+
 ### Backtest du robot
 
 Onglet **Robot > Backtest du robot** : rejoue exactement les règles du robot sur 1 an à 2 ans d'historique 1h
@@ -195,6 +204,7 @@ js/engine.js          moteur de signaux, régimes, supports/résistances, figure
 js/outcome.js         issue d'un signal ou d'une position (stop / objectifs)
 js/localAnalyst.js    analyste local gratuit (avis et réponses sans IA générative)
 js/strategy5520.js    stratégie de cassure 55/20 journalière (achat seul) pour l'alerte
+api/trade.js          ordre manuel « Suivre le plan analyste IA » sur Capital.com
 js/app.js             interface : tableau de bord, analyse, scanner, signaux, backtest, alertes, journal, calculateur, assistant
 api/forex.js          relais forex (Yahoo Finance ; or en temps réel via Capital.com)
 api/ai.js             analyste IA : Groq, Gemini, OpenRouter, compatible OpenAI, Claude, ou local

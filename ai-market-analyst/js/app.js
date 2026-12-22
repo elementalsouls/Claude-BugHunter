@@ -454,6 +454,7 @@ async function askAi() {
   try {
     const { analysis: a, model, warning } = await callAi({ mode: 'analysis', context: aiContext(cur) });
     const d = a.verdict === 'ACHAT' ? 'BUY' : a.verdict === 'VENTE' ? 'SELL' : 'NEUTRAL';
+    if (state.current === cur) cur.ai = { decision: d, verdict: a.verdict, conviction: a.conviction };
     const list = (xs) => `<ul>${(xs || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
     $('anAi').innerHTML = `<div class="ai-out">
       <div class="row">${pill(d, a.verdict)} <span>Conviction : <strong>${esc(a.conviction)} / 100</strong></span> <span class="muted small">${esc(model)}</span></div>
@@ -759,6 +760,52 @@ function openPaper(id, res, tf, source) {
   toast(`Position ${res.plan.side === 'long' ? 'acheteuse' : 'vendeuse'} ouverte sur ${market(id).label} (paper trading)`);
 }
 
+// « Suivre le plan analyste IA » : passe le plan affiché sur le compte Capital.com (après confirmation).
+async function followPlan() {
+  const cur = state.current;
+  if (!cur) return;
+  const { id, tf, res } = cur;
+  const p = res?.plan;
+  if (!p) { toast('Pas de plan de trade : le signal est neutre, aucun ordre possible.'); return; }
+  if (cur.data?.demo) { toast('Données simulées : actualisez l\'analyse avant de passer un ordre.'); return; }
+  const key = store('robotKey', '');
+  if (!key) { toast('Saisissez d\'abord la clé du robot (CRON_SECRET) dans l\'onglet Robot.'); location.hash = '#robot'; return; }
+  const fp = (v) => fmtPrice(v, id);
+  const side = p.side === 'long' ? 'ACHAT' : 'VENTE';
+  const ai = cur.ai;
+  const aiLine = !ai ? 'Avis IA non demandé pour ce plan (bouton « Demander l\'avis de l\'IA »).'
+    : ai.decision === res.decision ? `Avis IA : ${ai.verdict} (conviction ${ai.conviction}/100), dans le même sens que le plan.`
+    : `⚠ ATTENTION : l'avis IA dit ${ai.verdict}, ce qui ne suit pas le sens du plan (${side}).`;
+  const msg = `Passer cet ordre sur votre compte Capital.com ?\n\n${market(id).label} ${tf} — ${side} (${res.rating}, confiance ${res.confidence} %)\nEntrée ≈ ${fp(p.entry)} (au prix du marché)\nStop-loss : ${fp(p.stop)}\nObjectif 1 : ${fp(p.tp1)} · Objectif 2 : ${fp(p.tp2)}\n${aiLine}\n\nDeux positions de demi-taille (TP1 et TP2), taille calculée pour risquer RISK_PERCENT % du solde au stop. Argent réel si le compte est en mode RÉEL.`;
+  if (!confirm(msg)) return;
+  const btn = $('anPaper');
+  btn.disabled = true; btn.textContent = 'Envoi de l\'ordre…';
+  try {
+    const r = await fetch('/api/trade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-robot-key': key },
+      body: JSON.stringify({ market: id, tf, side: p.side, entry: p.entry, stop: p.stop, tp1: p.tp1, tp2: p.tp2 }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Erreur ${r.status}`);
+    if (j.statut === 'exécuté' || j.statut?.startsWith('rejeté')) {
+      const jr = store('journal', []);
+      jr.unshift({
+        id: crypto.randomUUID(), market: id, side: p.side, entry: j.confirmations?.find((c) => c.niveau)?.niveau || j.prix, stop: p.stop, tp: p.tp2,
+        openedAt: Date.now() / 1000, note: `Capital.com ${j.mode} · plan analyste IA ${tf} · ${res.rating} · taille ${j.taille}`, tf, status: 'open',
+      });
+      save('journal', jr);
+    }
+    const txt = `${j.marche} ${j.sens} — ${j.statut}. Taille ${j.taille}, risque ${num(j.risque_compte)} ${j.devise || ''} (compte ${j.mode}).`;
+    toast(txt);
+    notify(`Plan analyste IA : ${txt}`);
+  } catch (e) {
+    toast(`Ordre non passé : ${e.message}`);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Suivre le plan analyste IA';
+  }
+}
+
 async function refreshJournal() {
   const j = store('journal', []);
   const open = j.filter((p) => p.status === 'open');
@@ -946,7 +993,7 @@ function init() {
   ['anBB', 'anLevels', 'anMarkers'].forEach((k) => $(k).addEventListener('change', () => state.current && drawChart()));
   $('anRefresh').addEventListener('click', () => loadAnalysis(true));
   $('anAsk').addEventListener('click', askAi);
-  $('anPaper').addEventListener('click', () => state.current && openPaper(state.current.id, state.current.res, state.current.tf, 'Analyse'));
+  $('anPaper').addEventListener('click', followPlan);
   $('anAlert').addEventListener('click', () => {
     if (!state.current) return;
     addAlert({ market: state.current.id, tf: state.current.tf, type: 'signal' });
