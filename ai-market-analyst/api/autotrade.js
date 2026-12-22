@@ -130,16 +130,30 @@ export async function setRobot(cap, on, name = ROBOT_SWITCH) {
 
 /** Message Telegram (facultatif : TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID dans Vercel). */
 export async function telegram(env, text) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return false;
+  return (await telegramSend(env, text)).ok;
+}
+
+/** Envoi Telegram avec la raison d'un échec (sans jamais renvoyer le jeton). */
+export async function telegramSend(env, text) {
+  const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+  const chat = String(env.TELEGRAM_CHAT_ID || '').trim();
+  if (!token || !chat) return { ok: false, error: 'TELEGRAM_BOT_TOKEN ou TELEGRAM_CHAT_ID absent dans Vercel' };
   try {
-    const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text }),
+      body: JSON.stringify({ chat_id: chat, text }),
       signal: AbortSignal.timeout(8000),
     });
-    return r.ok;
-  } catch { return false; }
+    if (r.ok) return { ok: true };
+    const j = await r.json().catch(() => ({}));
+    const d = String(j.description || `HTTP ${r.status}`);
+    const hint = r.status === 401 || r.status === 404 ? 'jeton du bot invalide (TELEGRAM_BOT_TOKEN)'
+      : /chat not found/i.test(d) ? 'conversation introuvable : vérifiez TELEGRAM_CHAT_ID et appuyez sur « Démarrer » dans la conversation avec votre bot'
+      : /blocked/i.test(d) ? 'vous avez bloqué le bot : débloquez-le dans Telegram'
+      : d;
+    return { ok: false, error: `Telegram : ${hint}` };
+  } catch (e) { return { ok: false, error: `Telegram injoignable : ${e.message}` }; }
 }
 
 /** La stratégie 55/20 est vérifiée une fois par heure, à la minute 2 (appel chaque minute). */
@@ -337,6 +351,7 @@ export async function run(env = process.env, { force = false, now = Date.now() }
         t.confirmations.push({ objectif: label, statut: c.dealStatus, niveau: c.level, raison: c.reason });
       }
       t.statut = t.confirmations.every((c) => c.statut === 'ACCEPTED') ? 'exécuté' : 'rejeté en partie (voir confirmations)';
+      await telegram(env, `Robot 1h — ${m.label} : ${t.sens} ${t.statut}. Entrée ≈ ${t.confirmations[0]?.niveau ?? sig.plan.entry}, stop ${sig.plan.stop.toPrecision(6)}, objectifs ${sig.plan.tp1.toPrecision(6)} / ${sig.plan.tp2.toPrecision(6)}, risque ${t.risque_compte} ${currency}.`);
       openEpics.add(epic);
     } catch (e) {
       t.statut = `erreur : ${e.message}`;

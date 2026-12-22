@@ -8,7 +8,7 @@
 // refus si une position est déjà ouverte sur ce marché, si le marché est fermé, ou si le prix
 // actuel est déjà sorti du plan (au-delà du stop ou de l'objectif 1).
 
-import { readConfig, connect, conversion } from './autotrade.js';
+import { readConfig, connect, conversion, telegram } from './autotrade.js';
 import { sameSecret } from './robot.js';
 import { EPICS, positionSize, minStopDistance } from '../js/autotrade.js';
 import { market } from '../js/data.js';
@@ -93,6 +93,7 @@ export default async function handler(req, res) {
       out.confirmations.push({ objectif: label, statut: c.dealStatus, niveau: c.level, raison: c.reason });
     }
     out.statut = out.confirmations.every((c) => c.statut === 'ACCEPTED') ? 'exécuté' : 'rejeté en partie (voir confirmations)';
+    await telegram(process.env, `Plan analyste IA — ${out.marche} ${out.tf || ''} : ${out.sens} ${out.statut}. Entrée ≈ ${out.confirmations[0]?.niveau ?? price}, stop ${r(plan.stop)}, objectifs ${r(plan.tp1)} / ${r(plan.tp2)}, risque ${out.risque_compte} ${currency} (compte ${out.mode}).`);
     console.log(JSON.stringify({ trade_manuel: out.marche, sens: out.sens, statut: out.statut, at: new Date().toISOString() }));
     return res.status(200).json(out);
   } catch (e) {
