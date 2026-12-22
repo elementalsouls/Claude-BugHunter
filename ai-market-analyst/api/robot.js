@@ -7,7 +7,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { readConfig, connect, setRobot, switches, find5520, STRATEGY_SWITCH } from './autotrade.js';
 
-function sameSecret(a, b) {
+export function sameSecret(a, b) {
   const x = Buffer.from(String(a || ''));
   const y = Buffer.from(String(b || ''));
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);

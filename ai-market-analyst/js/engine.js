@@ -329,6 +329,7 @@ export function tradePlan(decision, entry, a, levels) {
   let tp2 = entry + dir * 3 * risk;
   const obstacle = dir > 0 ? levels.resistances.find((l) => l.price > tp1) : levels.supports.find((l) => l.price < tp1);
   if (obstacle && Math.abs(obstacle.price - entry) < Math.abs(tp2 - entry)) tp2 = obstacle.price - dir * 0.1 * a;
+  if ((tp2 - tp1) * dir < 0) tp2 = tp1; // l'objectif 2 n'est jamais plus proche que l'objectif 1
   return {
     side: decision === 'BUY' ? 'long' : 'short',
     entry,

@@ -319,3 +319,12 @@ test('resample fusionne la bougie « en direct » non alignée de Yahoo', () => 
   assert.equal(r.length, 1);
   assert.deepEqual(r[0], { time: 120, open: 1, high: 3, low: 1, close: 2.5, volume: 2 });
 });
+
+test('plan : l\'objectif 2 n\'est jamais plus proche que l\'objectif 1 (obstacle juste après TP1)', async () => {
+  const { tradePlan } = await import('../js/engine.js');
+  // vente à 100, ATR 2 : stop 103, TP1 95,5 ; support à 95,4 → TP2 brut 95,6, avant TP1
+  const p = tradePlan('SELL', 100, 2, { supports: [{ price: 95.4 }], resistances: [] });
+  assert.ok(p.tp2 <= p.tp1, `tp1 ${p.tp1} tp2 ${p.tp2}`);
+  const q = tradePlan('BUY', 100, 2, { supports: [], resistances: [{ price: 104.6 }] });
+  assert.ok(q.tp2 >= q.tp1, `tp1 ${q.tp1} tp2 ${q.tp2}`);
+});
