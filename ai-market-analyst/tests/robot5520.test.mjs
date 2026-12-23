@@ -60,7 +60,7 @@ test('fenêtre 55/20 : minute 2 de chaque heure', () => {
 test('robot 55/20 : ouvre un achat sans objectif avec stop de protection, et prévient sur Telegram', async () => {
   const f = fakeCapital({ closes: BREAKOUT });
   const r = await withFetch(f.fetchImpl, () => run(ENV, { now: NOW }));
-  assert.equal(r.robot, 'arrêté (bouton de l\'application)');
+  assert.equal(r.robot, 'désactivé (stratégie 55/20 seule)');
   assert.equal(r.strategie5520.statut, 'position ouverte');
   const order = f.calls.find((c) => c.m === 'POST' && c.path === '/positions');
   assert.equal(order.body.direction, 'BUY');
@@ -108,10 +108,10 @@ test('robot 55/20 : en dehors de la minute 2, pas de vérification', async () =>
 
 test('robot 55/20 en marche : le robot 1h ne trade plus l\'or', async () => {
   const f = fakeCapital({ closes: BREAKOUT, watchlists: ['Robot IA actif', 'Strategie 5520'] });
-  await withFetch(f.fetchImpl, () => run({ ...ENV, TRADE_MARKETS: 'XAUUSD' }, { now: NOW + 120e3 }));
+  await withFetch(f.fetchImpl, () => run({ ...ENV, ROBOT_1H_ENABLED: 'true', TRADE_MARKETS: 'XAUUSD' }, { now: NOW + 120e3 }));
   assert.ok(!f.calls.some((c) => c.path.startsWith('/prices/GOLD')));
   const g = fakeCapital({ closes: BREAKOUT, watchlists: ['Robot IA actif'] });
-  await withFetch(g.fetchImpl, () => run({ ...ENV, TRADE_MARKETS: 'XAUUSD' }, { now: NOW + 120e3 }));
+  await withFetch(g.fetchImpl, () => run({ ...ENV, ROBOT_1H_ENABLED: 'true', TRADE_MARKETS: 'XAUUSD' }, { now: NOW + 120e3 }));
   assert.ok(g.calls.some((c) => c.path === '/prices/GOLD'));
 });
 
@@ -142,4 +142,17 @@ test('Telegram : message test et raison d\'un échec, sans jamais renvoyer le je
   const bad = await withFetch(async () => new Response('{"ok":false}', { status: 401 }), () => telegramSend({ TELEGRAM_BOT_TOKEN: 'SECRET123', TELEGRAM_CHAT_ID: '1' }, 'x'));
   assert.match(bad.error, /jeton/);
   assert.ok(!JSON.stringify([nf, bad]).includes('SECRET123'));
+});
+
+test('robot 1h désactivé par défaut : aucun marché analysé ni tradé, même interrupteur allumé', async () => {
+  const f = fakeCapital({ closes: BREAKOUT, watchlists: ['Robot IA actif'] });
+  const r = await withFetch(f.fetchImpl, () => run(ENV, { now: NOW + 120e3 }));
+  assert.equal(r.robot, 'désactivé (stratégie 55/20 seule)');
+  assert.ok(!f.calls.some((c) => c.path.startsWith('/prices')));
+  assert.ok(!f.calls.some((c) => c.m === 'POST' && c.path === '/positions'));
+  // la stratégie 55/20 continue de fonctionner seule
+  const g = fakeCapital({ closes: BREAKOUT, watchlists: ['Robot IA actif', 'Strategie 5520'] });
+  const r2 = await withFetch(g.fetchImpl, () => run(ENV, { now: NOW }));
+  assert.equal(r2.strategie5520.statut, 'position ouverte');
+  assert.equal(r2.signaux.length, 0);
 });

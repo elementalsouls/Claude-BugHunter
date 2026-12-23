@@ -47,7 +47,8 @@ export default async function handler(req, res) {
     const { j: pos } = await cap.req('GET', '/positions');
     const h = find5520(pos.positions);
     return res.status(200).json({
-      actif: sw.robot,
+      actif: sw.robot && cfg.robot1h,
+      robot1h: cfg.robot1h,
       strategie5520: { actif: sw.strat5520, exposition: cfg.exposure5520, position: h ? { taille: h.size, entree: h.level, stop: h.stopLevel } : null },
       telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
       mode: cfg.live ? 'RÉEL' : 'démo',

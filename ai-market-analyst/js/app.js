@@ -1125,12 +1125,15 @@ function renderRobot(st, err) {
     return;
   }
   state.className = `robot-state ${st.actif ? 'on' : 'off'}`;
-  state.textContent = st.actif ? '● Robot EN MARCHE' : '○ Robot ARRÊTÉ';
+  state.textContent = st.actif ? '● Robot 1h EN MARCHE' : st.robot1h === false ? '○ Robot 1h DÉSACTIVÉ' : '○ Robot 1h ARRÊTÉ';
+  btn.hidden = st.robot1h === false;
   btn.disabled = false;
   btn.className = `btn robot-toggle ${st.actif ? 'stop' : 'start'}`;
   btn.textContent = st.actif ? 'Arrêter le robot' : 'Démarrer le robot';
   btn.dataset.next = st.actif ? 'off' : 'on';
-  $('rbInfo').innerHTML = `Compte <strong>${esc(st.mode)}</strong> · ${st.ordres ? 'ordres autorisés' : '<span class="down">ordres bloqués par AUTOTRADE_ENABLED (simulation)</span>'}
+  $('rbInfo').innerHTML = st.robot1h === false
+    ? `Compte <strong>${esc(st.mode)}</strong> · Le robot 1h ne passe plus d'ordres : il perdait après frais dans le backtest de 2 ans (−61 %). Seule la stratégie 55/20 sur l'or trade. Réactivation possible avec <code>ROBOT_1H_ENABLED=true</code> dans Vercel (déconseillé).`
+    : `Compte <strong>${esc(st.mode)}</strong> · ${st.ordres ? 'ordres autorisés' : '<span class="down">ordres bloqués par AUTOTRADE_ENABLED (simulation)</span>'}
     · risque ${num(st.risque, 1)} % par signal · ${st.maxMarches} marchés max · signaux en ${esc(st.timeframe)} sur ${st.marches} marchés`;
   const s5 = st.strategie5520 || {};
   const sb = $('rbS5520Toggle');
