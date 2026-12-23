@@ -147,17 +147,43 @@ export async function journal(env, text, source) {
 }
 
 /** Écriture dans le journal Supabase avec la raison d'un échec (sans jamais renvoyer la clé). */
+/**
+ * Contrôle du type de clé Supabase avant l'envoi (sans jamais renvoyer la clé) : seule une clé SECRÈTE
+ * (sb_secret_… ou ancienne clé JWT service_role) peut écrire dans la table privée.
+ */
+export function supabaseKeyProblem(key, url = '') {
+  if (/^sb_publishable_/.test(key)) return 'la clé mise dans SUPABASE_SECRET_KEY est la clé PUBLIQUE (sb_publishable_…) : il faut la clé SECRÈTE (sb_secret_…), dans Supabase → Project Settings → API Keys → Secret keys';
+  if (key.startsWith('eyJ')) {
+    let p = null;
+    try { p = JSON.parse(Buffer.from(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')); } catch { /* clé illisible */ }
+    if (!p) return 'la clé mise dans SUPABASE_SECRET_KEY est illisible : recopiez la clé SECRÈTE (sb_secret_…)';
+    if (p.role === 'anon') return 'la clé mise dans SUPABASE_SECRET_KEY est la clé PUBLIQUE « anon » : il faut la clé SECRÈTE (sb_secret_…), dans Supabase → Project Settings → API Keys → Secret keys';
+    const ref = (url.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1];
+    if (p.ref && ref && p.ref !== ref) return 'la clé mise dans SUPABASE_SECRET_KEY appartient à un autre projet Supabase que SUPABASE_URL';
+    return null;
+  }
+  if (!/^sb_secret_/.test(key)) return 'SUPABASE_SECRET_KEY ne ressemble pas à une clé Supabase : elle doit commencer par sb_secret_';
+  return null;
+}
+
 export async function journalSend(env, text, source) {
-  const url = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const key = String(env.SUPABASE_SECRET_KEY || '').trim();
+  const url = String(env.SUPABASE_URL || '').trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
+  const key = String(env.SUPABASE_SECRET_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/^Bearer\s+/i, '').replace(/\s+/g, '');
   if (!url || !key) return { ok: false, error: 'SUPABASE_URL ou SUPABASE_SECRET_KEY absent dans Vercel' };
+  const bad = supabaseKeyProblem(key, url);
+  if (bad) return { ok: false, error: `Supabase : ${bad}` };
   source ||= /^Robot/.test(text) ? 'robot or 1h' : /^Or — Stratégie/.test(text) ? 'stratégie 55/20' : /^Plan analyste/.test(text) ? 'plan analyste IA' : 'autre';
   const headers = { apikey: key, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
   if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`; // ancienne clé service_role (JWT)
   try {
     const r = await fetch(`${url}/rest/v1/ama_robot_orders`, { method: 'POST', headers, body: JSON.stringify({ source, message: text }), signal: AbortSignal.timeout(5000) });
     if (r.ok) return { ok: true };
-    if (r.status === 401 || r.status === 403) return { ok: false, error: `Supabase refuse la clé (${r.status}) : vérifiez SUPABASE_SECRET_KEY (clé secrète sb_secret_…)` };
+    if (r.status === 401 || r.status === 403) {
+      const body = await r.text().catch(() => '');
+      if (/42501|permission denied/i.test(body)) return { ok: false, error: 'Supabase : cette clé n\'a pas le droit d\'écrire (clé publique) : mettez la clé SECRÈTE (sb_secret_…) dans SUPABASE_SECRET_KEY' };
+      if (/Invalid API key/i.test(body)) return { ok: false, error: 'Supabase : clé SECRÈTE invalide, révoquée ou d\'un autre projet : recopiez-la depuis le projet BOT OR-IA (Project Settings → API Keys → Secret keys), puis redéployez' };
+      return { ok: false, error: `Supabase refuse la clé (${r.status}) : vérifiez SUPABASE_SECRET_KEY (clé secrète sb_secret_…)` };
+    }
     if (r.status === 404) return { ok: false, error: 'Supabase : table ama_robot_orders introuvable, vérifiez SUPABASE_URL' };
     return { ok: false, error: `Supabase : erreur ${r.status}` };
   } catch (e) { return { ok: false, error: `Supabase injoignable : vérifiez SUPABASE_URL (${e.name === 'TimeoutError' ? 'délai dépassé' : 'adresse invalide ou réseau'})` }; }

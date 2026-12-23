@@ -239,3 +239,29 @@ test('bouton « Envoyer un message test » : Telegram + ligne de test Supabase, 
   assert.match(bad.body.notification_claude, /refuse la clé/);
   assert.ok(!JSON.stringify(bad.body).includes('sb_secret_FAUX'));
 });
+
+test('clé Supabase : diagnostic précis du type de clé, sans jamais la renvoyer', async () => {
+  const { supabaseKeyProblem, journalSend } = await import('../api/autotrade.js');
+  const jwt = (o) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify(o)).toString('base64url')}.sig`;
+  const URL_ = 'https://abc123.supabase.co';
+  assert.match(supabaseKeyProblem('sb_publishable_XYZ', URL_), /PUBLIQUE/);
+  assert.match(supabaseKeyProblem(jwt({ role: 'anon', ref: 'abc123' }), URL_), /PUBLIQUE « anon »/);
+  assert.match(supabaseKeyProblem(jwt({ role: 'service_role', ref: 'autre' }), URL_), /autre projet/);
+  assert.equal(supabaseKeyProblem(jwt({ role: 'service_role', ref: 'abc123' }), URL_), null);
+  assert.equal(supabaseKeyProblem('sb_secret_ABC', URL_), null);
+  assert.match(supabaseKeyProblem('n-importe-quoi', URL_), /sb_secret_/);
+  // clé publique : refus avant tout appel réseau
+  let called = 0;
+  const r = await withFetch(async () => { called++; return new Response('', { status: 201 }); }, () => journalSend({ SUPABASE_URL: URL_, SUPABASE_SECRET_KEY: 'sb_publishable_XYZ' }, 'x'));
+  assert.equal(called, 0); assert.match(r.error, /PUBLIQUE/); assert.ok(!r.error.includes('XYZ'));
+  // guillemets / « Bearer » collés par erreur : nettoyés
+  const seen = [];
+  const ok = await withFetch(async (u, o) => { seen.push(o.headers.apikey); return new Response('', { status: 201 }); }, () => journalSend({ SUPABASE_URL: `"${URL_}/rest/v1"`, SUPABASE_SECRET_KEY: ' "Bearer sb_secret_ABC" ' }, 'x'));
+  assert.equal(ok.ok, true); assert.equal(seen[0], 'sb_secret_ABC');
+  // réponses Supabase réelles : droits insuffisants / clé invalide
+  const perm = await withFetch(async () => new Response('{"code":"42501","message":"permission denied for table ama_robot_orders"}', { status: 401 }), () => journalSend({ SUPABASE_URL: URL_, SUPABASE_SECRET_KEY: 'sb_secret_ABC' }, 'x'));
+  assert.match(perm.error, /n'a pas le droit/);
+  const inv = await withFetch(async () => new Response('{"message":"Invalid API key"}', { status: 401 }), () => journalSend({ SUPABASE_URL: URL_, SUPABASE_SECRET_KEY: 'sb_secret_ABC' }, 'x'));
+  assert.match(inv.error, /invalide, révoquée/);
+  assert.ok(![perm, inv].some((x) => x.error.includes('sb_secret_ABC')));
+});
