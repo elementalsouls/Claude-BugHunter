@@ -1078,7 +1078,6 @@ function init() {
   $('asTf').addEventListener('change', () => save('asTf', $('asTf').value));
   $('rbKey').value = store('robotKey', '');
   $('rbKeySave').addEventListener('click', () => { save('robotKey', $('rbKey').value.trim()); loadRobot(); });
-  $('rbToggle').addEventListener('click', toggleRobot);
   $('rbS5520Toggle').addEventListener('click', toggle5520);
   $('rbCheck').addEventListener('click', checkRobot);
   $('rbTg').addEventListener('click', async () => {
@@ -1116,21 +1115,15 @@ async function robotApi(method, body) {
 }
 
 function renderRobot(st, err) {
-  const state = $('rbState'); const btn = $('rbToggle');
+  const state = $('rbState');
   $('rbKeyCard').hidden = !!st && !err;
   if (err || !st) {
     state.className = `robot-state${err ? ' error' : ''}`; state.textContent = err ? `⚠ ${err}` : 'État inconnu';
-    btn.disabled = true; btn.className = 'btn robot-toggle'; btn.textContent = '…';
     $('rbKeyCard').hidden = false;
     return;
   }
   state.className = `robot-state ${st.actif ? 'on' : 'off'}`;
   state.textContent = st.actif ? '● Robot 1h EN MARCHE' : st.robot1h === false ? '○ Robot 1h DÉSACTIVÉ' : '○ Robot 1h ARRÊTÉ';
-  btn.hidden = st.robot1h === false;
-  btn.disabled = false;
-  btn.className = `btn robot-toggle ${st.actif ? 'stop' : 'start'}`;
-  btn.textContent = st.actif ? 'Arrêter le robot' : 'Démarrer le robot';
-  btn.dataset.next = st.actif ? 'off' : 'on';
   $('rbInfo').innerHTML = st.robot1h === false
     ? `Compte <strong>${esc(st.mode)}</strong> · Le robot 1h ne passe plus d'ordres : il perdait après frais dans le backtest de 2 ans (−61 %). Seule la stratégie 55/20 sur l'or trade. Réactivation possible avec <code>ROBOT_1H_ENABLED=true</code> dans Vercel (déconseillé).`
     : `Compte <strong>${esc(st.mode)}</strong> · ${st.ordres ? 'ordres autorisés' : '<span class="down">ordres bloqués par AUTOTRADE_ENABLED (simulation)</span>'}
@@ -1165,16 +1158,6 @@ function renderRobot(st, err) {
 async function loadRobot() {
   $('rbState').textContent = 'Chargement…';
   try { renderRobot(await robotApi('GET')); } catch (e) { renderRobot(null, e.message); }
-}
-
-async function toggleRobot() {
-  const on = $('rbToggle').dataset.next === 'on';
-  const msg = on
-    ? 'Démarrer le robot ? Il passera automatiquement des ordres sur votre compte Capital.com à chaque nouveau signal « Achat fort » ou « Vente forte ».'
-    : 'Arrêter le robot ? Aucun nouvel ordre ne sera passé ; les positions ouvertes restent en place.';
-  if (!confirm(msg)) return;
-  $('rbToggle').disabled = true; $('rbToggle').textContent = on ? 'Démarrage…' : 'Arrêt…';
-  try { renderRobot(await robotApi('POST', { actif: on })); } catch (e) { renderRobot(null, e.message); }
 }
 
 // Vérification : passage complet en simulation (aucun ordre), résultat lisible.
