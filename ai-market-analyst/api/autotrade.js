@@ -33,7 +33,7 @@
 
 import { MARKETS } from '../js/data.js';
 import {
-  EPICS, RESOLUTION, capitalToCandles, closedOnly, newStrongSignal, positionSize, buildOrders, minStopDistance,
+  EPICS, RESOLUTION, capitalToCandles, closedOnly, newStrongSignal, positionSize, buildOrders, minStopDistance, openPosition,
 } from '../js/autotrade.js';
 import { breakout5520, decide5520, exposureSize, freshEvent, ENTRY_DAYS, EXIT_DAYS } from '../js/strategy5520.js';
 
@@ -165,7 +165,7 @@ export const in5520Window = (nowMs = Date.now()) => nowMs % 3600e3 >= 120e3 && n
 /** Position 55/20 tenue : achat sur l'or SANS objectif (le robot 1h pose toujours un objectif). */
 export function find5520(positions) {
   const p = (positions || []).find((x) => x.market?.epic === EPICS.XAUUSD && x.position?.direction === 'BUY' && !x.position?.profitLevel);
-  return p ? { dealId: p.position.dealId, size: p.position.size, level: p.position.level, stopLevel: p.position.stopLevel } : null;
+  return p ? { dealId: p.position.dealId, size: p.position.size, level: p.position.level, stopLevel: p.position.stopLevel, guaranteedStop: !!p.position.guaranteedStop } : null;
 }
 
 async function confirm(cap, ref) {
@@ -214,18 +214,25 @@ export async function run5520(cap, env, cfg, { positions, balance, currency, now
       step: rules.minSizeIncrement?.value || 0.01, min: rules.minDealSize?.value, max: rules.maxDealSize?.value,
     });
     if (!sz.size) { out.statut = `ignoré : ${sz.reason}`; if (fresh) await telegram(env, `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : ENTRÉE non passée (${sz.reason}).`); return out; }
-    const { j: o } = await cap.req('POST', '/positions', { epic, direction: 'BUY', size: sz.size, guaranteedStop: false, stopLevel: d.stop });
+    let o;
+    try {
+      o = await openPosition(cap, { epic, direction: 'BUY', size: sz.size, stopLevel: d.stop }, { rules, price });
+    } catch (e) {
+      out.statut = `ouverture refusée : ${e.message}`;
+      await telegram(env, `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : l'ENTRÉE a été refusée (${e.message}).`);
+      return out;
+    }
     const c = await confirm(cap, o.dealReference);
     out.statut = c.dealStatus === 'ACCEPTED' ? 'position ouverte' : `ouverture refusée : ${c.reason || c.dealStatus}`;
-    out.ordre = { taille: sz.size, valeur: +sz.value.toFixed(2), stop: d.stop, niveau: c.level };
+    out.ordre = { taille: sz.size, valeur: +sz.value.toFixed(2), stop: d.stop, stop_garanti: o.guaranteedStop, niveau: c.level };
     await telegram(env, c.dealStatus === 'ACCEPTED'
-      ? `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : ENTRÉE ACHAT exécutée à ${fmt(c.level)}, taille ${sz.size} (≈ ${sz.value.toFixed(0)} ${currency}), stop de protection ${fmt(d.stop)}. Sortie si une clôture journalière passe sous ${fmt(st.nextExit)}.`
+      ? `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : ENTRÉE ACHAT exécutée à ${fmt(c.level)}, taille ${sz.size} (≈ ${sz.value.toFixed(0)} ${currency}), stop de protection ${fmt(d.stop)}${o.guaranteedStop ? ' (garanti)' : ''}. Sortie si une clôture journalière passe sous ${fmt(st.nextExit)}.`
       : `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : l'ENTRÉE a été refusée par Capital.com (${c.reason || c.dealStatus}).`);
     return out;
   }
   if (d.action === 'trail' && cfg.enabled) {
     try {
-      const { j: o } = await cap.req('PUT', `/positions/${holding.dealId}`, { stopLevel: d.stop });
+      const { j: o } = await cap.req('PUT', `/positions/${holding.dealId}`, holding.guaranteedStop ? { guaranteedStop: true, stopLevel: d.stop } : { stopLevel: d.stop });
       const c = await confirm(cap, o.dealReference);
       out.statut = c.dealStatus === 'ACCEPTED' ? `stop remonté à ${d.stop}` : `stop non modifié : ${c.reason || c.dealStatus}`;
     } catch (e) { out.statut = `stop non modifié : ${e.message}`; }
@@ -350,8 +357,10 @@ export async function run(env = process.env, { force = false, now = Date.now() }
       t.ordres = orders.map(({ label, size, stopDistance: sd, profitDistance: pd }) => ({ objectif: label, taille: size, distance_stop: sd, distance_objectif: pd }));
       if (!cfg.enabled) { t.statut = 'simulation : ordres non envoyés'; continue; }
       t.confirmations = [];
-      for (const { label, ...body } of orders) {
-        const { j: o } = await cap.req('POST', '/positions', body);
+      let g = false;
+      for (const { label, guaranteedStop: _g, ...body } of orders) {
+        const o = await openPosition(cap, body, { rules, price, guaranteed: g });
+        g = o.guaranteedStop;
         const { j: c } = await cap.req('GET', `/confirms/${o.dealReference}`);
         t.confirmations.push({ objectif: label, statut: c.dealStatus, niveau: c.level, raison: c.reason });
       }
