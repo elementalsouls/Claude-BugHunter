@@ -67,6 +67,10 @@ const all = load(file);
 const c = all.map((x) => x.c);
 const S = { 50: sma(c, 50), 100: sma(c, 100), 200: sma(c, 200) };
 const H55 = hiN(all, 55), L20 = loN(all, 20), H20 = hiN(all, 20), L55 = loN(all, 55);
+const L10 = loN(all, 10), H100 = hiN(all, 100), L50 = loN(all, 50);
+// Positions des deux stratégies retenues, calculées une fois (état « en position » de la cassure 55/20).
+const pos5520 = []; { let cur = 0; for (let i = 0; i < all.length; i++) { cur = all[i].c > H55[i] ? 1 : cur === 1 && all[i].c < L20[i] ? 0 : cur; pos5520.push(cur); } }
+const posX = (i) => (S[50][i] > S[200][i] ? 1 : 0);
 const WARM = 260; // un an de données pour amorcer les indicateurs
 const strategies = {
   'Achat-conservation (CFD, financement inclus)': [() => 1, {}],
@@ -78,6 +82,10 @@ const strategies = {
   'Croisement 50 / 200 j, acheteur seulement': [(i) => (S[50][i] > S[200][i] ? 1 : 0), {}],
   'Momentum 12 mois, acheteur seulement': [(i) => (i >= 252 && c[i] > c[i - 252] ? 1 : 0), {}],
   'Cassure 55 j / sortie 20 j, acheteur seulement': [(i, cur) => (all[i].c > H55[i] ? 1 : cur === 1 && all[i].c < L20[i] ? 0 : cur), {}],
+  'Cassure 20 j / sortie 10 j, acheteur seulement': [(i, cur) => (all[i].c > H20[i] ? 1 : cur === 1 && all[i].c < L10[i] ? 0 : cur), {}],
+  'Cassure 100 j / sortie 50 j, acheteur seulement': [(i, cur) => (all[i].c > H100[i] ? 1 : cur === 1 && all[i].c < L50[i] ? 0 : cur), {}],
+  'Cassure 55/20 seulement au-dessus de la moyenne 200 j': [(i) => (pos5520[i] && c[i] > S[200][i] ? 1 : 0), {}],
+  'COMBINÉ : 50 % cassure 55/20 + 50 % croisement 50/200': [(i) => 0.5 * pos5520[i] + 0.5 * posX(i), {}],
   'Cassure 55 j / 20 j, acheteur / vendeur': [(i, cur) => {
     if (all[i].c > H55[i]) return 1; if (all[i].c < L55[i]) return -1;
     if (cur === 1 && all[i].c < L20[i]) return 0; if (cur === -1 && all[i].c > H20[i]) return 0; return cur;
