@@ -146,10 +146,9 @@ les flux de prix ne sont pas identiques.
    | `AUTOTRADE_ENABLED` | `true` pour envoyer les ordres ; sinon simulation (le rapport dit ce qui serait fait) |
    | `RISK_PERCENT` | risque par signal en % du solde (défaut 1, plafonné à 5) |
    | `MAX_OPEN_MARKETS` | nombre maximal de marchés ouverts (défaut 5) |
-   | `TRADE_TIMEFRAME` | `15m`, `1h` (défaut), `4h` ou `1d` (le 1m est réservé à l'analyse : pas d'ordres automatiques en 1m) |
-   | `TRADE_MARKETS` | facultatif, ex. `EURUSD,XAUUSD,BTCUSDT` (défaut : les 21 marchés) |
    | `CAPITAL_ACCOUNT_ID` | facultatif, sous-compte à utiliser |
-   | `ROBOT_1H_ENABLED` | robot 1h **désactivé par défaut** (perdant après frais dans le backtest de 2 ans, `research/frequent/`) ; `true` pour le réactiver (déconseillé). La stratégie 55/20 n'en dépend pas |
+   | `ROBOT_1H_ENABLED` | robot **or 1h** en marche par défaut (or uniquement, signaux forts 1h sans seuil de conviction) ; `false` pour le désactiver |
+   | `ROBOT_RISK_PERCENT` | risque par trade du robot or 1h en % du solde (défaut 0,5) |
    | `STRAT5520_EXPOSURE` | stratégie 55/20 : valeur de la position en % du solde (défaut 100 = sans levier, plafonné à 200) |
    | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | facultatifs : message Telegram à chaque ordre (robot 1h, stratégie 55/20, « Suivre le plan analyste IA ») ; bouton « Envoyer un message test » dans l'onglet Robot |
 

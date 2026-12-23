@@ -16,10 +16,11 @@
 // Variables d'environnement (réglées dans Vercel, jamais dans le code) :
 //  CAPITAL_API_KEY, CAPITAL_IDENTIFIER (e-mail du compte), CAPITAL_PASSWORD (mot de passe de la clé d'API)
 //  CAPITAL_ENV=demo|live, CAPITAL_ACCOUNT_ID (facultatif), CRON_SECRET
-//  AUTOTRADE_ENABLED=true, RISK_PERCENT (1), MAX_OPEN_MARKETS (5), TRADE_TIMEFRAME (1h),
-//  TRADE_MARKETS (liste séparée par des virgules, défaut : tous)
-//  ROBOT_1H_ENABLED : le robot 1h est DÉSACTIVÉ par défaut depuis décembre 2026 (perdant après frais
-//    dans le backtest de 2 ans, voir research/frequent/) ; « true » seulement pour le réactiver.
+//  AUTOTRADE_ENABLED=true, RISK_PERCENT (1, bouton « Suivre le plan analyste IA »), MAX_OPEN_MARKETS (5)
+//  Robot or 1h (décembre 2026) : OR UNIQUEMENT, signaux « Achat fort » / « Vente forte » en 1h sans seuil de
+//    conviction (backtest août 2024 → déc. 2026 : +43 R sur 330 trades, positif sur les deux moitiés ;
+//    le seuil de 80 % de conviction faisait −1,8 R). ROBOT_RISK_PERCENT (0,5) : risque par trade du robot.
+//    ROBOT_1H_ENABLED=false le désactive. Le robot sur 21 marchés perdait (−61 %), il n'est plus utilisé.
 //
 // Stratégie 55/20 sur l'or (journalier, achat uniquement), indépendante du robot 1h :
 //  - interrupteur séparé dans l'application (liste de suivi STRATEGY_SWITCH sur Capital.com) ;
@@ -40,18 +41,17 @@ import { breakout5520, decide5520, exposureSize, freshEvent, ENTRY_DAYS, EXIT_DA
 const BASE = { demo: 'https://demo-api-capital.backend-capital.com', live: 'https://api-capital.backend-capital.com' };
 
 export function readConfig(env = process.env) {
-  const tf = RESOLUTION[env.TRADE_TIMEFRAME] ? env.TRADE_TIMEFRAME : '1h';
-  const wanted = (env.TRADE_MARKETS || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
   return {
     live: env.CAPITAL_ENV === 'live',
     enabled: env.AUTOTRADE_ENABLED === 'true',
     riskPct: Math.min(Math.max(num(env.RISK_PERCENT) || 1, 0.1), 5), // « 0,5 » accepté comme « 0.5 »
     maxOpen: Math.max(1, Math.floor(num(env.MAX_OPEN_MARKETS) || 5)),
-    tf,
-    markets: MARKETS.filter((m) => EPICS[m.id] && (!wanted.length || wanted.includes(m.id))),
+    tf: '1h',
+    markets: MARKETS.filter((m) => m.id === 'XAUUSD'), // robot : or uniquement
+    robotRiskPct: Math.min(Math.max(num(env.ROBOT_RISK_PERCENT) || 0.5, 0.1), 5),
     accountId: env.CAPITAL_ACCOUNT_ID || '',
     exposure5520: Math.min(Math.max(num(env.STRAT5520_EXPOSURE) || 100, 1), 200),
-    robot1h: env.ROBOT_1H_ENABLED === 'true',
+    robot1h: env.ROBOT_1H_ENABLED !== 'false',
   };
 }
 
@@ -284,16 +284,16 @@ export async function run(env = process.env, { force = false, now = Date.now() }
   const cfg = readConfig(env);
   const report = {
     mode: cfg.live ? 'RÉEL' : 'démo', ordres: cfg.enabled ? 'activés' : 'simulation (AUTOTRADE_ENABLED≠true)',
-    timeframe: cfg.tf, risque: `${cfg.riskPct} %`, at: new Date(now).toISOString(), signaux: [], trades: [], erreurs: [],
+    timeframe: cfg.tf, risque: `${cfg.robotRiskPct} %`, at: new Date(now).toISOString(), signaux: [], trades: [], erreurs: [],
   };
   if (!force && !inAnalysisWindow(cfg.tf, now)) return { ...report, robot: 'en attente de la prochaine clôture de bougie' };
   const { cap, sess } = await connect(env, cfg);
   const sw = await switches(cap);
-  if (!cfg.robot1h) sw.robot = false; // robot 1h désactivé : seule la stratégie 55/20 peut trader
+  if (!cfg.robot1h) sw.robot = false; // ROBOT_1H_ENABLED=false : seule la stratégie 55/20 peut trader
   const do5520 = sw.strat5520 && (force || in5520Window(now));
   report.strategie5520 = sw.strat5520 ? (do5520 ? {} : 'en marche : vérifiée à la minute 2 de chaque heure') : 'arrêtée';
   // Robot arrêté par le bouton de l'application : rien n'est analysé ni tradé.
-  const off = cfg.robot1h ? 'arrêté (bouton de l\'application)' : 'désactivé (stratégie 55/20 seule)';
+  const off = cfg.robot1h ? 'arrêté (bouton de l\'application)' : 'désactivé (ROBOT_1H_ENABLED=false)';
   if (!sw.robot && !do5520) return { ...report, robot: off, ordres: sw.strat5520 ? report.ordres : 'aucun' };
   report.robot = sw.robot ? 'en marche' : off;
   const { j: accs } = await cap.req('GET', '/accounts');
@@ -320,8 +320,8 @@ export async function run(env = process.env, { force = false, now = Date.now() }
 
   // 1. Signaux sur bougies closes
   // Un marché à la fois, espacés de 150 ms : sous la limite de Capital.com (429 sinon).
-  // Stratégie 55/20 en marche : l'or lui est réservé, le robot 1h ne le trade plus.
-  const markets = sw.strat5520 ? cfg.markets.filter((m) => m.id !== 'XAUUSD') : cfg.markets;
+  // L'or n'est pas tradé par le robot quand une position y est déjà ouverte (55/20 ou autre) : voir openEpics.
+  const markets = cfg.markets;
   const signals = (await pool(markets, 1, async (m) => {
     const epic = EPICS[m.id];
     await sleep(150);
@@ -351,7 +351,7 @@ export async function run(env = process.env, { force = false, now = Date.now() }
       const conv = await conversion(cap, md.instrument?.currency, currency);
       const stopDistance = Math.abs(sig.plan.entry - sig.plan.stop);
       const sz = positionSize({
-        balance, riskPct: cfg.riskPct, stopDistance, lotSize: md.instrument?.lotSize || 1, quoteToAccount: conv,
+        balance, riskPct: cfg.robotRiskPct, stopDistance, lotSize: md.instrument?.lotSize || 1, quoteToAccount: conv,
         step: rules.minSizeIncrement?.value, min: rules.minDealSize?.value, max: rules.maxDealSize?.value,
       });
       if (!sz.size) { t.statut = `ignoré : ${sz.reason}`; continue; }
@@ -373,7 +373,7 @@ export async function run(env = process.env, { force = false, now = Date.now() }
         t.confirmations.push({ objectif: label, statut: c.dealStatus, niveau: c.level, raison: c.reason });
       }
       t.statut = t.confirmations.every((c) => c.statut === 'ACCEPTED') ? 'exécuté' : 'rejeté en partie (voir confirmations)';
-      await telegram(env, `Robot 1h — ${m.label} : ${t.sens} ${t.statut}. Entrée ≈ ${t.confirmations[0]?.niveau ?? sig.plan.entry}, stop ${sig.plan.stop.toPrecision(6)}, objectifs ${sig.plan.tp1.toPrecision(6)} / ${sig.plan.tp2.toPrecision(6)}, risque ${t.risque_compte} ${currency}.`);
+      await telegram(env, `Robot or 1h — ${m.label} : ${t.sens} ${t.statut}. Entrée ≈ ${t.confirmations[0]?.niveau ?? sig.plan.entry}, stop ${sig.plan.stop.toPrecision(6)}, objectifs ${sig.plan.tp1.toPrecision(6)} / ${sig.plan.tp2.toPrecision(6)}, risque ${t.risque_compte} ${currency}.`);
       openEpics.add(epic);
     } catch (e) {
       t.statut = `erreur : ${e.message}`;

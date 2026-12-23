@@ -232,9 +232,14 @@ test('trading auto : configuration sûre par défaut', async () => {
   assert.equal(c.live, false);
   assert.equal(c.enabled, false);
   assert.equal(c.riskPct, 1);
-  assert.equal(c.markets.length, 21);
+  // robot : or uniquement, 1h, 0,5 % de risque par trade
+  assert.deepEqual(c.markets.map((m) => m.id), ['XAUUSD']);
+  assert.equal(c.tf, '1h');
+  assert.equal(c.robotRiskPct, 0.5);
+  assert.equal(c.robot1h, true);
+  assert.equal(readConfig({ ROBOT_1H_ENABLED: 'false' }).robot1h, false);
   assert.equal(readConfig({ RISK_PERCENT: '40' }).riskPct, 5);
-  assert.deepEqual(readConfig({ TRADE_MARKETS: 'eurusd, XAUUSD' }).markets.map((m) => m.id), ['EURUSD', 'XAUUSD']);
+  assert.equal(readConfig({ ROBOT_RISK_PERCENT: '0,8' }).robotRiskPct, 0.8);
 });
 
 test('fournisseurs : Groq puis Gemini en secours', async () => {

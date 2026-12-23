@@ -1078,6 +1078,7 @@ function init() {
   $('asTf').addEventListener('change', () => save('asTf', $('asTf').value));
   $('rbKey').value = store('robotKey', '');
   $('rbKeySave').addEventListener('click', () => { save('robotKey', $('rbKey').value.trim()); loadRobot(); });
+  $('rbToggle').addEventListener('click', toggleRobot);
   $('rbS5520Toggle').addEventListener('click', toggle5520);
   $('rbCheck').addEventListener('click', checkRobot);
   $('rbTg').addEventListener('click', async () => {
@@ -1115,19 +1116,25 @@ async function robotApi(method, body) {
 }
 
 function renderRobot(st, err) {
-  const state = $('rbState');
+  const state = $('rbState'); const btn = $('rbToggle');
   $('rbKeyCard').hidden = !!st && !err;
   if (err || !st) {
     state.className = `robot-state${err ? ' error' : ''}`; state.textContent = err ? `⚠ ${err}` : 'État inconnu';
+    btn.disabled = true; btn.className = 'btn robot-toggle'; btn.textContent = '…';
     $('rbKeyCard').hidden = false;
     return;
   }
   state.className = `robot-state ${st.actif ? 'on' : 'off'}`;
-  state.textContent = st.actif ? '● Robot 1h EN MARCHE' : st.robot1h === false ? '○ Robot 1h DÉSACTIVÉ' : '○ Robot 1h ARRÊTÉ';
+  state.textContent = st.actif ? '● Robot or 1h EN MARCHE' : st.robot1h === false ? '○ Robot or 1h DÉSACTIVÉ' : '○ Robot or 1h ARRÊTÉ';
+  btn.hidden = st.robot1h === false;
+  btn.disabled = false;
+  btn.className = `btn robot-toggle ${st.actif ? 'stop' : 'start'}`;
+  btn.textContent = st.actif ? 'Arrêter le robot or 1h' : 'Démarrer le robot or 1h';
+  btn.dataset.next = st.actif ? 'off' : 'on';
   $('rbInfo').innerHTML = st.robot1h === false
-    ? `Compte <strong>${esc(st.mode)}</strong> · Le robot 1h ne passe plus d'ordres : il perdait après frais dans le backtest de 2 ans (−61 %). Seule la stratégie 55/20 sur l'or trade. Réactivation possible avec <code>ROBOT_1H_ENABLED=true</code> dans Vercel (déconseillé).`
+    ? `Compte <strong>${esc(st.mode)}</strong> · Robot or 1h désactivé par <code>ROBOT_1H_ENABLED=false</code> dans Vercel.`
     : `Compte <strong>${esc(st.mode)}</strong> · ${st.ordres ? 'ordres autorisés' : '<span class="down">ordres bloqués par AUTOTRADE_ENABLED (simulation)</span>'}
-    · risque ${num(st.risque, 1)} % par signal · ${st.maxMarches} marchés max · signaux en ${esc(st.timeframe)} sur ${st.marches} marchés`;
+    · <strong>or uniquement</strong>, signaux forts en ${esc(st.timeframe)} sans seuil de conviction · risque ${num(st.risque, 1)} % par trade · stop et 2 objectifs du plan`;
   const s5 = st.strategie5520 || {};
   const sb = $('rbS5520Toggle');
   $('rbS5520State').className = `robot-state ${s5.actif ? 'on' : 'off'}`;
@@ -1160,6 +1167,16 @@ async function loadRobot() {
   try { renderRobot(await robotApi('GET')); } catch (e) { renderRobot(null, e.message); }
 }
 
+async function toggleRobot() {
+  const on = $('rbToggle').dataset.next === 'on';
+  const msg = on
+    ? 'Démarrer le robot or 1h ? Il passera automatiquement des ordres sur l\'or à chaque nouveau signal « Achat fort » ou « Vente forte » en 1h, avec le stop et les 2 objectifs du plan.'
+    : 'Arrêter le robot or 1h ? Aucun nouvel ordre ne sera passé ; les positions ouvertes gardent leur stop et leurs objectifs.';
+  if (!confirm(msg)) return;
+  $('rbToggle').disabled = true; $('rbToggle').textContent = on ? 'Démarrage…' : 'Arrêt…';
+  try { renderRobot(await robotApi('POST', { actif: on })); } catch (e) { renderRobot(null, e.message); }
+}
+
 // Vérification : passage complet en simulation (aucun ordre), résultat lisible.
 async function checkRobot() {
   const key = store('robotKey', '');
@@ -1177,7 +1194,7 @@ async function checkRobot() {
       (() => {
         const sig = j.signaux || [];
         const strong = sig.filter((x) => Math.abs(x.score) >= 55);
-        return `Robot 1h : <b>${esc(j.robot)}</b>${sig.length ? ` · ${sig.length} marchés analysés · ${strong.length ? `${strong.length} en signal fort (${strong.map((x) => `${esc(x.marche)} ${esc(x.note)}`).join(', ')}), dont ${sig.filter((x) => x.nouveau).length} nouveau(x) à exécuter` : 'aucun signal fort en ce moment'}` : ''}`;
+        return `Robot or 1h : <b>${esc(j.robot)}</b>${sig.length ? ` · ${sig.length} marchés analysés · ${strong.length ? `${strong.length} en signal fort (${strong.map((x) => `${esc(x.marche)} ${esc(x.note)}`).join(', ')}), dont ${sig.filter((x) => x.nouveau).length} nouveau(x) à exécuter` : 'aucun signal fort en ce moment'}` : ''}`;
       })(),
       typeof s5 === 'string' ? `Stratégie 55/20 : <b>${esc(s5)}</b>`
         : s5?.erreur ? `<span class="down">Stratégie 55/20 : erreur ${esc(s5.erreur)}</span>`

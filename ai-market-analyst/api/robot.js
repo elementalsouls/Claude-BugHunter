@@ -53,7 +53,7 @@ export default async function handler(req, res) {
       telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
       mode: cfg.live ? 'RÉEL' : 'démo',
       ordres: cfg.enabled, // AUTOTRADE_ENABLED : interrupteur général côté Vercel
-      risque: cfg.riskPct,
+      risque: cfg.robotRiskPct,
       maxMarches: cfg.maxOpen,
       timeframe: cfg.tf,
       marches: cfg.markets.length,
