@@ -208,3 +208,34 @@ test('journal Supabase : chaque ordre est enregistré pour la notification Claud
   const r2 = await withFetch(async (url, opt) => (new URL(url).host === 'projet.supabase.co' ? Promise.reject(new Error('réseau')) : g.fetchImpl(url, opt)), () => run(SB, { now: NOW }));
   assert.equal(r2.strategie5520.statut, 'position ouverte');
 });
+
+test('bouton « Envoyer un message test » : Telegram + ligne de test Supabase, sans ordre', async () => {
+  const { default: robotHandler } = await import('../api/robot.js');
+  const calls = [];
+  const fetchImpl = async (url, opt = {}) => {
+    const u = new URL(url); calls.push({ host: u.host, path: u.pathname, body: opt.body ? JSON.parse(opt.body) : undefined, headers: opt.headers });
+    if (u.host === 'api.telegram.org') return new Response('{"ok":true}', { status: 200 });
+    if (u.host === 'projet.supabase.co') return new Response('', { status: opt.headers.apikey === 'sb_secret_OK' ? 201 : 401 });
+    return new Response('{}', { status: 404 });
+  };
+  async function press(env) {
+    const old = { ...process.env };
+    Object.assign(process.env, ENV, { CRON_SECRET: 's', SUPABASE_URL: 'https://projet.supabase.co' }, env);
+    const res = { code: 0, body: null, setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    try { await withFetch(fetchImpl, () => robotHandler({ method: 'POST', headers: { 'x-robot-key': 's' }, body: { testTelegram: true } }, res)); } finally { process.env = old; }
+    return res;
+  }
+  const ok = await press({ SUPABASE_SECRET_KEY: 'sb_secret_OK' });
+  assert.equal(ok.code, 200);
+  assert.equal(ok.body.telegram_ok, true);
+  assert.equal(ok.body.notification_claude_ok, true);
+  const row = calls.find((c) => c.host === 'projet.supabase.co');
+  assert.equal(row.body.source, 'test');
+  assert.match(row.body.message, /TEST, aucun ordre/);
+  assert.ok(!calls.some((c) => c.path.includes('/positions') || c.path.includes('/session')));
+  const bad = await press({ SUPABASE_SECRET_KEY: 'sb_secret_FAUX' });
+  assert.equal(bad.code, 200);
+  assert.equal(bad.body.notification_claude_ok, false);
+  assert.match(bad.body.notification_claude, /refuse la clé/);
+  assert.ok(!JSON.stringify(bad.body).includes('sb_secret_FAUX'));
+});

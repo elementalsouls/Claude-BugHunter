@@ -142,17 +142,25 @@ export async function telegram(env, text) {
  * tâche planifiée Claude qui envoie la notification. Facultatif : SUPABASE_URL et SUPABASE_SECRET_KEY
  * dans Vercel. Ne bloque jamais un ordre ; la clé n'est jamais renvoyée.
  */
-export async function journal(env, text) {
+export async function journal(env, text, source) {
+  return (await journalSend(env, text, source)).ok;
+}
+
+/** Écriture dans le journal Supabase avec la raison d'un échec (sans jamais renvoyer la clé). */
+export async function journalSend(env, text, source) {
   const url = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const key = String(env.SUPABASE_SECRET_KEY || '').trim();
-  if (!url || !key) return false;
-  const source = /^Robot/.test(text) ? 'robot or 1h' : /^Or — Stratégie/.test(text) ? 'stratégie 55/20' : /^Plan analyste/.test(text) ? 'plan analyste IA' : 'autre';
+  if (!url || !key) return { ok: false, error: 'SUPABASE_URL ou SUPABASE_SECRET_KEY absent dans Vercel' };
+  source ||= /^Robot/.test(text) ? 'robot or 1h' : /^Or — Stratégie/.test(text) ? 'stratégie 55/20' : /^Plan analyste/.test(text) ? 'plan analyste IA' : 'autre';
   const headers = { apikey: key, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
   if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`; // ancienne clé service_role (JWT)
   try {
     const r = await fetch(`${url}/rest/v1/ama_robot_orders`, { method: 'POST', headers, body: JSON.stringify({ source, message: text }), signal: AbortSignal.timeout(5000) });
-    return r.ok;
-  } catch { return false; }
+    if (r.ok) return { ok: true };
+    if (r.status === 401 || r.status === 403) return { ok: false, error: `Supabase refuse la clé (${r.status}) : vérifiez SUPABASE_SECRET_KEY (clé secrète sb_secret_…)` };
+    if (r.status === 404) return { ok: false, error: 'Supabase : table ama_robot_orders introuvable, vérifiez SUPABASE_URL' };
+    return { ok: false, error: `Supabase : erreur ${r.status}` };
+  } catch (e) { return { ok: false, error: `Supabase injoignable : vérifiez SUPABASE_URL (${e.name === 'TimeoutError' ? 'délai dépassé' : 'adresse invalide ou réseau'})` }; }
 }
 
 /** Envoi Telegram avec la raison d'un échec (sans jamais renvoyer le jeton). */

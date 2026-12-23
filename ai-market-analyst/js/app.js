@@ -1085,7 +1085,12 @@ function init() {
   $('rbTg').addEventListener('click', async () => {
     const out = $('rbTgOut');
     $('rbTg').disabled = true; out.textContent = 'Envoi…';
-    try { await robotApi('POST', { testTelegram: true }); out.innerHTML = '<span class="up">✅ Message envoyé : regardez votre conversation Telegram avec le bot.</span>'; }
+    try {
+      const r = await robotApi('POST', { testTelegram: true });
+      const line = (ok, okTxt, err) => `<div class="${ok ? 'up' : 'down'}">${ok ? '✅' : '⚠'} ${ok ? okTxt : esc(err)}</div>`;
+      out.innerHTML = line(r.telegram_ok, 'Telegram : message envoyé, regardez votre conversation avec le bot.', r.telegram)
+        + line(r.notification_claude_ok, 'Notification Claude : ligne de test enregistrée dans Supabase, elle arrivera à la prochaine vérification horaire (minute 45).', r.notification_claude);
+    }
     catch (e) { out.innerHTML = `<span class="down">⚠ ${esc(e.message)}</span>`; }
     finally { $('rbTg').disabled = false; }
   });
