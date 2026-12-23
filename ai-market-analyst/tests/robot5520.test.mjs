@@ -168,3 +168,16 @@ test('robot 55/20 : compte à stop garanti obligatoire → entrée avec stop gar
   assert.ok(f.calls.some((c) => c.host === 'api.telegram.org' && /\(garanti\)/.test(c.body.text)));
   assert.equal(find5520([{ market: { epic: 'GOLD' }, position: { dealId: 'D', direction: 'BUY', guaranteedStop: true } }]).guaranteedStop, true);
 });
+
+test('robot 55/20 : aucun achat tant qu\'une vente sur l\'or est ouverte, puis achat après sa fermeture', async () => {
+  const sell = [{ market: { epic: 'GOLD' }, position: { dealId: 'S1', direction: 'SELL', size: 1, level: 3600, stopLevel: 3700, profitLevel: 3500 } }];
+  const f = fakeCapital({ closes: BREAKOUT, positions: sell });
+  const r = await withFetch(f.fetchImpl, () => run(ENV, { now: NOW }));
+  assert.match(r.strategie5520.statut, /vente sur l'or ouverte/);
+  assert.ok(!f.calls.some((c) => c.m === 'POST' && c.path === '/positions'));
+  assert.ok(f.calls.some((c) => c.host === 'api.telegram.org' && /NON exécuté/.test(c.body.text)));
+  // la vente fermée : l'achat est passé au passage suivant
+  const g = fakeCapital({ closes: BREAKOUT });
+  const r2 = await withFetch(g.fetchImpl, () => run(ENV, { now: NOW + 3600e3 }));
+  assert.equal(r2.strategie5520.statut, 'position ouverte');
+});
