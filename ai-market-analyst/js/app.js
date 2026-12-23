@@ -974,7 +974,7 @@ function init() {
   for (const el of ['anTf', 'scTf', 'sgTf', 'btTf', 'alTf']) fillSelect($(el), tfOptions, '1h');
   $('btTf').value = '4h';
 
-  views.dashboard = () => renderDashboard();
+  views.dashboard = () => { renderDashboard(); loadDashRobot(); };
   views.analysis = () => loadAnalysis();
   views.scanner = () => runScanner();
   views.signals = () => { renderSignalHistory(); runSignals(); };
@@ -986,7 +986,8 @@ function init() {
   views.robot = () => loadRobot();
 
   $('dashTf').addEventListener('change', () => renderDashboard());
-  $('dashRefresh').addEventListener('click', () => renderDashboard(true));
+  $('dashRefresh').addEventListener('click', () => { renderDashboard(true); loadDashRobot(); });
+  $('dbRobotToggle').addEventListener('click', toggleRobot);
 
   $('anMarket').addEventListener('change', () => loadAnalysis());
   $('anTf').addEventListener('change', () => loadAnalysis());
@@ -1115,7 +1116,35 @@ async function robotApi(method, body) {
   return j;
 }
 
+// Bouton du robot or 1h sur le Tableau de bord (même interrupteur que l'onglet Robot).
+function renderDashRobot(st, err) {
+  const state = $('dbRobotState'); const btn = $('dbRobotToggle'); const info = $('dbRobotInfo');
+  if (err || !st) {
+    state.className = 'robot-state'; state.textContent = 'Robot or 1h : état inconnu';
+    info.innerHTML = err ? esc(err) : '';
+    btn.hidden = false; btn.disabled = true; btn.className = 'btn robot-toggle'; btn.textContent = '…';
+    return;
+  }
+  state.className = `robot-state ${st.actif ? 'on' : 'off'}`;
+  state.textContent = st.actif ? '● Robot or 1h EN MARCHE' : st.robot1h === false ? '○ Robot or 1h DÉSACTIVÉ' : '○ Robot or 1h ARRÊTÉ';
+  info.innerHTML = `Compte <strong>${esc(st.mode)}</strong> · or uniquement · risque ${num(st.risque, 1)} % par trade · stratégie 55/20 ${st.strategie5520?.actif ? 'en marche' : 'arrêtée'}`;
+  btn.hidden = st.robot1h === false;
+  btn.disabled = false;
+  btn.className = `btn robot-toggle ${st.actif ? 'stop' : 'start'}`;
+  btn.textContent = st.actif ? 'Arrêter le robot' : 'Démarrer le robot';
+  btn.dataset.next = st.actif ? 'off' : 'on';
+}
+
+async function loadDashRobot() {
+  if (!store('robotKey', '')) {
+    renderDashRobot(null, 'Pour piloter le robot ici, saisissez d\'abord la clé du robot dans l\'onglet Robot.');
+    return;
+  }
+  try { renderRobot(await robotApi('GET')); } catch (e) { renderRobot(null, e.message); }
+}
+
 function renderRobot(st, err) {
+  renderDashRobot(st, err);
   const state = $('rbState'); const btn = $('rbToggle');
   $('rbKeyCard').hidden = !!st && !err;
   if (err || !st) {
@@ -1167,13 +1196,14 @@ async function loadRobot() {
   try { renderRobot(await robotApi('GET')); } catch (e) { renderRobot(null, e.message); }
 }
 
-async function toggleRobot() {
-  const on = $('rbToggle').dataset.next === 'on';
+async function toggleRobot(ev) {
+  const src = ev?.currentTarget || $('rbToggle');
+  const on = src.dataset.next === 'on';
   const msg = on
     ? 'Démarrer le robot or 1h ? Il passera automatiquement des ordres sur l\'or à chaque nouveau signal « Achat fort » ou « Vente forte » en 1h, avec le stop et les 2 objectifs du plan.'
     : 'Arrêter le robot or 1h ? Aucun nouvel ordre ne sera passé ; les positions ouvertes gardent leur stop et leurs objectifs.';
   if (!confirm(msg)) return;
-  $('rbToggle').disabled = true; $('rbToggle').textContent = on ? 'Démarrage…' : 'Arrêt…';
+  for (const b of [$('rbToggle'), $('dbRobotToggle')]) { b.disabled = true; b.textContent = on ? 'Démarrage…' : 'Arrêt…'; }
   try { renderRobot(await robotApi('POST', { actif: on })); } catch (e) { renderRobot(null, e.message); }
 }
 

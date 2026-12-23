@@ -170,3 +170,6 @@ img, canvas, svg { max-width: 100%; }
 .robot-toggle { font-size: 18px; font-weight: 700; padding: 14px 28px; border-radius: 999px; min-width: 240px; }
 .robot-toggle.start { background: var(--buy); border-color: var(--buy); color: #fff; }
 .robot-toggle.stop { background: var(--sell); border-color: var(--sell); color: #fff; }
+.dash-robot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.dash-robot .robot-state { font-size: 17px; }
+.dash-robot .robot-toggle { font-size: 16px; padding: 10px 22px; min-width: 0; }
