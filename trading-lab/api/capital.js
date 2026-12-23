@@ -4,6 +4,8 @@
 //   ?action=search&q=…       recherche libre de marchés Capital.com
 //   ?action=perps            liste des perps Hyperliquid (principal + HIP-3)
 //   ?action=journal&days=30  journal de performance (transactions réalisées)
+//   ?action=activity&hours=1 ordres réellement passés sur le compte (ouvertures, clôtures),
+//                            avec positions ouvertes et solde : utilisé pour les notifications
 
 import { checkAuth, loadConfig, tradingMode, maxAmount } from '../lib/server.js';
 import { CapitalClient, capitalConfigured, capitalEnv } from '../lib/capital.js';
@@ -23,9 +25,25 @@ export default async function handler(req, res) {
       res.status(200).json({ perps: await hlAllPerps() });
       return;
     }
-    if (action === 'markets' || action === 'search' || action === 'journal') {
+    if (action === 'markets' || action === 'search' || action === 'journal' || action === 'activity') {
       if (!capitalConfigured()) throw new Error('Capital.com non configuré : définis CAPITAL_API_KEY, CAPITAL_IDENTIFIER et CAPITAL_PASSWORD sur Vercel.');
       const c = new CapitalClient();
+      if (action === 'activity') {
+        const hours = Math.min(24, Math.max(0.25, +req.query.hours || 1));
+        const to = Date.now();
+        const [acts, positions, accounts] = await Promise.all([
+          c.activity(to - hours * 3600e3, to),
+          c.positions().catch(() => []),
+          c.accounts().catch(() => []),
+        ]);
+        const acc = accounts.find((a) => a.preferred) || accounts[0] || null;
+        res.status(200).json({
+          env: capitalEnv(), hours, from: new Date(to - hours * 3600e3).toISOString(), to: new Date(to).toISOString(),
+          opened: acts.filter((a) => a.opened), closed: acts.filter((a) => a.closed),
+          activities: acts.slice(0, 200), positions, account: acc,
+        });
+        return;
+      }
       if (action === 'journal') {
         const days = Math.min(90, Math.max(1, Math.floor(+req.query.days || 30)));
         const to = Date.now();

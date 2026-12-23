@@ -396,3 +396,14 @@ test('runCopy : historique d\'un leader en 429 → ses positions restent copiée
   assert.match(r.diag.leaderErrors[0].error, /historique illisible/);
   assert.ok(!log.some((l) => l[0] === 'close'));
 });
+
+test('Capital.com : journal d\'activité normalisé (ouvertures et clôtures)', async () => {
+  const { normalizeActivity } = await import('../lib/capital.js');
+  const o = normalizeActivity({ dateUTC: '2026-12-23T10:00:00', epic: 'BTCUSD', dealId: 'D1', source: 'USER', type: 'POSITION', status: 'ACCEPTED',
+    details: { marketName: 'Bitcoin', direction: 'BUY', size: 0.01, level: 95000, stopLevel: 93000, profitLevel: 99000, currency: 'USD', actions: [{ actionType: 'POSITION_OPENED' }] } });
+  assert.equal(o.time, Date.UTC(2026, 11, 23, 10));
+  assert.ok(o.opened && !o.closed);
+  assert.deepEqual([o.dir, o.size, o.level, o.stopLevel, o.profitLevel], ['BUY', 0.01, 95000, 93000, 99000]);
+  const c = normalizeActivity({ dateUTC: '2026-12-23T11:00:00', epic: 'BTCUSD', details: { actions: [{ actionType: 'POSITION_CLOSED' }] } });
+  assert.ok(c.closed && !c.opened);
+});
