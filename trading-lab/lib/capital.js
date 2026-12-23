@@ -147,6 +147,16 @@ export class CapitalClient {
     return out.map(normalizeTransaction).filter((t) => t.time);
   }
 
+  /**
+   * Journal d'activité (ordres ouverts, modifiés, fermés) sur une période d'au plus 24 h,
+   * avec le détail de chaque opération (taille, prix, stop, objectif).
+   */
+  async activity(fromMs, toMs) {
+    const iso = (t) => new Date(t).toISOString().slice(0, 19);
+    const j = await this.request('GET', `/history/activity?from=${iso(Math.max(fromMs, toMs - 864e5))}&to=${iso(toMs)}&detailed=true`);
+    return (j.activities || []).map(normalizeActivity).filter((a) => a.time);
+  }
+
   async confirm(dealReference, tries = 4) {
     for (let k = 0; k < tries; k++) {
       try {
@@ -239,4 +249,32 @@ export function roundSize(size, minSize) {
   const decimals = minSize > 0 ? Math.max(0, (String(minSize).split('.')[1] || '').length) : 4;
   const f = 10 ** decimals;
   return Math.floor(size * f) / f;
+}
+
+/** Une ligne du journal d'activité Capital.com, ramenée à l'essentiel. */
+export function normalizeActivity(a = {}) {
+  const d = a.details || {};
+  const actions = (d.actions || []).map((x) => x.actionType).filter(Boolean);
+  const num = (v) => (v === undefined || v === null || v === '' ? null : +v);
+  return {
+    time: Date.parse(a.dateUTC ? `${a.dateUTC}Z` : a.date || '') || 0,
+    epic: a.epic || d.epic || '',
+    name: d.marketName || '',
+    dealId: a.dealId || '',
+    source: a.source || '',
+    type: a.type || '',
+    status: a.status || '',
+    actions,
+    opened: actions.includes('POSITION_OPENED') || (a.type === 'POSITION' && !actions.length && /OPEN/i.test(a.source || '')),
+    closed: actions.some((x) => /POSITION_(CLOSED|PARTIALLY_CLOSED|DELETED)/.test(x)),
+    dir: d.direction || '',
+    size: num(d.size),
+    level: num(d.level),
+    stopLevel: num(d.stopLevel),
+    stopDistance: num(d.stopDistance),
+    trailing: !!d.trailingStop,
+    guaranteed: !!d.guaranteedStop,
+    profitLevel: num(d.profitLevel),
+    currency: d.currency || '',
+  };
 }
