@@ -133,7 +133,26 @@ export async function setRobot(cap, on, name = ROBOT_SWITCH) {
 
 /** Message Telegram (facultatif : TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID dans Vercel). */
 export async function telegram(env, text) {
-  return (await telegramSend(env, text)).ok;
+  const [t] = await Promise.all([telegramSend(env, text), journal(env, text)]);
+  return t.ok;
+}
+
+/**
+ * Journal des ordres dans une table Supabase privée (ama_robot_orders), lue chaque heure par une
+ * tâche planifiée Claude qui envoie la notification. Facultatif : SUPABASE_URL et SUPABASE_SECRET_KEY
+ * dans Vercel. Ne bloque jamais un ordre ; la clé n'est jamais renvoyée.
+ */
+export async function journal(env, text) {
+  const url = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const key = String(env.SUPABASE_SECRET_KEY || '').trim();
+  if (!url || !key) return false;
+  const source = /^Robot/.test(text) ? 'robot or 1h' : /^Or — Stratégie/.test(text) ? 'stratégie 55/20' : /^Plan analyste/.test(text) ? 'plan analyste IA' : 'autre';
+  const headers = { apikey: key, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
+  if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`; // ancienne clé service_role (JWT)
+  try {
+    const r = await fetch(`${url}/rest/v1/ama_robot_orders`, { method: 'POST', headers, body: JSON.stringify({ source, message: text }), signal: AbortSignal.timeout(5000) });
+    return r.ok;
+  } catch { return false; }
 }
 
 /** Envoi Telegram avec la raison d'un échec (sans jamais renvoyer le jeton). */
@@ -393,7 +412,7 @@ export default async function handler(req, res) {
   try {
     // ?force=1&dry=1 : vérification depuis l'application — passage complet, sans ordre ni message.
     const dry = req.query?.dry === '1';
-    const env = dry ? { ...process.env, AUTOTRADE_ENABLED: 'false', TELEGRAM_BOT_TOKEN: '' } : process.env;
+    const env = dry ? { ...process.env, AUTOTRADE_ENABLED: 'false', TELEGRAM_BOT_TOKEN: '', SUPABASE_SECRET_KEY: '' } : process.env;
     const t0 = Date.now();
     const report = await run(env, { force: req.query?.force === '1' });
     report.duree_ms = Date.now() - t0;

@@ -184,3 +184,27 @@ test('robot 55/20 : aucun achat tant qu\'une vente sur l\'or est ouverte, puis a
   const r2 = await withFetch(g.fetchImpl, () => run(ENV, { now: NOW + 3600e3 }));
   assert.equal(r2.strategie5520.statut, 'position ouverte');
 });
+
+test('journal Supabase : chaque ordre est enregistré pour la notification Claude (clé jamais exposée)', async () => {
+  const f = fakeCapital({ closes: BREAKOUT });
+  const SB = { ...ENV, SUPABASE_URL: 'https://projet.supabase.co/', SUPABASE_SECRET_KEY: 'sb_secret_XYZ' };
+  const rows = [];
+  const fetchImpl = async (url, opt = {}) => {
+    const u = new URL(url);
+    if (u.host === 'projet.supabase.co') { rows.push({ path: u.pathname, headers: opt.headers, body: JSON.parse(opt.body) }); return new Response('', { status: 201 }); }
+    return f.fetchImpl(url, opt);
+  };
+  const r = await withFetch(fetchImpl, () => run(SB, { now: NOW }));
+  assert.equal(r.strategie5520.statut, 'position ouverte');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].path, '/rest/v1/ama_robot_orders');
+  assert.equal(rows[0].body.source, 'stratégie 55/20');
+  assert.match(rows[0].body.message, /ENTRÉE ACHAT exécutée/);
+  assert.equal(rows[0].headers.apikey, 'sb_secret_XYZ');
+  assert.equal(rows[0].headers.Authorization, undefined);
+  assert.ok(!JSON.stringify(r).includes('sb_secret_XYZ'));
+  // Supabase injoignable : l'ordre passe quand même
+  const g = fakeCapital({ closes: BREAKOUT });
+  const r2 = await withFetch(async (url, opt) => (new URL(url).host === 'projet.supabase.co' ? Promise.reject(new Error('réseau')) : g.fetchImpl(url, opt)), () => run(SB, { now: NOW }));
+  assert.equal(r2.strategie5520.statut, 'position ouverte');
+});
