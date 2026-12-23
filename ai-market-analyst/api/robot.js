@@ -5,7 +5,7 @@
 // Protégé par l'en-tête  x-robot-key: <CRON_SECRET>  (saisi une fois dans l'application).
 
 import { timingSafeEqual } from 'node:crypto';
-import { readConfig, connect, setRobot, switches, find5520, STRATEGY_SWITCH, telegramSend } from './autotrade.js';
+import { readConfig, connect, setRobot, switches, find5520, STRATEGY_SWITCH, telegramSend, journalSend } from './autotrade.js';
 
 export function sameSecret(a, b) {
   const x = Buffer.from(String(a || ''));
@@ -25,8 +25,10 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
     if (b.testTelegram === true) {
-      const r = await telegramSend(process.env, `✅ AI Market Analyst : les messages du robot arrivent bien (compte ${cfg.live ? 'RÉEL' : 'démo'}). Vous serez prévenu à chaque ordre du robot 1h, de la stratégie 55/20 et du bouton « Suivre le plan analyste IA ».`);
-      return res.status(r.ok ? 200 : 502).json(r.ok ? { telegram: 'message envoyé' } : { error: r.error });
+      const msg = `✅ AI Market Analyst : TEST, aucun ordre passé (compte ${cfg.live ? 'RÉEL' : 'démo'}). Les messages du robot arrivent bien : vous serez prévenu à chaque ordre du robot or 1h, de la stratégie 55/20 et du bouton « Suivre le plan analyste IA ».`;
+      const [t, j] = await Promise.all([telegramSend(process.env, msg), journalSend(process.env, msg, 'test')]);
+      const out = { telegram: t.ok ? 'message envoyé' : t.error, notification_claude: j.ok ? 'ligne de test enregistrée dans Supabase' : j.error, telegram_ok: t.ok, notification_claude_ok: j.ok };
+      return res.status(t.ok || j.ok ? 200 : 502).json(t.ok || j.ok ? out : { ...out, error: `${t.error} · ${j.error}` });
     }
   }
   try {
