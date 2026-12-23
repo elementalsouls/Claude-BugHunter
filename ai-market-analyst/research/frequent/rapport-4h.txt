@@ -1,0 +1,22 @@
+=== Robot en 4h — 21 marchés, 2025-01-07 → 2026-12-22 ===
+Risque 1 % par trade, 5 marchés ouverts au plus, spread déduit, financement overnight NON déduit.
+
+-- Signaux forts (≥ 55) --
+Période 1  trades  344 (1.0/jour) · réussite 47 % · espérance +0.15 R (hasard -0.14 R) · PF 1.27 · rendement +60.2 % · baisse max −13.5 %
+Période 2  trades  445 (1.2/jour) · réussite 38 % · espérance -0.02 R (hasard +0.01 R) · PF 0.97 · rendement -14.8 % · baisse max −43.4 %
+Total      trades  792 (1.1/jour) · réussite 42 % · espérance +0.05 R (hasard -0.07 R) · PF 1.09 · rendement +33.9 % · baisse max −43.4 %
+Verdict : NON RETENU
+
+-- Plus fréquent (≥ 40) --
+Période 1  trades  434 (1.3/jour) · réussite 41 % · espérance +0.00 R (hasard -0.05 R) · PF 1.01 · rendement -4.6 % · baisse max −35.4 %
+Période 2  trades  490 (1.3/jour) · réussite 42 % · espérance +0.04 R (hasard -0.00 R) · PF 1.06 · rendement +10.7 % · baisse max −34.8 %
+Total      trades  921 (1.3/jour) · réussite 41 % · espérance +0.01 R (hasard -0.02 R) · PF 1.02 · rendement -1.1 % · baisse max −52.0 %
+Verdict : NON RETENU
+
+=== Stratégie 55/20 sur l'or (achat seul, 100 % du capital, financement CFD déduit) — 2024-10-11 → 2026-12-22 ===
+Période 1  4h : +8.8 % (16 trades, 14/an, réussite 44 %, baisse max −19.5 %) · journalier : +30.9 % (3 trades, baisse max −12.8 %) · or acheté et gardé (sans frais CFD) : +60.6 % (baisse max −10.0 %)
+Période 2  4h : -10.8 % (11 trades, 10/an, réussite 27 %, baisse max −28.4 %) · journalier : +7.6 % (2 trades, baisse max −17.3 %) · or acheté et gardé (sans frais CFD) : -14.5 % (baisse max −36.5 %)
+Total      4h : -3.0 % (26 trades, 12/an, réussite 35 %, baisse max −28.4 %) · journalier : +41.6 % (4 trades, baisse max −18.3 %) · or acheté et gardé (sans frais CFD) : +37.4 % (baisse max −36.5 %)
+
+=== 55/20 en 4h sur les 21 marchés (achat seul) — total ===
+XAU/USD -3 % (garder +45 %) · BTC/USDT -4 % (garder -54 %) · EUR/USD -4 % (garder -1 %) · USD/CAD -4 % (garder +6 %) · EUR/JPY -7 % (garder +5 %) · GBP/USD -8 % (garder +1 %) · EUR/GBP -9 % (garder -2 %) · GBP/JPY -11 % (garder +8 %) · NZD/USD -12 % (garder -11 %) · USD/JPY -12 % (garder +7 %) · USD/CHF -14 % (garder -4 %) · AUD/USD -18 % (garder -1 %) · SOL/USDT -18 % (garder -75 %) · LINK/USDT -19 % (garder -74 %) · BNB/USDT -20 % (garder -37 %) · ETH/USDT -23 % (garder -62 %) · DOGE/USDT -40 % (garder -88 %) · ADA/USDT -50 % (garder -89 %) · XRP/USDT -52 % (garder -68 %) · AVAX/USDT -56 % (garder -89 %) · DOT/USDT -66 % (garder -94 %)

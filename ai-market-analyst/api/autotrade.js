@@ -18,6 +18,8 @@
 //  CAPITAL_ENV=demo|live, CAPITAL_ACCOUNT_ID (facultatif), CRON_SECRET
 //  AUTOTRADE_ENABLED=true, RISK_PERCENT (1), MAX_OPEN_MARKETS (5), TRADE_TIMEFRAME (1h),
 //  TRADE_MARKETS (liste séparée par des virgules, défaut : tous)
+//  ROBOT_1H_ENABLED : le robot 1h est DÉSACTIVÉ par défaut depuis décembre 2026 (perdant après frais
+//    dans le backtest de 2 ans, voir research/frequent/) ; « true » seulement pour le réactiver.
 //
 // Stratégie 55/20 sur l'or (journalier, achat uniquement), indépendante du robot 1h :
 //  - interrupteur séparé dans l'application (liste de suivi STRATEGY_SWITCH sur Capital.com) ;
@@ -49,6 +51,7 @@ export function readConfig(env = process.env) {
     markets: MARKETS.filter((m) => EPICS[m.id] && (!wanted.length || wanted.includes(m.id))),
     accountId: env.CAPITAL_ACCOUNT_ID || '',
     exposure5520: Math.min(Math.max(num(env.STRAT5520_EXPOSURE) || 100, 1), 200),
+    robot1h: env.ROBOT_1H_ENABLED === 'true',
   };
 }
 
@@ -271,11 +274,13 @@ export async function run(env = process.env, { force = false, now = Date.now() }
   if (!force && !inAnalysisWindow(cfg.tf, now)) return { ...report, robot: 'en attente de la prochaine clôture de bougie' };
   const { cap, sess } = await connect(env, cfg);
   const sw = await switches(cap);
+  if (!cfg.robot1h) sw.robot = false; // robot 1h désactivé : seule la stratégie 55/20 peut trader
   const do5520 = sw.strat5520 && (force || in5520Window(now));
   report.strategie5520 = sw.strat5520 ? (do5520 ? {} : 'en marche : vérifiée à la minute 2 de chaque heure') : 'arrêtée';
   // Robot arrêté par le bouton de l'application : rien n'est analysé ni tradé.
-  if (!sw.robot && !do5520) return { ...report, robot: 'arrêté (bouton de l\'application)', ordres: sw.strat5520 ? report.ordres : 'aucun' };
-  report.robot = sw.robot ? 'en marche' : 'arrêté (bouton de l\'application)';
+  const off = cfg.robot1h ? 'arrêté (bouton de l\'application)' : 'désactivé (stratégie 55/20 seule)';
+  if (!sw.robot && !do5520) return { ...report, robot: off, ordres: sw.strat5520 ? report.ordres : 'aucun' };
+  report.robot = sw.robot ? 'en marche' : off;
   const { j: accs } = await cap.req('GET', '/accounts');
   const acc = (accs.accounts || []).find((a) => a.accountId === (cfg.accountId || sess.currentAccountId)) || accs.accounts?.[0];
   const balance = acc?.balance?.balance ?? sess.accountInfo?.balance;
