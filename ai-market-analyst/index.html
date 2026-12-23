@@ -276,7 +276,7 @@
         <h1>Robot de trading</h1>
         <div class="controls"><button id="rbRefresh" class="btn">Actualiser</button></div>
       </div>
-      <p class="muted small">Seule la <strong>stratégie 55/20 sur l'or</strong> passe des ordres automatiques (vérifiée chaque heure, 24 h/24, par cron-job.org). Le robot 1h (signaux « Achat fort » / « Vente forte » sur 21 marchés) est désactivé : il perdait après frais dans le backtest.</p>
+      <p class="muted small">Deux automatismes sur l'or, 24 h/24 via cron-job.org : le <strong>robot or 1h</strong> (chaque nouveau signal « Achat fort » ou « Vente forte » en 1h, sans seuil de conviction, avec le stop et les 2 objectifs du plan) et la <strong>stratégie 55/20</strong> (journalier, achat uniquement). Ils ne s'opposent jamais : aucun ordre du robot quand une position or est ouverte, aucun achat 55/20 quand une vente or est ouverte.</p>
       <div class="card" id="rbKeyCard">
         <h2>Clé du robot</h2>
         <p class="muted small">Saisissez une fois la valeur de <code>CRON_SECRET</code> (réglée dans Vercel). Elle reste uniquement sur cet appareil.</p>
@@ -284,6 +284,7 @@
       </div>
       <div class="card robot-card">
         <div id="rbState" class="robot-state">État inconnu</div>
+        <button id="rbToggle" class="btn robot-toggle" disabled>…</button>
         <div id="rbInfo" class="muted small"></div>
       </div>
       <div class="card robot-card">
@@ -300,7 +301,7 @@
       </div>
       <div class="card">
         <h2>Messages Telegram</h2>
-        <p class="muted small">Le robot vous écrit sur Telegram à chaque ordre : robot 1h, stratégie 55/20 (entrée, sortie) et « Suivre le plan analyste IA ». Réglage : variables <code>TELEGRAM_BOT_TOKEN</code> et <code>TELEGRAM_CHAT_ID</code> dans Vercel, puis redéploiement.</p>
+        <p class="muted small">Le robot vous écrit sur Telegram à chaque ordre : robot or 1h, stratégie 55/20 (entrée, sortie) et « Suivre le plan analyste IA ». Réglage : variables <code>TELEGRAM_BOT_TOKEN</code> et <code>TELEGRAM_CHAT_ID</code> dans Vercel, puis redéploiement.</p>
         <button id="rbTg" class="btn">Envoyer un message test</button>
         <div id="rbTgOut" class="small" style="margin-top:8px"></div>
         <p class="muted small">Indépendante du robot ci-dessus. Vérifiée une fois par heure par cron-job.org : achat de l'or quand la clôture journalière dépasse le plus haut des 55 jours précédents, vente de cette position quand elle passe sous le plus bas des 20 jours précédents. Jamais de vente à découvert. Position sans objectif, avec un stop de protection 3 % sous le plus bas 20 jours, remonté chaque jour. Test sur 20 ans : environ +3,9 %/an, pire baisse −20 % ; le passé ne garantit rien.</p>
