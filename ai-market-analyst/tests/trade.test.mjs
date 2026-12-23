@@ -5,7 +5,7 @@ import handler, { checkPlan } from '../api/trade.js';
 
 const PLAN = { market: 'EURUSD', tf: '1h', side: 'long', entry: 1.1000, stop: 1.0950, tp1: 1.1075, tp2: 1.1150 };
 
-function fake({ positions = [], status = 'TRADEABLE', bid = 1.1001, offer = 1.1002 } = {}) {
+function fake({ positions = [], status = 'TRADEABLE', bid = 1.1001, offer = 1.1002, gsl = false, minG } = {}) {
   const calls = [];
   globalThis.fetch = async (url, opt = {}) => {
     const u = new URL(url); const m = opt.method || 'GET'; const path = u.pathname.replace('/api/v1', '');
@@ -14,8 +14,11 @@ function fake({ positions = [], status = 'TRADEABLE', bid = 1.1001, offer = 1.10
     if (path === '/session' && m === 'POST') return json({ currentAccountId: 'A', currencyIsoCode: 'USD', accountInfo: { balance: 1000 } }, { cst: 'c', 'x-security-token': 't' });
     if (path === '/positions' && m === 'GET') return json({ positions });
     if (path === '/accounts') return json({ accounts: [{ accountId: 'A', currency: 'USD', balance: { balance: 1000 } }] });
-    if (path === '/markets/EURUSD') return json({ snapshot: { marketStatus: status, bid, offer, decimalPlacesFactor: 5 }, instrument: { currency: 'USD', lotSize: 1 }, dealingRules: { minSizeIncrement: { value: 1 }, minDealSize: { value: 100 } } });
-    if (path === '/positions' && m === 'POST') return json({ dealReference: 'r' });
+    if (path === '/markets/EURUSD') return json({ snapshot: { marketStatus: status, bid, offer, decimalPlacesFactor: 5 }, instrument: { currency: 'USD', lotSize: 1 }, dealingRules: { minSizeIncrement: { value: 1 }, minDealSize: { value: 100 }, ...(minG ? { minGuaranteedStopDistance: { unit: 'POINTS', value: minG } } : {}) } });
+    if (path === '/positions' && m === 'POST') {
+      if (gsl && !JSON.parse(opt.body).guaranteedStop) return new Response(JSON.stringify({ errorCode: 'error.vallidation.guaranteed-stop-loss.required' }), { status: 400 });
+      return json({ dealReference: 'r' });
+    }
     if (path.startsWith('/confirms/')) return json({ dealStatus: 'ACCEPTED', level: offer });
     return new Response('{}', { status: 404 });
   };
@@ -73,4 +76,21 @@ test('ordre refusé : clé invalide, position déjà ouverte, marché fermé, pl
   assert.ok(!calls.some((c) => c.m === 'POST' && c.path === '/positions'));
   fake();
   assert.equal((await call({ ...PLAN, market: 'NOPE' })).code, 400);
+});
+
+test('ordre : compte à stop garanti obligatoire → ordres renvoyés avec stop garanti', async () => {
+  const calls = fake({ gsl: true });
+  const r = await call(PLAN);
+  assert.equal(r.code, 200);
+  assert.equal(r.body.statut, 'exécuté');
+  const posts = calls.filter((c) => c.m === 'POST' && c.path === '/positions').map((c) => c.body.guaranteedStop);
+  assert.deepEqual(posts, [false, true, true]); // un seul essai refusé, puis les deux demi-positions garanties
+});
+
+test('ordre : stop garanti obligatoire mais stop trop proche → refus clair, aucun ordre', async () => {
+  const calls = fake({ gsl: true, minG: 0.01 });
+  const r = await call(PLAN);
+  assert.equal(r.code, 409);
+  assert.match(r.body.error, /stop garanti/);
+  assert.ok(!calls.some((c) => c.m === 'POST' && c.path === '/positions' && c.body.guaranteedStop));
 });

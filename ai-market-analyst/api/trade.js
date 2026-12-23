@@ -10,7 +10,7 @@
 
 import { readConfig, connect, conversion, telegram } from './autotrade.js';
 import { sameSecret } from './robot.js';
-import { EPICS, positionSize, minStopDistance } from '../js/autotrade.js';
+import { EPICS, positionSize, minStopDistance, openPosition } from '../js/autotrade.js';
 import { market } from '../js/data.js';
 
 const decimals = (step) => (String(step).split('.')[1] || '').length;
@@ -75,7 +75,7 @@ export default async function handler(req, res) {
 
     const dec = md.snapshot.decimalPlacesFactor ?? 5;
     const r = (x) => +x.toFixed(dec);
-    const base = { epic, direction: plan.side === 'long' ? 'BUY' : 'SELL', guaranteedStop: false, stopLevel: r(plan.stop) };
+    const base = { epic, direction: plan.side === 'long' ? 'BUY' : 'SELL', stopLevel: r(plan.stop) };
     const half = floorTo(sz.size / 2, step);
     const orders = half > 0 && half >= (rules.minDealSize?.value || 0)
       ? [{ ...base, size: half, profitLevel: r(plan.tp1), label: 'TP1' }, { ...base, size: floorTo(sz.size - half, step), profitLevel: r(plan.tp2), label: 'TP2' }]
@@ -87,13 +87,19 @@ export default async function handler(req, res) {
     if (!cfg.enabled) return res.status(200).json({ ...out, statut: 'simulation : AUTOTRADE_ENABLED n\'est pas « true », aucun ordre envoyé' });
 
     out.confirmations = [];
+    let g = false;
     for (const { label, ...o } of orders) {
-      const { j: d } = await cap.req('POST', '/positions', o);
+      let d;
+      try { d = await openPosition(cap, o, { rules, price, guaranteed: g }); } catch (e) {
+        if (!out.confirmations.length) return res.status(409).json({ ...out, error: e.message });
+        out.confirmations.push({ objectif: label, statut: 'REJECTED', raison: e.message }); continue;
+      }
+      g = d.guaranteedStop;
       const { j: c } = await cap.req('GET', `/confirms/${d.dealReference}`);
-      out.confirmations.push({ objectif: label, statut: c.dealStatus, niveau: c.level, raison: c.reason });
+      out.confirmations.push({ objectif: label, statut: c.dealStatus, niveau: c.level, raison: c.reason, stop_garanti: g });
     }
     out.statut = out.confirmations.every((c) => c.statut === 'ACCEPTED') ? 'exécuté' : 'rejeté en partie (voir confirmations)';
-    await telegram(process.env, `Plan analyste IA — ${out.marche} ${out.tf || ''} : ${out.sens} ${out.statut}. Entrée ≈ ${out.confirmations[0]?.niveau ?? price}, stop ${r(plan.stop)}, objectifs ${r(plan.tp1)} / ${r(plan.tp2)}, risque ${out.risque_compte} ${currency} (compte ${out.mode}).`);
+    await telegram(process.env, `Plan analyste IA — ${out.marche} ${out.tf || ''} : ${out.sens} ${out.statut}. Entrée ≈ ${out.confirmations[0]?.niveau ?? price}, stop ${r(plan.stop)}, objectifs ${r(plan.tp1)} / ${r(plan.tp2)}${g ? ' (stop garanti)' : ''}, risque ${out.risque_compte} ${currency} (compte ${out.mode}).`);
     console.log(JSON.stringify({ trade_manuel: out.marche, sens: out.sens, statut: out.statut, at: new Date().toISOString() }));
     return res.status(200).json(out);
   } catch (e) {

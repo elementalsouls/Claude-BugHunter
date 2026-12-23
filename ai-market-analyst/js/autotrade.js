@@ -103,6 +103,35 @@ export function buildOrders({ epic, signal, size, step, min, priceDecimals = 5, 
 }
 
 /** Distance minimale (en prix) à partir des règles du marché Capital.com. */
+/** Distance minimale d'un stop garanti (règle « minGuaranteedStopDistance » du marché). */
+export function minGuaranteedDistance(rules, price) {
+  const r = rules?.minGuaranteedStopDistance;
+  if (!r) return 0;
+  return r.unit === 'PERCENTAGE' ? (price * r.value) / 100 : r.value;
+}
+
+export const GUARANTEED_REQUIRED = /guaranteed-stop-loss\.required/i;
+
+/**
+ * Ouvre une position. Certains comptes Capital.com imposent un stop garanti sur chaque position
+ * (erreur « error.validation.guaranteed-stop-loss.required ») : l'ordre est alors renvoyé avec
+ * guaranteedStop: true, après contrôle de la distance minimale du stop garanti.
+ * Renvoie la réponse de Capital.com (dealReference) et guaranteedStop utilisé.
+ * guaranteed: true envoie directement un stop garanti (ordre suivant d'une même série).
+ */
+export async function openPosition(cap, body, { rules, price, guaranteed = false } = {}) {
+  const send = async (g) => ({ ...(await cap.req('POST', '/positions', { ...body, guaranteedStop: g })).j, guaranteedStop: g });
+  if (!guaranteed) {
+    try { return await send(false); } catch (e) { if (!GUARANTEED_REQUIRED.test(e.message)) throw e; }
+  }
+  const minG = minGuaranteedDistance(rules, price);
+  const dist = body.stopDistance ?? Math.abs(price - body.stopLevel);
+  if (minG && dist < minG) {
+    throw new Error(`votre compte Capital.com impose un stop garanti, et ce stop est trop proche (${+dist.toFixed(5)} < minimum ${+minG.toFixed(5)})`);
+  }
+  return send(true);
+}
+
 export function minStopDistance(rules, price) {
   const r = rules?.minStopOrProfitDistance;
   if (!r) return 0;

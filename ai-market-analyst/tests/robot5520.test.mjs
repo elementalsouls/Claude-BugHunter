@@ -14,7 +14,7 @@ function prices(closes) {
   }) };
 }
 
-function fakeCapital({ closes, positions = [], watchlists = ['Strategie 5520'] }) {
+function fakeCapital({ closes, positions = [], watchlists = ['Strategie 5520'], gsl = false }) {
   const calls = [];
   const fetchImpl = async (url, opt = {}) => {
     const u = new URL(url); const m = opt.method || 'GET'; const path = u.pathname.replace('/api/v1', '');
@@ -33,6 +33,7 @@ function fakeCapital({ closes, positions = [], watchlists = ['Strategie 5520'] }
     if (path === '/positions' && m === 'GET') return json({ positions });
     if (path.startsWith('/prices/GOLD')) return json(prices(closes));
     if (path === '/markets/GOLD') return json({ snapshot: { marketStatus: 'TRADEABLE', bid: 3999.8, offer: 4000.2, decimalPlacesFactor: 2 }, instrument: { currency: 'USD', lotSize: 1 }, dealingRules: { minSizeIncrement: { value: 0.01 }, minDealSize: { value: 0.01 } } });
+    if (gsl && path === '/positions' && m === 'POST' && !JSON.parse(opt.body).guaranteedStop) return new Response(JSON.stringify({ errorCode: 'error.vallidation.guaranteed-stop-loss.required' }), { status: 400 });
     if (path.startsWith('/positions')) return json({ dealReference: 'ref' });
     if (path.startsWith('/confirms/')) return json({ dealStatus: 'ACCEPTED', level: 4000 });
     return new Response('{}', { status: 404 });
@@ -155,4 +156,15 @@ test('robot 1h désactivé par défaut : aucun marché analysé ni tradé, même
   const r2 = await withFetch(g.fetchImpl, () => run(ENV, { now: NOW }));
   assert.equal(r2.strategie5520.statut, 'position ouverte');
   assert.equal(r2.signaux.length, 0);
+});
+
+test('robot 55/20 : compte à stop garanti obligatoire → entrée avec stop garanti, stop remonté en garanti', async () => {
+  const f = fakeCapital({ closes: BREAKOUT, gsl: true });
+  const r = await withFetch(f.fetchImpl, () => run(ENV, { now: NOW }));
+  assert.equal(r.strategie5520.statut, 'position ouverte');
+  assert.equal(r.strategie5520.ordre.stop_garanti, true);
+  const posts = f.calls.filter((c) => c.m === 'POST' && c.path === '/positions');
+  assert.deepEqual(posts.map((c) => c.body.guaranteedStop), [false, true]);
+  assert.ok(f.calls.some((c) => c.host === 'api.telegram.org' && /\(garanti\)/.test(c.body.text)));
+  assert.equal(find5520([{ market: { epic: 'GOLD' }, position: { dealId: 'D', direction: 'BUY', guaranteedStop: true } }]).guaranteedStop, true);
 });
