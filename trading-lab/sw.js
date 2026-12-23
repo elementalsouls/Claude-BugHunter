@@ -1,7 +1,7 @@
 // Service worker : réseau d'abord (toujours la dernière version déployée),
 // cache seulement en secours hors connexion. Les appels /api et les API
 // externes ne sont jamais mis en cache.
-const CACHE = 'trading-lab-v15';
+const CACHE = 'trading-lab-v16';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {

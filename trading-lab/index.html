@@ -302,6 +302,15 @@
           <button type="button" id="cp-add-all" class="mini">Ajouter tous les portefeuilles suivis</button>
           <button type="button" id="cp-clear-leaders" class="mini">Vider la liste</button>
         </div>
+        <div id="cp-leader-mgr" class="leader-mgr">
+          <div class="leader-mgr-bar">
+            <label class="check"><input type="checkbox" id="cp-sel-all"> Tout sélectionner</label>
+            <button type="button" id="cp-sel-idle" class="mini" hidden>Sélectionner les inactifs</button>
+            <button type="button" id="cp-del-sel" class="mini danger" disabled>🗑 Supprimer la sélection</button>
+          </div>
+          <ul id="cp-leader-list" class="leader-list"></ul>
+          <label class="check"><input type="checkbox" id="cp-del-watch" checked> Retirer aussi de la Surveillance (sinon « Ajouter tous les portefeuilles suivis » peut les remettre)</label>
+        </div>
         <div id="cp-leader-picks" class="chips"></div>
         <div class="row2">
           <label>Accord minimum <input id="cp-minagree" type="number" value="1" min="1" max="20"></label>

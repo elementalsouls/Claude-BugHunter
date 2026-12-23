@@ -11,7 +11,7 @@ import {
 import { simulateCopy, copyScore, DEFAULT_COSTS } from './copysim.js';
 
 /** Affichée en bas de page : permet de vérifier que la dernière version est chargée. */
-const APP_VERSION = '2026-12-19 · limite de débit Hyperliquid respectée';
+const APP_VERSION = '2026-12-23 · suppression des leaders';
 
 // ================================================================= utilitaires
 
@@ -1172,6 +1172,7 @@ function renderCopyConfig() {
       setLeaders(list);
     });
   }
+  renderLeaderList(cur);
   $('#cp-add-all').textContent = `Ajouter tous les portefeuilles suivis (${picks.length})`;
   $('#cp-add-all').disabled = !picks.length;
   const raw = $('#cp-leaders').value.split(/[\s,;]+/).filter(Boolean);
@@ -1185,6 +1186,79 @@ function renderCopyConfig() {
     : `${n} leaders copiés en même temps. Sur chaque marché, ton compte suit la majorité des leaders positionnés`
       + (agree > 1 ? `, à condition qu'au moins ${agree} soient dans le même sens.` : '.')
       + ' En cas d\'égalité, rien n\'est ouvert et une position existante est conservée. Pense à relever « Positions max. ».');
+}
+
+// ------------------------------------------- suppression des leaders
+const leaderSel = new Set(); // adresses cochées (minuscules)
+let idleLeaders = new Set(store.get('idleLeaders', [])); // sans trade depuis 7 jours (dernier diagnostic)
+
+function renderLeaderList(cur) {
+  const keys = new Set(cur.map((a) => a.toLowerCase()));
+  for (const k of [...leaderSel]) if (!keys.has(k)) leaderSel.delete(k);
+  $('#cp-leader-list').innerHTML = cur.map((a) => {
+    const k = a.toLowerCase();
+    const name = leaderName(a);
+    return `<li class="${leaderSel.has(k) ? 'sel' : ''}">
+      <input type="checkbox" data-sel="${esc(a)}" ${leaderSel.has(k) ? 'checked' : ''} aria-label="Sélectionner ${esc(name)}">
+      <span class="ln"><b>${esc(name)}</b><small title="${esc(a)}">${esc(a.slice(0, 10))}…${esc(a.slice(-6))}</small></span>
+      ${idleLeaders.has(k) ? '<span class="idle">inactif 7 j</span>' : ''}
+      <button type="button" class="mini danger" data-del="${esc(a)}" aria-label="Supprimer ${esc(name)}" title="Supprimer">🗑</button>
+    </li>`;
+  }).join('');
+  for (const c of $$('#cp-leader-list [data-sel]')) {
+    c.addEventListener('change', () => {
+      const k = c.dataset.sel.toLowerCase();
+      if (c.checked) leaderSel.add(k); else leaderSel.delete(k);
+      c.closest('li').classList.toggle('sel', c.checked);
+      syncLeaderBar(cur);
+    });
+  }
+  for (const b of $$('#cp-leader-list [data-del]')) b.addEventListener('click', () => deleteLeaders([b.dataset.del]).catch((e) => toast(e.message)));
+  syncLeaderBar(cur);
+}
+
+function syncLeaderBar(cur) {
+  const n = leaderSel.size;
+  $('#cp-del-sel').disabled = !n;
+  $('#cp-del-sel').textContent = n ? `🗑 Supprimer la sélection (${n})` : '🗑 Supprimer la sélection';
+  $('#cp-sel-all').checked = cur.length > 0 && n === cur.length;
+  $('#cp-sel-all').indeterminate = n > 0 && n < cur.length;
+  $('#cp-sel-all').disabled = !cur.length;
+  const idle = cur.filter((a) => idleLeaders.has(a.toLowerCase())).length;
+  $('#cp-sel-idle').hidden = !idle;
+  $('#cp-sel-idle').textContent = `Sélectionner les inactifs (${idle})`;
+}
+
+/** Retire définitivement des leaders : liste du copy-trading, Surveillance (option) et tâche 24h/24. */
+async function deleteLeaders(addrs) {
+  if (!addrs.length) return;
+  const names = addrs.map(leaderName);
+  const alsoWatch = $('#cp-del-watch').checked;
+  const more = names.length > 12 ? `\n… et ${names.length - 12} autre(s)` : '';
+  if (!confirm(`Supprimer définitivement ${addrs.length > 1 ? `ces ${addrs.length} portefeuilles` : 'ce portefeuille'} du copy-trading ?\n\n${names.slice(0, 12).join('\n')}${more}`
+    + `${alsoWatch ? '\n\nIls seront aussi retirés de la Surveillance.' : ''}\n\nTes positions déjà ouvertes sur Capital.com ne sont pas fermées.`)) return;
+  const gone = new Set(addrs.map((a) => a.toLowerCase()));
+  const list = parseLeaders($('#cp-leaders').value).filter((a) => !gone.has(a.toLowerCase()));
+  for (const k of gone) { leaderSel.delete(k); idleLeaders.delete(k); }
+  store.set('idleLeaders', [...idleLeaders]);
+  if (alsoWatch) {
+    const before = watch.wallets.length;
+    watch.wallets = watch.wallets.filter((w) => !(w.platform !== 'polymarket' && gone.has(w.address.toLowerCase())));
+    if (watch.wallets.length !== before) saveWallets();
+  }
+  setLeaders(list);
+  // fonctionnement 24h/24 actif : la tâche reçoit tout de suite la nouvelle liste, sinon elle
+  // continuerait à copier les portefeuilles supprimés (et les remettrait à la synchronisation)
+  if (store.get('bgActive', false) && $('#bg-key').value.trim() && list.length) {
+    try {
+      await setupBg({ silent: true });
+      toast(`${addrs.length} portefeuille(s) supprimé(s), tâche 24h/24 mise à jour`);
+    } catch (e) {
+      toast(`Supprimé(s) ici, mais la tâche 24h/24 n'a pas été mise à jour (${e.message}) : clique sur « Activer le fonctionnement 24h/24 ».`);
+    }
+  } else {
+    toast(`${addrs.length} portefeuille(s) supprimé(s)${store.get('bgActive', false) ? ' · clique sur « Activer le fonctionnement 24h/24 » pour l\'envoyer au serveur' : ''}`);
+  }
 }
 
 function saveCopy() {
@@ -1584,13 +1658,16 @@ async function diagnose() {
     for (const addr of settings.leaders) {
       const f = await hlFills(addr, since).catch(() => []);
       if (!f.length) idle.push(leaderName(addr));
+      if (!f.length) idleLeaders.add(addr.toLowerCase()); else idleLeaders.delete(addr.toLowerCase());
       all.push(...f.map((x) => ({ ...x, leader: addr })));
     }
+    store.set('idleLeaders', [...idleLeaders]);
+    renderCopyConfig();
     all.sort((x, y) => y.time - x.time);
     if (!all.length) add('bad', 'Aucun de tes leaders n\'a tradé depuis 7 jours : il n\'y a rien à copier.', 'Choisis des portefeuilles plus actifs dans Smart money.');
     else {
       add('ok', `Leaders actifs : ${all.length} exécutions sur 7 jours, dernière ${fmtAgo(all[0].time)} (${esc(leaderName(all[0].leader))}).`);
-      if (idle.length) add('warn', `${idle.length} leader(s) sans aucun trade depuis 7 jours.`, esc(idle.slice(0, 8).join(', ')));
+      if (idle.length) add('warn', `${idle.length} leader(s) sans aucun trade depuis 7 jours.`, `${esc(idle.slice(0, 8).join(', '))}. Pour les retirer : « Sélectionner les inactifs » puis « Supprimer la sélection » dans les réglages.`);
       const opens = all.filter((f) => /open|>/i.test(f.dir));
       const onMk = opens.filter((f) => settings.markets[f.coin]);
       if (opens.length && !onMk.length) {
@@ -2011,6 +2088,19 @@ function initCopy() {
     toast(`${list.length} leader(s) dans la liste${all.length > 20 ? ' (20 au maximum)' : ''}`);
   });
   $('#cp-clear-leaders').addEventListener('click', () => { if (confirm('Vider la liste des leaders ?')) setLeaders([]); });
+  $('#cp-sel-all').addEventListener('change', (e) => {
+    leaderSel.clear();
+    if (e.target.checked) for (const a of parseLeaders($('#cp-leaders').value)) leaderSel.add(a.toLowerCase());
+    renderLeaderList(parseLeaders($('#cp-leaders').value));
+  });
+  $('#cp-sel-idle').addEventListener('click', () => {
+    for (const a of parseLeaders($('#cp-leaders').value)) if (idleLeaders.has(a.toLowerCase())) leaderSel.add(a.toLowerCase());
+    renderLeaderList(parseLeaders($('#cp-leaders').value));
+  });
+  $('#cp-del-sel').addEventListener('click', () => {
+    const sel = parseLeaders($('#cp-leaders').value).filter((a) => leaderSel.has(a.toLowerCase()));
+    deleteLeaders(sel).catch((e) => toast(e.message));
+  });
   $('#cp-launch').addEventListener('click', (e) => busy(e.target, launchCopy));
   $('#cp-diag').addEventListener('click', (e) => busy(e.target, diagnose));
   $('#cp-detect').addEventListener('click', (e) => busy(e.target, detectMarkets));

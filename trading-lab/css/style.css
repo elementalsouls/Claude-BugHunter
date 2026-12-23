@@ -561,3 +561,21 @@ footer .version { margin-top: 6px; font: 11px var(--font-mono); opacity: .7; }
 #cp-leader-picks .chip { cursor: pointer; }
 #cp-leader-picks .chip.on { color: var(--accent); border-color: var(--accent); }
 #cp-leaders { font: 12.5px var(--font-mono); }
+
+/* liste des leaders du copy-trading : suppression un par un ou par lot */
+.leader-mgr { margin: 4px 0 12px; }
+.leader-mgr-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
+.leader-mgr-bar .check { margin: 0; }
+.leader-list { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--border); border-radius: 10px; max-height: 320px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.leader-list:empty { display: none; }
+.leader-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.leader-list li:last-child { border-bottom: 0; }
+.leader-list li.sel { background: var(--surface-2); }
+.leader-list .ln { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.leader-list .ln b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leader-list .ln small { color: var(--muted); font-family: ui-monospace, monospace; font-size: 11px; }
+.leader-list .idle { font-size: 11px; color: #e0a030; white-space: nowrap; }
+.leader-list input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+button.mini.danger { color: #e5484d; border-color: currentColor; }
+button.mini.danger:disabled { opacity: .45; }
+.leader-list button.mini { flex: none; min-width: 36px; }
