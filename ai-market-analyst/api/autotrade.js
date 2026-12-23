@@ -188,6 +188,14 @@ export async function run5520(cap, env, cfg, { positions, balance, currency, now
     niveaux: st ? { derniere_cloture: st.lastClose, entree_si_cloture_au_dessus: st.nextEntry, sortie_si_cloture_sous: st.nextExit } : null,
   });
   const fresh = freshEvent(st, now / 1000);
+  // Pas d'achat 55/20 tant qu'une VENTE sur l'or est ouverte (ordre manuel, plan analyste IA…) :
+  // les deux positions se compenseraient. L'achat est repris au premier passage après sa fermeture.
+  const goldSells = (positions || []).filter((x) => x.market?.epic === epic && x.position?.direction === 'SELL');
+  if (d.action === 'open' && goldSells.length) {
+    out.statut = `en attente : ${goldSells.length > 1 ? `${goldSells.length} ventes` : 'une vente'} sur l'or ouverte${goldSells.length > 1 ? 's' : ''}, achat 55/20 bloqué jusqu'à sa fermeture`;
+    if (fresh) await telegram(env, `Or — Stratégie ${ENTRY_DAYS}/${EXIT_DAYS} : signal d'ENTRÉE ACHAT (clôture ${fmt(fresh.price)}), mais NON exécuté car une vente sur l'or est ouverte. L'achat sera passé dès que cette vente sera fermée, si la stratégie est toujours investie.`);
+    return out;
+  }
   if (d.action === 'open' || d.action === 'close') {
     const { j: md } = await cap.req('GET', `/markets/${epic}`);
     if (md.snapshot?.marketStatus !== 'TRADEABLE') { out.statut = `en attente : marché ${md.snapshot?.marketStatus}`; return out; }
