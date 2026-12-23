@@ -1,0 +1,28 @@
+Robot plus fréquent — 1h, 21 marchés, 2024-12-11 → 2026-12-22
+Risque 1 % par trade, 5 marchés ouverts au plus, spread déduit (or 0,03 %, forex 0,01 %, crypto 0,1 %), financement overnight NON déduit.
+Période 1 : avant 2025-12-01 · Période 2 : après.
+
+=== Actuel : signaux forts (|score| ≥ 55) ===
+Période 1  trades  1471 (4.2/jour) · réussite 40 % · espérance -0.03 R (hasard -0.08 R) · PF 0.96 · rendement -46.6 % · baisse max −73.1 % · pertes d'affilée 16
+Période 2  trades  1659 (4.3/jour) · réussite 43 % · espérance +0.00 R (hasard -0.07 R) · PF 1.00 · rendement -24.3 % · baisse max −79.2 % · pertes d'affilée 13
+Total      trades  3116 (4.2/jour) · réussite 41 % · espérance -0.01 R (hasard -0.08 R) · PF 0.98 · rendement -61.0 % · baisse max −82.0 % · pertes d'affilée 16
+Verdict : NON RETENU (perd sur une période ou ne bat pas des entrées au hasard)
+Par marché (sans limite de positions) : XAU/USD +26 R/201 · XRP/USDT +23 R/320 · USD/CAD +21 R/185 · NZD/USD +21 R/238 · SOL/USDT +16 R/353 · ADA/USDT +15 R/315 · DOGE/USDT +9 R/335 · USD/CHF +7 R/205 · BTC/USDT +6 R/328 · GBP/USD +1 R/239 · AVAX/USDT -1 R/331 · BNB/USDT -3 R/329 · DOT/USDT -12 R/330 · EUR/JPY -15 R/216 · LINK/USDT -15 R/325 · GBP/JPY -21 R/215 · AUD/USD -28 R/246 · ETH/USDT -35 R/351 · EUR/USD -38 R/249 · EUR/GBP -39 R/211 · USD/JPY -42 R/230
+
+=== Plus fréquent : |score| ≥ 40 ===
+Période 1  trades  1715 (4.8/jour) · réussite 42 % · espérance -0.02 R (hasard -0.05 R) · PF 0.97 · rendement -40.0 % · baisse max −73.6 % · pertes d'affilée 13
+Période 2  trades  1950 (5.0/jour) · réussite 41 % · espérance -0.05 R (hasard -0.04 R) · PF 0.92 · rendement -71.6 % · baisse max −82.8 % · pertes d'affilée 19
+Total      trades  3648 (4.9/jour) · réussite 41 % · espérance -0.03 R (hasard -0.04 R) · PF 0.95 · rendement -81.4 % · baisse max −87.5 % · pertes d'affilée 19
+Verdict : NON RETENU (perd sur une période ou ne bat pas des entrées au hasard)
+Par marché (sans limite de positions) : USD/CAD +31 R/266 · ADA/USDT +20 R/447 · XAU/USD +8 R/313 · BTC/USDT +2 R/491 · NZD/USD -11 R/399 · XRP/USDT -15 R/475 · AUD/USD -18 R/388 · SOL/USDT -19 R/536 · DOGE/USDT -20 R/503 · LINK/USDT -20 R/502 · AVAX/USDT -21 R/483 · GBP/USD -23 R/389 · EUR/JPY -28 R/335 · USD/CHF -41 R/361 · GBP/JPY -44 R/356 · DOT/USDT -45 R/478 · USD/JPY -49 R/345 · BNB/USDT -56 R/516 · EUR/GBP -60 R/305 · ETH/USDT -74 R/543 · EUR/USD -84 R/397
+
+=== Très fréquent : |score| ≥ 25 (tous les signaux) ===
+Période 1  trades  1996 (5.6/jour) · réussite 40 % · espérance -0.05 R (hasard -0.07 R) · PF 0.93 · rendement -68.5 % · baisse max −80.5 % · pertes d'affilée 19
+Période 2  trades  2306 (6.0/jour) · réussite 39 % · espérance -0.08 R (hasard -0.06 R) · PF 0.88 · rendement -86.6 % · baisse max −94.2 % · pertes d'affilée 26
+Total      trades  4238 (5.7/jour) · réussite 39 % · espérance -0.07 R (hasard -0.06 R) · PF 0.89 · rendement -96.7 % · baisse max −97.5 % · pertes d'affilée 26
+Verdict : NON RETENU (perd sur une période ou ne bat pas des entrées au hasard)
+Par marché (sans limite de positions) : ADA/USDT +35 R/571 · USD/CAD +23 R/345 · LINK/USDT +14 R/622 · AUD/USD +5 R/563 · XAU/USD -14 R/419 · NZD/USD -20 R/610 · BTC/USDT -23 R/588 · DOGE/USDT -26 R/630 · GBP/USD -28 R/537 · SOL/USDT -30 R/673 · EUR/JPY -30 R/497 · XRP/USDT -32 R/575 · DOT/USDT -43 R/687 · USD/JPY -45 R/454 · USD/CHF -65 R/505 · EUR/GBP -67 R/440 · GBP/JPY -71 R/452 · BNB/USDT -71 R/658 · AVAX/USDT -76 R/685 · ETH/USDT -77 R/691 · EUR/USD -104 R/591
+
+Vérification (version actuelle, 3 124 trades) : somme −54,4 R après frais ; frais (spread) = 190,7 R ;
+avant frais +136,3 R (chiffre flatté par le biais intrabougie du simulateur). Ce sont les frais
+qui rendent le robot perdant, et ils augmentent avec le nombre de trades.

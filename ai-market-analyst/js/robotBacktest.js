@@ -18,7 +18,7 @@ export function defaultCostPct(market) {
 }
 
 /** Tous les signaux forts d'un marché et leur issue, indépendamment du portefeuille. */
-export function robotCandidates(candles, { market = '', costPct = 0.01, from = 0 } = {}) {
+export function robotCandidates(candles, { market = '', costPct = 0.01, from = 0, strong = STRONG, rearm = SIGNAL_THRESHOLD } = {}) {
   const n = candles.length;
   if (n < 260) return [];
   const s = computeSeries(candles);
@@ -28,8 +28,8 @@ export function robotCandidates(candles, { market = '', costPct = 0.01, from = 0
     const r = scoreAt(s, i);
     for (const dir of [1, -1]) {
       const sc = r.score * dir;
-      if (sc < SIGNAL_THRESHOLD) armed[dir] = true;
-      if (sc >= STRONG) {
+      if (sc < rearm) armed[dir] = true;
+      if (sc >= strong) {
         if (armed[dir] && r.plan && candles[i + 1].time >= from) out.push(simulate(candles, i, dir, r, market, costPct));
         armed[dir] = false;
       }
@@ -38,7 +38,7 @@ export function robotCandidates(candles, { market = '', costPct = 0.01, from = 0
   return out;
 }
 
-function simulate(candles, i, dir, r, market, costPct) {
+export function simulate(candles, i, dir, r, market, costPct) {
   const p = r.plan;
   const entry = candles[i + 1].open;
   const stopDist = Math.abs(p.entry - p.stop);
