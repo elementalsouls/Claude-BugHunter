@@ -700,8 +700,11 @@ TRIAGE_QUESTIONS = [
      ["scope", "in-scope", "in scope", "target:", "asset:"]),
     ("Q4", "Does it work without privileged access an attacker can't get?",
      ["attacker", "unauthenticated", "user-role", "low-priv", "any user", "session"]),
+    # Bare "previously" also matched "previously reported/disclosed", the
+    # opposite of novelty; only the negated forms count.
     ("Q5", "Is this not already known or documented behavior?",
-     ["disclosed-reports", "h1 hacktivity", "not duplicate", "novel", "first reported", "previously unknown", "previously"]),
+     ["disclosed-reports", "h1 hacktivity", "not duplicate", "novel", "first reported",
+      "previously unknown", "previously unreported", "not previously"]),
     ("Q6", "Can impact be proved beyond 'technically possible'?",
      ["leaked", "exfiltrated", "rce", "data:", "credential", "session-id", "cookie:",
       "admin email", "production", "oob callback", "interactsh"]),
