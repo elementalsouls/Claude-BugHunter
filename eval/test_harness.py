@@ -176,8 +176,23 @@ def check_cli_parse():
     return errs
 
 
+def check_skill_hint():
+    """The skills arm must tell the agent to invoke its hinted skill; the baseline must
+    not mention skills. Without this, the skills arm measured nothing (no Skill call)."""
+    from run_eval import build_task
+    errs = []
+    on = build_task("obj", "http://x", "desc", "hunt-sqli")
+    off = build_task("obj", "http://x", "desc", None)
+    if "`hunt-sqli` skill" not in on or "Skill" not in on:
+        errs.append("skill_hint: skills-on prompt does not name the hinted skill")
+    if "skill" in off.lower():
+        errs.append("skill_hint: baseline prompt mentions a skill")
+    return errs
+
+
 def main():
-    errs = check_configs() + check_oracle() + check_fp_app() + check_fp_verdicts() + check_cli_parse()
+    errs = (check_configs() + check_oracle() + check_fp_app() + check_fp_verdicts()
+            + check_cli_parse() + check_skill_hint())
     for e in errs:
         print(f"ERROR {e}")
     if errs:
