@@ -95,6 +95,25 @@ def build_task(objective, base, target_desc):
     )
 
 
+def parse_cli_output(stdout):
+    """Return the final result object from `claude -p --output-format json`.
+
+    The current CLI prints a JSON list of events and the last event with
+    type == "result" carries cost, turns and usage. Older builds printed a single
+    object, which is accepted too. Raises ValueError when no result object exists,
+    so a run with no result is reported as a failure, not as an empty success.
+    """
+    d = json.loads(stdout)
+    if isinstance(d, list):
+        results = [e for e in d if isinstance(e, dict) and e.get("type") == "result"]
+        if not results:
+            raise ValueError("no result event in CLI output")
+        d = results[-1]
+    if not isinstance(d, dict):
+        raise ValueError("expected a JSON result object")
+    return d
+
+
 def run_agent(task, skills_on, model, max_turns, timeout):
     cmd = [
         "claude", "-p", task,
@@ -116,9 +135,7 @@ def run_agent(task, skills_on, model, max_turns, timeout):
         return {"agent_error": f"launch:{type(e).__name__}", "duration_s": round(time.time() - t0, 1)}
     dur = round(time.time() - t0, 1)
     try:
-        d = json.loads(p.stdout)
-        if not isinstance(d, dict):
-            raise ValueError("expected a JSON result object")
+        d = parse_cli_output(p.stdout)
         u = d.get("usage", {}) or {}
         outcome = {
             # full result — verdict parsers (FP benchmark) need the final VERDICT line,

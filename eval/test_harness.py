@@ -141,8 +141,43 @@ def check_fp_app():
     return errs
 
 
+def check_cli_parse():
+    """run_eval.parse_cli_output must read the real `claude -p --output-format json`
+    shape (a list of events ending in a result event), still accept the old single-object
+    shape, and FAIL on output with no result (a checker that cannot fail is broken)."""
+    from run_eval import parse_cli_output
+    errs = []
+    events = json.dumps([
+        {"type": "system", "subtype": "init"},
+        {"type": "assistant", "message": {"content": []}},
+        {"type": "result", "result": "SOLVED", "total_cost_usd": 0.12, "num_turns": 3,
+         "is_error": False, "usage": {"input_tokens": 10, "output_tokens": 20}},
+    ])
+    try:
+        d = parse_cli_output(events)
+        if d.get("total_cost_usd") != 0.12 or d.get("num_turns") != 3:
+            errs.append("cli_parse: list-format result event not read (cost/turns missing)")
+    except Exception as e:
+        errs.append(f"cli_parse: list-format output raised {e!r}")
+    try:
+        d = parse_cli_output(json.dumps({"type": "result", "result": "x", "num_turns": 1}))
+        if d.get("num_turns") != 1:
+            errs.append("cli_parse: legacy single-object output not read")
+    except Exception as e:
+        errs.append(f"cli_parse: legacy single-object output raised {e!r}")
+    for bad in ("", "not json", json.dumps([{"type": "system"}]), json.dumps("str")):
+        try:
+            parse_cli_output(bad)
+            errs.append(f"cli_parse: accepted output with no result object: {bad[:40]!r}")
+        except ValueError:
+            pass
+        except Exception as e:  # json decode errors are ValueError; anything else is a bug
+            errs.append(f"cli_parse: unexpected {e!r} for {bad[:40]!r}")
+    return errs
+
+
 def main():
-    errs = check_configs() + check_oracle() + check_fp_app() + check_fp_verdicts()
+    errs = check_configs() + check_oracle() + check_fp_app() + check_fp_verdicts() + check_cli_parse()
     for e in errs:
         print(f"ERROR {e}")
     if errs:
