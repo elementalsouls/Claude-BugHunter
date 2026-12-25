@@ -42,10 +42,22 @@ class McpWriterRegressionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self._run(tmp, "--burp", "--codex", "--command", "java", "--arg=-jar")
             result = self._run(tmp, "--burp", "--burp-url", URL, "--codex")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("TypeError", result.stdout)
+            self.assertIn(f"codex mcp add burp --url {URL}", result.stdout)
             text = (Path(tmp) / ".codex/config.toml").read_text(encoding="utf-8")
             self.assertNotIn('command = "java"', text, result.stdout)
             self.assertIn(f'url = "{URL}"', text)
             self.assertEqual(text.count("[mcp_servers.burp]"), 1)
+
+    def test_codex_fresh_url_write_succeeds_without_typeerror(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self._run(tmp, "--burp-url", URL, "--codex")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("TypeError", result.stdout)
+            self.assertIn(f"codex mcp add burp --url {URL}", result.stdout)
+            text = (Path(tmp) / ".codex/config.toml").read_text(encoding="utf-8")
+            self.assertIn(f'url = "{URL}"', text)
 
     @unittest.skipUnless(tomllib, "TOML parsing requires Python 3.11+")
     def test_codex_inline_table_is_replaced_not_duplicated(self):
