@@ -262,6 +262,27 @@ class GetReportTests(unittest.TestCase):
                 out = h1.get_report({"url": u})
             self.assertEqual(out["id"], 826361)
 
+    def test_url_query_and_fragment_slashes_preserve_report_id(self):
+        seen = []
+
+        def fake(req, timeout=None):
+            seen.append(req.full_url)
+            return _Resp(_FULL_REPORT)
+
+        urls = (
+            "https://hackerone.com/reports/826361/?utm_source=x",
+            "https://hackerone.com/reports/826361?next=/reports/999",
+            "https://hackerone.com/reports/826361#activity/999",
+            "https://hackerone.com/reports/826361/?x=1#y/999",
+        )
+        with patch.object(h1.urllib.request, "urlopen", fake):
+            for u in urls:
+                out = h1.get_report({"url": u})
+                self.assertEqual(out["id"], 826361)
+        self.assertEqual(seen, ["https://hackerone.com/reports/826361.json"] * len(urls))
+        with self.assertRaises(h1.ToolError):
+            h1.get_report({"url": "https://hackerone.com/reports/826361/activity?x=1"})
+
 
 if __name__ == "__main__":
     unittest.main()
