@@ -187,6 +187,11 @@ def check_skill_hint():
         errs.append("skill_hint: skills-on prompt does not name the hinted skill")
     if "skill" in off.lower():
         errs.append("skill_hint: baseline prompt mentions a skill")
+    # Every PortSwigger lab needs a hint, or its skills arm silently runs as baseline.
+    p = os.path.join(HERE, "ps_labs.json")
+    for lab in json.load(open(p)):
+        if not str(lab.get("skill_hint") or "").startswith("hunt-"):
+            errs.append(f"skill_hint: ps_labs.json lab {lab.get('slug')} has no hunt-* skill_hint")
     return errs
 
 
