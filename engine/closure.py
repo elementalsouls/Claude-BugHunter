@@ -31,13 +31,14 @@ VERDICTS = COVERED | {"blocked"}
 
 
 def _host(url):
-    """Bare host (port included) from a URL, tolerant of scheme-less input.
+    """Bare lowercase host (port included) from a URL, tolerant of scheme-less input.
 
     Recorders and the expectation set must agree on this, or a covered pair
-    silently reads as never-tested.
+    silently reads as never-tested. The path, query and fragment are dropped
+    and the case is folded, since hostnames are case-insensitive.
     """
     s = url.split("://", 1)[-1]
-    return s.split("/", 1)[0].split("?", 1)[0]
+    return s.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0].lower()
 
 
 def expected_coverage(state):
@@ -151,6 +152,15 @@ def _demo():
     assert _host("https://h.test:8443/a?b=1") == "h.test:8443"
     s4 = st([("https://h.test:8443/a", "idor")], {"h.test:8443|idor": {"verdict": "clean"}})
     assert evaluate(s4)["clean"], "recorder and expectation must agree on host form"
+
+    # host case and a fragment are not part of the host
+    assert _host("https://A.TEST/x#frag") == "a.test"
+    assert _host("https://a.test#frag") == "a.test"
+    assert _host("https://a.test?q=1#frag") == "a.test"
+    assert _host("https://H.test:8443#frag") == "h.test:8443"
+    s5 = st([("https://A.TEST/x", "idor"), ("https://a.test#frag", "xss")],
+            {"a.test|idor": {"verdict": "clean"}, "a.test|xss": {"verdict": "clean"}})
+    assert evaluate(s5)["clean"], "case and fragment must not hide a covered pair"
 
     # surface with no vuln_class owes nothing
     assert evaluate({"surface": [{"url": "https://a.test/"}], "coverage": {}})["clean"]
