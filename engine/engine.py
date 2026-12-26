@@ -34,7 +34,7 @@ import attack_metrics             # noqa: E402  (leak-proof generic metrics; opt
 # skill_map.CLASS_SKILL so every routed class gets a sensible (non-default) weight.
 CLASS_WEIGHT = {"rce": 100, "sqli": 90, "deserialization": 88, "ssti": 88,
                 "jwt-crypto": 88, "ato": 88, "ssrf": 85, "auth-bypass": 85, "idor": 80,
-                "lfi": 78, "k8s": 78, "xxe": 75, "forgot-password": 75, "cache-poison": 72,
+                "lfi": 78, "k8s": 78, "xxe": 75, "crypto": 75, "forgot-password": 75, "cache-poison": 72,
                 "cicd": 72, "host-header": 70, "http-smuggling": 70, "fintech-graphql": 70,
                 "subdomain-takeover": 70, "llm-ai": 70, "mfa": 70, "nosqli": 68,
                 "file-upload": 68, "cloud-misconfig": 65, "graphql": 65, "saml": 65,

@@ -57,5 +57,15 @@ class MainDispatchCoverageTests(unittest.TestCase):
         self.assertNotIn("hunt-a", lines[0])
 
 
+class ClassMapSyncTests(unittest.TestCase):
+    def test_class_skill_probe_weight_keys_match(self):
+        import engine
+
+        skill_keys = set(skill_map.CLASS_SKILL)
+        self.assertEqual(skill_keys, set(skill_map.CLASS_PROBE))
+        self.assertEqual(skill_keys, set(engine.CLASS_WEIGHT))
+        self.assertEqual(skill_map.skills_for("crypto"), ["hunt-crypto"])
+
+
 if __name__ == "__main__":
     unittest.main()
