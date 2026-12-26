@@ -471,7 +471,7 @@ def _subdomain_labels(host: str, target: str | None) -> list[str]:
 
 
 def _label_has(label: str, word: str) -> bool:
-    return label == word or label.startswith(word + "-") or label.endswith("-" + word)
+    return word in label.split("-")
 
 
 def _rank_host(host: str, target: str | None = None) -> tuple[str, str]:
