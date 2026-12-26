@@ -16,6 +16,10 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   `hunt-ato`/`hunt-brute-force`/`hunt-session`, and TLS to `hunt-tls-network`.
   Bundle now ships 88 skills (59 `hunt-*`).
 
+### Changed
+- `offensive-osint` §30.1 Blockchain Explorers: added Nanexplorer for Nano (XNO)
+  addresses (account chains, balances, receivable funds, representatives).
+
 ## [2.1.1] - 2026-12-15
 
 Security + feature release. Ships the four published GitHub Security Advisories
