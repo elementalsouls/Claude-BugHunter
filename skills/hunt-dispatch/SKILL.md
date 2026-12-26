@@ -256,7 +256,7 @@ hunt-source-leak     hunt-tls-network
 hunt-jwt-crypto      hunt-forgot-password hunt-captcha-bypass
 hunt-shadow-api      hunt-spa-api         hunt-fintech-graphql
 hunt-clickjacking    hunt-html-injection
-hunt-rag-vector      hunt-exceptional-conditions
+hunt-rag-vector      hunt-exceptional-conditions  hunt-crypto
 ```
 
 report format: `report-writing` (`bugcrowd-reporting` if the target is on bugcrowd).
