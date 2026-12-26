@@ -12,7 +12,7 @@ The "Source" column in the per-phase tables below tags each skill: **`original`*
 
 ## Alternate view — 3-layer capability stack
 
-The same 87 skills, regrouped by **role in an engagement** rather than by phase. Methodology + Recon (bottom) feeds the Hunt Arsenal (middle), which produces findings that flow up through Ship It (top) to a paid submission or client deliverable.
+The same 88 skills, regrouped by **role in an engagement** rather than by phase. Methodology + Recon (bottom) feeds the Hunt Arsenal (middle), which produces findings that flow up through Ship It (top) to a paid submission or client deliverable.
 
 ![capability map](assets/capability-map.svg)
 
@@ -62,7 +62,7 @@ The 6-phase workflow expanded into a pipeline showing per-phase active skills, t
 | `web3-audit` | vendored | Smart-contract audit (10 bug classes, Foundry PoC) |
 | `meme-coin-audit` | vendored | Token rug-pull detection |
 
-### Per-class hunt skills (58)
+### Per-class hunt skills (59)
 
 ```
 hunt-api-misconfig                      hunt-mfa-bypass       (5)
@@ -96,6 +96,7 @@ hunt-shadow-api                         hunt-exceptional-conditions
 hunt-spa-api                            hunt-captcha-bypass   (6)
 hunt-rag-vector                         hunt-clickjacking     (6)
 hunt-html-injection   (6)               hunt-fintech-graphql
+hunt-crypto
 ```
 
 Plus alternates: `hunt-cache-poison`, `hunt-race-condition`, `hunt-subdomain`. Plus the meta-router `hunt-dispatch` (used internally by the `/hunt` slash command — not user-invoked).
