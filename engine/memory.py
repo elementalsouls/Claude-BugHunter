@@ -340,17 +340,19 @@ def _observed_tokens(observed):
     return toks
 
 
-def correlate_callbacks(observed):
+def correlate_callbacks(observed, commit=True):
     """Match observed OOB callbacks to planted canaries; emit new findings.
 
     `observed` is injected data — a list of canary tokens or dicts carrying a
     `canary` key (plus optional source_ip / user_agent / ts). For each planted
     canary seen in `observed` that has not already fired (callbacks.jsonl), a
-    callback row is appended and a finding-shaped dict is returned. Idempotent:
-    an already-fired canary is skipped, so a callback is never reported twice
+    finding-shaped dict is returned and (when `commit` is True) a callback row
+    is appended to callbacks.jsonl. Passing `commit=False` previews matches
+    without marking canaries as fired. Idempotent when committed: an
+    already-fired canary is skipped, so a callback is never reported twice
     across runs.
     """
-    root = _paths()
+    root = _paths() if commit else _root()
     toks = _observed_tokens(observed)
     if not toks:
         return []
@@ -366,12 +368,13 @@ def correlate_callbacks(observed):
             continue
         fired.add(tok)                       # guard against duplicate canary rows in one call
         meta = by_canary.get(tok, {})
-        _append(os.path.join(root, "callbacks.jsonl"), {
-            "schema_version": SCHEMA_VERSION, "ts": _now(), "canary": tok,
-            "host": plant.get("host", ""), "engagement": plant.get("engagement", ""),
-            "source_ip": meta.get("source_ip", "") if isinstance(meta, dict) else "",
-            "user_agent": meta.get("user_agent", "") if isinstance(meta, dict) else "",
-        })
+        if commit:
+            _append(os.path.join(root, "callbacks.jsonl"), {
+                "schema_version": SCHEMA_VERSION, "ts": _now(), "canary": tok,
+                "host": plant.get("host", ""), "engagement": plant.get("engagement", ""),
+                "source_ip": meta.get("source_ip", "") if isinstance(meta, dict) else "",
+                "user_agent": meta.get("user_agent", "") if isinstance(meta, dict) else "",
+            })
         sink = plant.get("sink", "")
         out.append({
             "host": plant.get("host", ""), "url": plant.get("url", ""),

@@ -252,6 +252,24 @@ free-text entries listed for review. For all 939, every rule round-trips through
 `engine/scope.py`, every declared asset is admitted, no subdomain of an exact host is admitted,
 every deny rule rejects its host, and re-importing is a no-op.
 
+### `cbh correlate [tokens-file] [--record] [--dir path]` — match blind-XSS OOB callbacks
+
+```bash
+# Preview matches from a file or stdin without mutating the ledger
+cbh correlate observed-tokens.txt
+printf 'cbh-abc123\n' | cbh correlate
+
+# Mark matched callbacks as fired and file them into the findings ledger
+cbh correlate observed-tokens.txt --record
+cbh correlate observed-tokens.txt --record --dir ~/.claude/bughunter/memory
+```
+
+Matches observed canary tokens (one per line from `tokens-file`, or stdin when omitted or `-`) against planted blind-XSS canaries in `plants.jsonl` (requires a repo clone with `engine/memory.py`).
+
+- **Preview mode (default):** prints each matched canary without writing `callbacks.jsonl` or `findings.jsonl`, so you can inspect hits before filing them.
+- **`--record`:** marks matched canaries as fired in `callbacks.jsonl` and records each finding in `findings.jsonl`. Subsequent runs skip already-fired canaries so findings are never filed twice.
+- **`--dir`:** overrides the memory ledger directory (default: `BUGHUNTER_MEMORY_DIR` or `~/.claude/bughunter/memory`).
+
 ## Composition example — full engagement loop
 
 ```bash

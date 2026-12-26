@@ -72,6 +72,17 @@ class PlantStoreTests(unittest.TestCase):
         self.assertEqual(len(first), 1)
         self.assertEqual(second, [])
 
+    def test_correlate_commit_false_does_not_mark_fired(self):
+        memory.record_plant("e1", "a.test", "cbh-prev", url="https://a.test/x")
+        preview = memory.correlate_callbacks(["cbh-prev"], commit=False)
+        self.assertEqual(len(preview), 1)
+        self.assertEqual(preview[0]["canary"], "cbh-prev")
+        self.assertFalse(os.path.exists(os.path.join(self.d, "callbacks.jsonl")))
+        self.assertEqual([p["canary"] for p in memory.pending_plants()], ["cbh-prev"])
+        committed = memory.correlate_callbacks(["cbh-prev"], commit=True)
+        self.assertEqual(len(committed), 1)
+        self.assertEqual(memory.correlate_callbacks(["cbh-prev"], commit=True), [])
+
     # L4 — unknown token matches nothing
     def test_correlate_ignores_unknown_token(self):
         memory.record_plant("e1", "a.test", "cbh-eee", url="https://a.test/x")
