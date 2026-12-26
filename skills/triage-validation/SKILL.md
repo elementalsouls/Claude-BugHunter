@@ -318,6 +318,18 @@ Before labelling any finding **Critical** or **High** anywhere in your notes or 
    — Many programs cap "info disclosure with no concrete impact" at Low/Info regardless of the data type. Read the program scope.
 6. **For an UNAUTHENTICATED High/Critical class (SSRF, RCE, injection), do I have a conclusive *non-destructive* PoC?**
    — The minimum bar is an out-of-band callback you own (DNS or HTTP hit to your Collaborator/listener) for a blind class, or safe, bounded output for a reflected one (an arithmetic eval like `5*5=25`, a single internal endpoint's response body, `id`/`whoami` output — never `rm`, never a write, never mass extraction). "The request went out" or "no error came back" is not a PoC; it's a primitive. See `security-arsenal`'s OOB sections for the exact payloads. No conclusive non-destructive proof → it is not yet Critical.
+   **Chain classification.** Before writing out the answers above, classify
+the chain in one line:
+
+- **Confirmed** — every step demonstrated end-to-end on a test account,
+  twice.
+- **Potential** — every step demonstrated except one, and the missing step
+  is not blocked by any check you have tested.
+- **Hypothetical** — any step is assumed, untested, or blocked by a check
+  you have not bypassed.
+
+Never label a finding Critical on a Hypothetical chain. If you cannot
+classify the chain in one line, it is Hypothetical.
 
 **Lesson from an authorized engagement:** JWT `alg:none` was initially labelled **Critical** based on the signature-bypass primitive being confirmed at the audience-validation layer. Subsequent testing showed the issuer-trust check still rejected unsigned tokens — the full ATO chain did not complete. Finding had to be retracted. If the Pre-Severity Gate had been run on the original draft, Q1 would have killed the Critical label before submission.
 
