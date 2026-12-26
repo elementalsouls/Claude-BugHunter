@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101a33"/>
+      <stop offset="1" stop-color="#04060c"/>
+    </linearGradient>
+    <linearGradient id="ln" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="halo" cx=".72" cy=".28" r=".6">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="112" fill="url(#halo)"/>
+  <g stroke="#8ca0ff" stroke-opacity=".09" stroke-width="2">
+    <path d="M96 128H416M96 208H416M96 288H416M96 368H416"/>
+  </g>
+  <g fill="#8ca0ff" fill-opacity=".22">
+    <rect x="118" y="300" width="22" height="70" rx="5"/>
+    <rect x="182" y="250" width="22" height="96" rx="5"/>
+    <rect x="246" y="276" width="22" height="64" rx="5"/>
+    <rect x="310" y="196" width="22" height="104" rx="5"/>
+  </g>
+  <path d="M96 384 L160 316 L224 340 L288 250 L352 268 L416 140 L416 416 L96 416 Z" fill="url(#area)"/>
+  <path d="M96 384 L160 316 L224 340 L288 250 L352 268 L416 140" fill="none" stroke="url(#ln)" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  <circle cx="416" cy="140" r="24" fill="#e9fbff" filter="url(#glow)"/>
+</svg>

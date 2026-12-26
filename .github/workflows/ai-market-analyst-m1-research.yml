@@ -1,0 +1,54 @@
+# Recherche ponctuelle : backtest de stratégies (étude m1 : scalping M1 sur 2 ans, BTC, ETH, or, EUR/USD ;
+# étude m15 : 15 minutes en séance de Londres sur 5 ans, or et EUR/USD ;
+# étude d1 : or en journalier sur ~20 ans, suivi de tendance contre achat-conservation).
+# Les données (Binance, Dukascopy) sont téléchargées par le runner ; rien n'est publié ni tradé.
+name: ai-market-analyst M1 research
+
+on:
+  pull_request:
+    paths: ['ai-market-analyst/research/m1/**', '.github/workflows/ai-market-analyst-m1-research.yml']
+  workflow_dispatch:
+    inputs:
+      study:
+        description: 'Étude : m1, m15 ou d1'
+        default: m1
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: ai-market-analyst/research/m1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Téléchargement des bougies
+        run: |
+          if [ "${{ inputs.study }}" = "m15" ]; then
+            FROM=2021-12 MONTHS=60 TF=m15 CRYPTO="" ./download.sh
+          elif [ "${{ inputs.study }}" = "d1" ]; then
+            FROM=2006-01 MONTHS=251 TF=d1 CRYPTO="" DUKA=xauusd ./download.sh
+          else
+            ./download.sh
+          fi
+      - name: Backtest
+        run: |
+          if [ "${{ inputs.study }}" = "m15" ]; then
+            node --max-old-space-size=6000 backtest-m15.mjs . | tee report.txt
+          elif [ "${{ inputs.study }}" = "d1" ]; then
+            node backtest-d1.mjs . | tee report.txt
+          else
+            node --max-old-space-size=6000 backtest.mjs . | tee report.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m1-research
+          path: |
+            ai-market-analyst/research/m1/report.txt
+            ai-market-analyst/research/m1/results.json

@@ -1,0 +1,55 @@
+# Fait tourner le robot d'AI Market Analyst 24 h/24 : une exécution appelle
+# /api/autotrade chaque minute pendant 5 h 45, puis se relance elle-même
+# (workflow_dispatch) avant la limite de 6 h des jobs GitHub. Une planification
+# horaire relance la boucle si elle s'est arrêtée (panne GitHub, annulation…).
+# Une seule boucle tourne à la fois (concurrency), et le robot ne trade jamais deux
+# fois le même signal. Le bouton « Robot » de l'application le met en marche ou l'arrête.
+#
+# Nécessite le secret AUTOTRADE_CRON_SECRET (même valeur que CRON_SECRET sur Vercel).
+name: ai-market-analyst autotrade
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write # pour se relancer à la fin de la boucle
+
+concurrency:
+  group: ai-market-analyst-autotrade
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Boucle du robot (chaque minute pendant 5 h 45)
+        env:
+          SECRET: ${{ secrets.AUTOTRADE_CRON_SECRET }}
+          URL: ${{ vars.AUTOTRADE_URL || 'https://ai-market-analyst-theta.vercel.app/api/autotrade' }}
+        run: |
+          if [ -z "$SECRET" ]; then echo "AUTOTRADE_CRON_SECRET non défini : rien à faire."; exit 0; fi
+          # Le dépôt est public : seuls l'heure et le code HTTP sont affichés, jamais le rapport.
+          end=$((SECONDS + 345 * 60))
+          ok=0; ko=0
+          while [ $SECONDS -lt $end ]; do
+            start=$SECONDS
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $SECRET" "$URL" || echo 000)
+            echo "$(date -u +%H:%M:%S) HTTP $code"
+            if [ "$code" = 200 ]; then ok=$((ok + 1)); else ko=$((ko + 1)); fi
+            if [ "$code" = 401 ]; then echo "::error::Secret refusé (401) : AUTOTRADE_CRON_SECRET ≠ CRON_SECRET."; exit 1; fi
+            wait=$((60 - (SECONDS - start)))
+            [ $wait -gt 0 ] && sleep $wait
+          done
+          echo "Fin de la boucle : $ok appels réussis, $ko en échec."
+
+      - name: Se relancer pour les 6 heures suivantes
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECRET: ${{ secrets.AUTOTRADE_CRON_SECRET }}
+        run: |
+          if [ -z "$SECRET" ]; then exit 0; fi
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/ai-market-analyst-autotrade.yml/dispatches" -f ref="${{ github.ref_name }}"
