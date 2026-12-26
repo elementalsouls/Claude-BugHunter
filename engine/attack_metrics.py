@@ -43,6 +43,11 @@ _IPV4 = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 _CLASS_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 _TECHNIQUE_RE = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,59}$")
 _STACK_TOKEN_RE = re.compile(r"^[a-z0-9][a-z0-9.+_-]{0,39}$")
+# class/technique are single tokens; a stack_sig is several pipe-joined tech
+# tokens (each already capped at 40 by _STACK_TOKEN_RE), so it gets its own
+# bound on the joined string, only to keep a key a sane size.
+_MAX_TOKEN_LEN = 60
+_MAX_STACK_SIG_LEN = 512
 
 
 def _root():
@@ -62,7 +67,7 @@ def _now():
 
 def _generic(tok, kind):
     """True iff `tok` is a safe generic token (no target data). Fail-closed."""
-    if not tok or len(tok) > 60:
+    if not tok or len(tok) > (_MAX_STACK_SIG_LEN if kind == "stack" else _MAX_TOKEN_LEN):
         return False
     if any(c in _BAD_CHARS for c in tok):
         return False

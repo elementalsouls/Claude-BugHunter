@@ -88,6 +88,39 @@ class LeakProofTests(_Store):
     def test_multi_label_host_in_stack_sig_rejected(self):
         self.assertFalse(AM.update("api.victim.co.uk", "idor", attempts=1))
 
+    def test_long_stack_sig_of_valid_tech_tokens_is_allowed(self):
+        # Six common techs join to >60 chars; every token is generic on its own.
+        sig = AM._stack_sig(["Amazon Web Services", "Cloudflare", "Django",
+                             "Google Analytics", "Nginx:1.25.3", "React:18.2"])
+        self.assertGreater(len(sig), 60)
+        self.assertTrue(AM.update(sig, "idor", attempts=2, successes=1))
+        self.assertEqual([(r["vuln_class"], r["attempts"], r["successes"])
+                          for r in AM.rank(sig)], [("idor", 2, 1)])
+
+    def test_long_stack_sig_is_bounded(self):
+        sig = "|".join("tech%03d" % i for i in range(100))
+        self.assertGreater(len(sig), AM._MAX_STACK_SIG_LEN)
+        self.assertFalse(AM.update(sig, "idor", attempts=1))
+        self.assertEqual(self._file(), "")
+
+    def test_long_stack_sig_with_host_token_still_rejected(self):
+        sig = "amazon-web-services|cloudflare|django|google-analytics|api.victim.co.uk"
+        self.assertGreater(len(sig), 60)
+        self.assertFalse(AM.update(sig, "idor", attempts=1))
+        self.assertEqual(self._file(), "")
+
+    def test_long_class_and_technique_still_capped_at_60(self):
+        self.assertFalse(AM.update("nginx", "a" * 41, attempts=1))
+        self.assertFalse(AM.update("nginx", "idor", technique="a" * 61, attempts=1))
+
+    def test_run_with_long_stack_sig_is_recorded(self):
+        sig = AM._stack_sig(["Amazon Web Services", "Cloudflare", "Django",
+                             "Google Analytics", "Nginx:1.25.3", "React:18.2"])
+        self.assertTrue(AM.update_from_run(sig, ["http://a.example/x?id=1|id|idor"],
+                                           [{"vuln_class": "idor"}]))
+        self.assertEqual(len(AM.rank(sig)), 1)
+        self.assertNotIn("a.example", self._file())
+
 
 class StackSigTests(_Store):
     """_stack_sig turns the raw fingerprints recon stores into generic tech names."""
