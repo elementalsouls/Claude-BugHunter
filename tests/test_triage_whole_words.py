@@ -67,6 +67,15 @@ Any attacker can read it. Not previously reported.
         for text in ("self-XSS in the editor", "clickjacking on /help", "missing security headers"):
             self.assertTrue(hit("Q7", text), text)
 
+    def test_previously_reported_is_not_novelty(self):
+        for text in ("This was previously reported (#123) and closed as a duplicate.",
+                     "previously disclosed on hacktivity", "a previously known issue"):
+            self.assertFalse(hit("Q5", text), text)
+
+    def test_negated_previously_still_counts_for_q5(self):
+        for text in ("Not previously reported.", "previously unknown", "previously unreported"):
+            self.assertTrue(hit("Q5", text), text)
+
 
 if __name__ == "__main__":
     unittest.main()
