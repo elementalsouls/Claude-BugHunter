@@ -16,6 +16,12 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   `hunt-ato`/`hunt-brute-force`/`hunt-session`, and TLS to `hunt-tls-network`.
   Bundle now ships 88 skills (59 `hunt-*`).
 
+### Fixed
+- `--use-memory` rechecks findings older than 14 days or contradicted by a later
+  run (#487). Set `BUGHUNTER_FINDING_TTL_DAYS` to change the window or `0` to
+  recheck every time. Reconfirmed findings carry the latest severity, and
+  invalidated findings leave the host's `/pickup` list.
+
 ## [2.1.1] - 2026-12-15
 
 Security + feature release. Ships the four published GitHub Security Advisories

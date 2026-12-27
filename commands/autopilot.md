@@ -79,7 +79,9 @@ Runs the full hunt cycle without stopping for approval at each step:
 ## Ledger memory (token saving)
 
 The autonomous loop can consult the **autopilot ledger** to skip provably-wasteful agent
-calls — an item already **confirmed** on a prior run (carried forward, not re-tested) or a
+calls — an item **confirmed** within the freshness window (default 14 days, override via
+`BUGHUNTER_FINDING_TTL_DAYS`, `0` always rechecks; carried forward while fresh, rechecked
+when stale, and no longer carried forward after a negative recheck until reconfirmed) or a
 vuln_class with strong **negative** history on this tech stack (`dead-class`).
 
 - **`--paranoid` (default) / `--normal`:** memory is **off** — full coverage, no skips.

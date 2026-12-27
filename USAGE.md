@@ -436,7 +436,7 @@ The validation engagement that produced this stack illustrated all three: the or
 
 If you keep using this and want to extend it:
 
-1. **Per-engagement memory — ✅ now shipped (the autopilot ledger).** The autopilot ledger captures confirmed findings and dead-class negatives to `~/.claude/bughunter/memory/` (hostnames + URLs), and the autonomous hunt loop can skip provably-wasteful agent calls — re-confirming a finding already confirmed on a prior run, or re-testing a vuln class that never pays off on a stack.
+1. **Per-engagement memory — ✅ now shipped (the autopilot ledger).** The autopilot ledger captures confirmed findings, re-verification verdicts, and dead-class negatives to `~/.claude/bughunter/memory/` (hostnames + URLs), and the autonomous hunt loop can skip provably-wasteful agent calls — carrying forward a finding confirmed within the freshness window (default 14 days, `BUGHUNTER_FINDING_TTL_DAYS`), rechecking stale findings so patched bugs are retired, or skipping a vuln class that never pays off on a stack.
    - **Opt-in, off by default — and the default pools nothing.** `--use-memory` governs **both** the reads (the skips) **and** the writes (the cross-engagement capture). A default run keeps full coverage **and** persists **nothing** target-identifying across engagements — important on authorized client work. Per-engagement state still lives (and dies) in `<base>/<name>/`.
      ```bash
      python3 engine/engine.py --scope <engagement>.json --hunt --use-memory

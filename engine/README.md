@@ -75,11 +75,16 @@ Key flags: `--hunt` (opt into agents) · `--allow-intrusive` (default OFF = read
 - **Calibrated severity** — the adversarial validator's severity (not the hunt's raw guess) is
   what's stored.
 - **Data isolation by default** — cross-engagement persistence is opt-in. The autopilot
-  ledger (`memory.py`: `findings.jsonl` / `negatives.jsonl` / `targets/<host>.json`, which
-  hold hostnames + URLs) is only **read AND written** under `--use-memory`. A default run
-  pools **nothing** target-identifying across engagements; per-engagement state lives and
-  dies in `<base>/<name>/`. `--use-memory` makes persistent per-target recall (and
-  `/pickup`) a knowing choice — it then captures host/URL exactly as before.
+  ledger (`memory.py`: `findings.jsonl` / `verifications.jsonl` / `negatives.jsonl` /
+  `targets/<host>.json`, which hold hostnames + URLs) is only **read AND written**
+  under `--use-memory`. A default run pools **nothing** target-identifying across
+  engagements. Per-engagement state lives and dies in `<base>/<name>/`.
+  Enable `--use-memory` to keep hostnames and URLs across runs for `/pickup`.
+- **Finding freshness** — `--use-memory` carries a confirmation for up to 14 days.
+  Set `BUGHUNTER_FINDING_TTL_DAYS` to a nonnegative integer to change this window
+  (`0` always rechecks). A new confirmation refreshes the window and can change
+  severity. A negative recheck removes the finding from `/pickup` until a later
+  run confirms it again.
 - **Leak-proof metrics (`--use-metrics`, `attack_metrics.py`)** — a separate opt-in store of
   **generic counters only**: attempts / successes / cost keyed by tech-stack signature +
   vuln-class (+ a generic technique category). It **never** stores a host, URL, payload, or

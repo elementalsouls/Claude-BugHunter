@@ -1,6 +1,6 @@
 ---
 name: memory-gc
-description: "Inspect or rotate the autopilot ledger JSONL files (findings.jsonl, negatives.jsonl). Caps file size and keeps N rotated backups so memory does not grow unbounded."
+description: "Inspect or rotate the autopilot ledger JSONL files (findings.jsonl, verifications.jsonl, negatives.jsonl). Caps file size and keeps N rotated backups so memory does not grow unbounded."
 ---
 
 # /memory-gc
@@ -28,6 +28,6 @@ python3 engine/memory.py --gc [--rotate] [--purge-backups] [--dir PATH] [--max-m
 ## Defaults
 
 - **Rotation cap:** 10 MB per file · **Backups kept:** 3 (`<file>.1` newest → `<file>.3` oldest)
-- **Scope:** every `*.jsonl` under the ledger dir (`findings.jsonl`, `negatives.jsonl`)
+- **Scope:** every `*.jsonl` under the ledger dir (`findings.jsonl`, `verifications.jsonl`, `negatives.jsonl`)
 
 Rotation also fires automatically on append inside the ledger writer, so files stay bounded without any session-end hook.

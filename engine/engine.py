@@ -21,7 +21,9 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Support dotted imports when this module shadows the engine/ directory on PYTHONPATH.
+__path__ = [os.path.dirname(os.path.abspath(__file__))]
+sys.path.insert(0, __path__[0])
 from scope import Scope            # noqa: E402
 from state import Engagement       # noqa: E402
 import agent as A                  # noqa: E402
@@ -64,6 +66,7 @@ class Engine:
         self.expand = expand
         self.parallel = max(1, parallel)
         self.use_memory = use_memory and not mock
+        self._reverify_keys = set()
         self.use_metrics = use_metrics and not mock
         self.eng.log(f"engine start | scope={self.scope.name} in={self.scope.in_scope} "
                      f"out={self.scope.out_of_scope} seeds={self.scope.seeds} mock={mock} "
@@ -290,8 +293,9 @@ class Engine:
                 self.eng.mark_tested(it, coverage="out_of_scope",
                                      note=self.scope.reject_reason(it["url"]))
                 continue
-            if self.use_memory:
-                d = memory.skip_decision(memory._host(it["url"]), tech, it)
+            if self.use_memory and not getattr(self, "mock", True):
+                host = memory._host(it["url"])
+                d = memory.skip_decision(host, tech, it)
                 if d["skip"]:
                     self.eng.log(f"hunt: skipped via ledger ({d['reason']}): "
                                  f"{it.get('vuln_class')}@{it['url']}")
@@ -300,6 +304,9 @@ class Engine:
                     self.eng.mark_tested(it, coverage="finding" if d["carry"] else "clean",
                                          note=f"{LEDGER_SKIP_NOTE} ({d['reason']})")
                     continue
+                if d.get("reverify"):
+                    self._reverify_keys = getattr(self, "_reverify_keys", set())
+                    self._reverify_keys.add((host, *memory._finding_id(it)))
             todo.append(it)
         self.eng.log(f"hunt: testing {len(todo)} item(s), {self.parallel} at a time")
         for it, f in self._run_parallel(self._hunt_agent, todo):
@@ -500,13 +507,40 @@ class Engine:
         # Coverage caveats are generated from the ledger, never hand-written.
         lines += ["", closure.render_caveats(self.eng.state, cov)]
         path = os.path.join(self.eng.dir, "report.md")
-        open(path, "w", encoding="utf-8").write("\n".join(lines))
+        with open(path, "w", encoding="utf-8") as report:
+            report.write("\n".join(lines))
         self.eng.log(f"report: wrote {len(c)} confirmed finding(s) -> {path}")
         if not self.mock and self.use_memory:
             try:
                 memory.record_run(self.scope.name, self._tech(), self._hunted_keys(), self.eng.state["confirmed"])
             except Exception as e:
                 self.eng.log(f"memory: rollup skipped ({e})")
+            # The host was derived from the exact URL in hunt(). Don't parse
+            # unrelated URLs from older sessions again when matching verdicts.
+            keys = getattr(self, "_reverify_keys", set())
+            if keys:
+                confirmed = {memory._finding_id(f): f for f in c
+                             if not (isinstance(f.get("verdict"), dict) and f["verdict"].get("from_memory"))}
+                hunted = set(self._hunted_keys())
+                candidates = {memory._finding_id(cand) for cand in self.eng.state.get("candidates", [])}
+                rejected = set(self.eng.state.get("rejected", []))
+                done = set()
+                for key in list(keys):
+                    finding = confirmed.get(key[1:])
+                    item_key = self.eng._key({"url": key[1], "param": key[2], "vuln_class": key[3]})
+                    if finding is None:
+                        if item_key not in hunted or (key[1:] in candidates and item_key not in rejected):
+                            continue
+                    try:
+                        verdict = (finding.get("verdict") or {}) if finding else {}
+                        memory.record_verification(
+                            *key, real=bool(finding),
+                            reason=verdict.get("reason", "") if finding else "not confirmed this run",
+                            severity=(verdict.get("severity") or finding.get("severity", "")) if finding else "")
+                        done.add(key)
+                    except Exception as e:
+                        self.eng.log(f"memory: verification capture skipped ({e})")
+                keys.difference_update(done)
         # Leak-proof generic metrics (opt-in, counters-only, no host/url). Separate
         # store from the ledger; aggregates this run BY CLASS for cross-target ranking.
         if not self.mock and self.use_metrics:

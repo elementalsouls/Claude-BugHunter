@@ -3,12 +3,13 @@
 memory.py — autopilot ledger: cross-engagement capture + skip decisions.
 
 Lets the autonomous hunt loop skip provably-wasteful agent calls: re-confirming a
-known finding, or re-testing a vuln_class that never pays off on this tech stack.
+fresh finding, or re-testing a vuln_class that never pays off on this tech stack.
 Capture is harvested from the engine's own state; skip is gated (off unless the
 engine passes use_memory, i.e. token-saving modes only).
 
 Storage (~/.claude/bughunter/memory/, override BUGHUNTER_MEMORY_DIR):
   findings.jsonl       one row per confirmed finding (cross-target)
+  verifications.jsonl  subsequent confirmations and invalidations (append-only)
   negatives.jsonl      (host, stack_sig, vuln_class) hunted -> not confirmed
   targets/<host>.json  per-target rollup for /pickup
   plants.jsonl         one row per planted blind-XSS OOB canary (survives runs)
@@ -31,13 +32,23 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse
 
 SCHEMA_VERSION = 1
 MAX_BYTES = 10 * 1024 * 1024        # rotate a JSONL past 10 MB
 KEEP = 3                            # backups kept: .1 (newest) .. .3
 DEAD_CLASS_THRESHOLD = 5           # negatives before a (stack,class) is "dead"
+FINDING_TTL_DAYS = 14
+_MIN_TS = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _finding_ttl_days():
+    try:
+        days = int(os.environ.get("BUGHUNTER_FINDING_TTL_DAYS", FINDING_TTL_DAYS))
+    except ValueError:
+        return FINDING_TTL_DAYS
+    return days if days >= 0 else FINDING_TTL_DAYS
 
 
 def _root():
@@ -174,6 +185,10 @@ def _valid_finding(e):
     return isinstance(e.get("tech_stack", []), list)
 
 
+def _finding_id(f):
+    return f.get("url"), f.get("param", ""), f.get("vuln_class")
+
+
 def record_finding(engagement, host, tech_stack, finding, verdict):
     """Capture one confirmed finding. Dedup on (host,url,param,vuln_class)."""
     root = _paths()
@@ -191,12 +206,91 @@ def record_finding(engagement, host, tech_stack, finding, verdict):
     if not _valid_finding(entry):
         print(f"memory: skipping invalid finding {entry.get('url')!r}", file=sys.stderr)
         return False
-    key = (entry["host"], entry["url"], entry["param"], entry["vuln_class"])
+    key = (entry["host"], *_finding_id(entry))
     for e in _read(fp):
-        if (e.get("host"), e.get("url"), e.get("param"), e.get("vuln_class")) == key:
+        if (e.get("host"), *_finding_id(e)) == key:
             return False
     _append(fp, entry)
     return True
+
+
+def record_verification(host: str, url: str, param: str, vuln_class: str, real: bool,
+                        reason: str = "", severity: str = "") -> bool:
+    """Append a recheck verdict without changing the original finding."""
+    root = _paths()
+    host = host or _host(url)
+    row = {"schema_version": SCHEMA_VERSION, "ts": _now(), "host": host, "url": url,
+           "param": param, "vuln_class": vuln_class, "real": bool(real), "reason": reason}
+    if severity:
+        row["severity"] = severity
+    _append(os.path.join(root, "verifications.jsonl"), row)
+    try:
+        _prune_invalidated(root, row)
+    except (OSError, ValueError) as e:
+        print(f"memory: rollup update skipped ({e})", file=sys.stderr)
+    return True
+
+
+def _prune_invalidated(root, row):
+    """Keep /pickup in sync without counting a session or changing other entries."""
+    host, key = row["host"], _finding_id(row)
+    doc = rollup(host)
+    if not isinstance(doc, dict) or not isinstance(doc.get("confirmed"), list):
+        return
+    keep = [f for f in doc["confirmed"] if not isinstance(f, dict) or _finding_id(f) != key]
+    if len(keep) == len(doc["confirmed"]):
+        return
+    # A simultaneous confirmation can have just re-added an invalidated key.
+    status = _finding_status(root, host, *key)
+    if status == "invalidated" or (status == "absent" and not row["real"]):
+        doc["confirmed"] = keep
+        _save_rollup(_rollup_path(root, host), doc)
+
+
+def _finding_ts(row):
+    try:
+        ts = datetime.fromisoformat(row["ts"].replace("Z", "+00:00"))
+        return ts.astimezone(timezone.utc) if ts.tzinfo else _MIN_TS
+    except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
+        return _MIN_TS
+
+
+def _finding_state(root, key, now=None):
+    """Resolve status and carry data from the same read of each ledger."""
+    matches = (f for f in _read(os.path.join(root, "findings.jsonl"))
+               if (f.get("host"), *_finding_id(f)) == key)
+    finding = max(matches, key=_finding_ts, default=None)
+    if finding is None:
+        return "absent", None
+
+    confirmed, invalidated = _finding_ts(finding), None
+    severity, severity_ts = finding.get("severity", ""), confirmed
+    for v in _read(os.path.join(root, "verifications.jsonl")):
+        if (v.get("host"), *_finding_id(v)) != key:
+            continue
+        ts = _finding_ts(v)
+        if v.get("real") is True:
+            if ts >= confirmed:
+                confirmed = ts
+            v_sev = v.get("severity")
+            if isinstance(v_sev, str) and v_sev and ts >= severity_ts:
+                severity_ts = ts
+                severity = v_sev
+        elif v.get("real") is False and (invalidated is None or ts > invalidated):
+            invalidated = ts
+    if invalidated is not None and invalidated >= confirmed:
+        return "invalidated", None
+    ttl = _finding_ttl_days()
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    if confirmed == _MIN_TS or not ttl or (now - confirmed).total_seconds() > ttl * 86400:
+        return "live-stale", None
+    return "live-fresh", dict(finding, severity=severity)
+
+
+def _finding_status(root, host, url, param, vuln_class, now=None):
+    return _finding_state(root, (host, url, param, vuln_class), now)[0]
 
 
 def _parse_key(k):
@@ -212,12 +306,10 @@ def _write_rollup(host, tech_stack, tested, confirmed):
     p = _rollup_path(root, host)
     if p is None:
         return
-    prev = {}
-    if os.path.exists(p):
-        try:
-            prev = json.load(open(p, encoding="utf-8"))
-        except Exception:
-            prev = {}
+    try:
+        prev = rollup(host)
+    except (OSError, ValueError):
+        prev = {}
     if not isinstance(prev, dict):
         prev = {}
     hc_conf = [f for f in confirmed if _host(f.get("url", "")) == host]
@@ -228,7 +320,7 @@ def _write_rollup(host, tech_stack, tested, confirmed):
     tested_here = list(dict.fromkeys(old_tested + [k for k in tested if _parse_key(k)[0] == host]))
     confirmed_here = {}    # one row per finding; a re-confirmation updates its severity
     for f in [c for c in (prev.get("confirmed") or []) if isinstance(c, dict)] + hc_conf:
-        key = (f.get("url"), f.get("param", ""), f.get("vuln_class"))
+        key = _finding_id(f)
         confirmed_here[key] = {"url": f.get("url"), "param": f.get("param", ""),
                                "vuln_class": f.get("vuln_class"), "severity": f.get("severity", "")}
     doc = {
@@ -238,6 +330,10 @@ def _write_rollup(host, tech_stack, tested, confirmed):
         "tested": tested_here,
         "confirmed": list(confirmed_here.values()),
     }
+    _save_rollup(p, doc)
+
+
+def _save_rollup(p, doc):
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=2)
@@ -267,15 +363,17 @@ def skip_decision(host, tech_stack, item):
     """Should the hunt loop skip this worklist item? Off-path returns skip=False."""
     root = _paths()
     url, param, cls = item.get("url", ""), item.get("param", ""), item.get("vuln_class", "")
-    # 1) known-confirmed -> carry the finding forward, no agent
-    for e in _read(os.path.join(root, "findings.jsonl")):
-        if (e.get("host"), e.get("url"), e.get("param"), e.get("vuln_class")) == (host, url, param, cls):
-            carry = {"url": url, "param": param, "vuln_class": cls,
-                     "severity": e.get("severity", ""), "evidence": e.get("verdict_reason", ""),
-                     "verdict_reason": e.get("verdict_reason", ""),
-                     "verdict": {"real": True, "severity": e.get("severity", ""),
-                                 "reason": e.get("verdict_reason", ""), "from_memory": True}}
-            return {"skip": True, "reason": "known-confirmed", "carry": carry}
+    # 1) Only a fresh, uncontradicted finding can be carried forward.
+    status, finding = _finding_state(root, (host, url, param, cls))
+    if status == "live-fresh":
+        reason = finding.get("verdict_reason", "")
+        carry = {"url": url, "param": param, "vuln_class": cls,
+                 "severity": finding["severity"], "evidence": reason, "verdict_reason": reason,
+                 "verdict": {"real": True, "severity": finding["severity"],
+                             "reason": reason, "from_memory": True}}
+        return {"skip": True, "reason": "known-confirmed", "carry": carry}
+    if status != "absent":
+        return {"skip": False, "reason": f"re-verify:{status}", "carry": None, "reverify": True}
     # 2) dead-class: >= threshold negatives for (stack_sig, cls) AND zero confirmations for it
     sig = _stack_sig(tech_stack)
     negatives = _read(os.path.join(root, "negatives.jsonl"))
@@ -295,7 +393,10 @@ def skip_decision(host, tech_stack, item):
 
 def rollup(host):
     p = _rollup_path(_root(), host)
-    return json.load(open(p, encoding="utf-8")) if p and os.path.exists(p) else None
+    if p and os.path.exists(p):
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    return None
 
 
 # --- Blind-XSS OOB callback persistence ------------------------------------
@@ -423,8 +524,11 @@ def gc(action="report", max_mb=10, keep=KEEP, root=None):
 
 
 def _selftest():
-    import tempfile, shutil
-    d = tempfile.mkdtemp()
+    import tempfile, shutil, uuid
+    from unittest.mock import patch
+    d = os.path.join(tempfile.gettempdir(), "memory-" + uuid.uuid4().hex)
+    os.mkdir(d)
+    old_ttl = os.environ.pop("BUGHUNTER_FINDING_TTL_DAYS", None)
     os.environ["BUGHUNTER_MEMORY_DIR"] = d
     try:
         f = {"url": "http://a.com/x", "param": "id", "vuln_class": "idor", "severity": "high"}
@@ -435,10 +539,24 @@ def _selftest():
         negs = _read(os.path.join(d, "negatives.jsonl"))
         assert any(n["vuln_class"] == "xss" for n in negs)          # xss tested, not confirmed -> negative
         assert not any(n["vuln_class"] == "idor" for n in negs)     # idor confirmed -> no negative
-        assert json.load(open(os.path.join(d, "targets", "a.com.json"), encoding="utf-8"))["sessions"] == 1
+        assert rollup("a.com")["sessions"] == 1
         # skip_decision: known-confirmed carries the finding
         skip_res = skip_decision("a.com", ["nextjs"], {"url": "http://a.com/x", "param": "id", "vuln_class": "idor"})
         assert skip_res["skip"] and skip_res["reason"] == "known-confirmed" and skip_res["carry"]["verdict"]["real"] is True
+        # Stale -> rechecked -> invalidated -> confirmed again, without sleeping.
+        old = dict(f, url="http://a.com/old")
+        key = ("a.com", *_finding_id(old))
+        now = datetime.now(timezone.utc)
+        dates = [(now - timedelta(days=n)).isoformat() for n in (FINDING_TTL_DAYS + 1, 2, 1, 0)]
+        with patch.object(sys.modules[__name__], "_now", side_effect=dates):
+            assert record_finding("e0", "a.com", [], old, {})
+            assert skip_decision("a.com", [], old)["reason"] == "re-verify:live-stale"
+            assert record_verification(*key, True, severity="low")
+            assert skip_decision("a.com", [], old)["carry"]["severity"] == "low"
+            assert record_verification(*key, False)
+            assert _finding_status(d, *key) == "invalidated"
+            assert record_verification(*key, True)
+            assert _finding_status(d, *key) == "live-fresh"
         # unseen class is never skipped
         assert skip_decision("a.com", ["nextjs"], {"url": "http://a.com/x", "param": "id", "vuln_class": "rce"})["skip"] is False
         # dead-class only after >= threshold negatives with zero confirmations
@@ -460,6 +578,8 @@ def _selftest():
     finally:
         shutil.rmtree(d)
         os.environ.pop("BUGHUNTER_MEMORY_DIR", None)
+        if old_ttl is not None:
+            os.environ["BUGHUNTER_FINDING_TTL_DAYS"] = old_ttl
 
 
 if __name__ == "__main__":
