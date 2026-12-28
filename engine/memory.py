@@ -31,13 +31,15 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse
 
 SCHEMA_VERSION = 1
 MAX_BYTES = 10 * 1024 * 1024        # rotate a JSONL past 10 MB
 KEEP = 3                            # backups kept: .1 (newest) .. .3
 DEAD_CLASS_THRESHOLD = 5           # negatives before a (stack,class) is "dead"
+FINDING_TTL_DAYS = 14              # a carried confirmed finding re-verifies past this age
+_TS_MIN = datetime(1, 1, 1, tzinfo=timezone.utc)   # an unparseable ts can never look fresh
 
 
 def _root():
@@ -263,19 +265,104 @@ def record_run(engagement, tech_stack, tested, confirmed):
             _write_rollup(host, tech_stack, tested, confirmed)
 
 
+def _parse_ts(s):
+    """ISO-Z timestamp -> aware datetime, or _TS_MIN for anything unparseable.
+
+    A bad ts never raises and never looks fresh, so doubt fails safe to re-verify.
+    """
+    try:
+        dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except (ValueError, TypeError, AttributeError):
+        return _TS_MIN
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _finding_ttl_days():
+    """TTL in days from BUGHUNTER_FINDING_TTL_DAYS, fail-safe to FINDING_TTL_DAYS.
+
+    A missing, non-integer or negative value falls back to the default and never
+    raises; 0 is honored and means "always re-verify".
+    """
+    raw = os.environ.get("BUGHUNTER_FINDING_TTL_DAYS")
+    if raw is None:
+        return FINDING_TTL_DAYS
+    try:
+        n = int(raw)
+    except (ValueError, TypeError):
+        return FINDING_TTL_DAYS
+    return n if n >= 0 else FINDING_TTL_DAYS
+
+
+def record_verification(host, url, param, vuln_class, real, reason=""):
+    """Append one re-verification outcome to verifications.jsonl. Returns True on write.
+
+    Append-only: findings.jsonl is never mutated. A finding's liveness is
+    reconciled from these rows by timestamp (see _finding_status).
+    """
+    root = _paths()
+    if not (host and url and vuln_class):
+        return False
+    _append(os.path.join(root, "verifications.jsonl"), {
+        "schema_version": SCHEMA_VERSION, "ts": _now(), "host": host, "url": url,
+        "param": param, "vuln_class": vuln_class, "real": bool(real), "reason": reason,
+    })
+    return True
+
+
+def _finding_status(root, host, url, param, vuln_class, now=None):
+    """Liveness of a carried finding: live-fresh | live-stale | invalidated | absent.
+
+    confirm_ts = newest ts over matching findings rows and real=True verifications.
+    invalid_ts = newest ts over matching real=False verifications. A tie or a
+    newer invalidation -> invalidated; an unparseable confirm or an age past the
+    TTL -> live-stale (re-verify); otherwise live-fresh.
+    """
+    key = (host, url, param, vuln_class)
+    confirm_ts = None
+    for e in _read(os.path.join(root, "findings.jsonl")):
+        if (e.get("host"), e.get("url"), e.get("param"), e.get("vuln_class")) == key:
+            ts = _parse_ts(e.get("ts"))
+            confirm_ts = ts if confirm_ts is None else max(confirm_ts, ts)
+    if confirm_ts is None:
+        return "absent"
+    invalid_ts = _TS_MIN
+    for v in _read(os.path.join(root, "verifications.jsonl")):
+        if (v.get("host"), v.get("url"), v.get("param"), v.get("vuln_class")) == key:
+            ts = _parse_ts(v.get("ts"))
+            if v.get("real"):
+                confirm_ts = max(confirm_ts, ts)
+            else:
+                invalid_ts = max(invalid_ts, ts)
+    # An unparseable/absent confirm fails safe to re-verify, never to an
+    # invalidated tombstone — checked before the tie so a malformed ts with no
+    # real contradiction (invalid_ts also _TS_MIN) does not read as invalidated.
+    if confirm_ts <= _TS_MIN:
+        return "live-stale"
+    if invalid_ts >= confirm_ts:
+        return "invalidated"
+    now = now or datetime.now(timezone.utc)
+    return "live-fresh" if (now - confirm_ts) <= timedelta(days=_finding_ttl_days()) else "live-stale"
+
+
 def skip_decision(host, tech_stack, item):
     """Should the hunt loop skip this worklist item? Off-path returns skip=False."""
     root = _paths()
     url, param, cls = item.get("url", ""), item.get("param", ""), item.get("vuln_class", "")
-    # 1) known-confirmed -> carry the finding forward, no agent
-    for e in _read(os.path.join(root, "findings.jsonl")):
-        if (e.get("host"), e.get("url"), e.get("param"), e.get("vuln_class")) == (host, url, param, cls):
-            carry = {"url": url, "param": param, "vuln_class": cls,
-                     "severity": e.get("severity", ""), "evidence": e.get("verdict_reason", ""),
-                     "verdict_reason": e.get("verdict_reason", ""),
-                     "verdict": {"real": True, "severity": e.get("severity", ""),
-                                 "reason": e.get("verdict_reason", ""), "from_memory": True}}
-            return {"skip": True, "reason": "known-confirmed", "carry": carry}
+    # 1) known-confirmed -> carry the finding forward ONLY while it is live-fresh.
+    #    Past the TTL or after a contradicting re-verification it must be re-tested,
+    #    so a patched bug can never ride stale memory into a new report.
+    status = _finding_status(root, host, url, param, cls)
+    if status == "live-fresh":
+        for e in _read(os.path.join(root, "findings.jsonl")):
+            if (e.get("host"), e.get("url"), e.get("param"), e.get("vuln_class")) == (host, url, param, cls):
+                carry = {"url": url, "param": param, "vuln_class": cls,
+                         "severity": e.get("severity", ""), "evidence": e.get("verdict_reason", ""),
+                         "verdict_reason": e.get("verdict_reason", ""),
+                         "verdict": {"real": True, "severity": e.get("severity", ""),
+                                     "reason": e.get("verdict_reason", ""), "from_memory": True}}
+                return {"skip": True, "reason": "known-confirmed", "carry": carry}
+    elif status != "absent":
+        return {"skip": False, "reason": f"re-verify:{status}", "carry": None, "reverify": True}
     # 2) dead-class: >= threshold negatives for (stack_sig, cls) AND zero confirmations for it
     sig = _stack_sig(tech_stack)
     # An empty sig means recon found no tech; it is not a shared stack. Pooling all
@@ -463,6 +550,25 @@ def _selftest():
         assert len(hits) == 1 and hits[0]["severity"] == "high" and hits[0]["host"] == "c.com"
         assert correlate_callbacks(["cbh-k1"]) == []                                       # idempotent
         assert pending_plants("c.com") == []                                               # fired -> not pending
+        # finding death-condition: stale -> re-verify -> refresh -> invalidate -> resurrect
+        now = datetime.now(timezone.utc)
+        fmt = "%Y-%m-%dT%H:%M:%SZ"
+        dk = dict(host="d.com", url="http://d.com/x", param="id", vuln_class="idor")
+        _append(os.path.join(d, "findings.jsonl"), {
+            "schema_version": SCHEMA_VERSION, "ts": (now - timedelta(days=FINDING_TTL_DAYS + 1)).strftime(fmt),
+            "engagement": "e", "severity": "high", "verdict_reason": "c", "tech_stack": [], **dk})
+        ditem = {"url": "http://d.com/x", "param": "id", "vuln_class": "idor"}
+        r = skip_decision("d.com", [], ditem)
+        assert r["skip"] is False and r.get("reverify") and r["reason"].startswith("re-verify")  # stale
+        assert record_verification(dk["host"], dk["url"], dk["param"], dk["vuln_class"], True) is True
+        assert _finding_status(d, **dk) == "live-fresh"                                     # re-confirm refreshes
+        vp = os.path.join(d, "verifications.jsonl")
+        _append(vp, {"schema_version": SCHEMA_VERSION, "ts": (now + timedelta(days=1)).strftime(fmt),
+                     "real": False, "reason": "patched", **dk})
+        assert _finding_status(d, **dk) == "invalidated"                                    # newer contradiction
+        _append(vp, {"schema_version": SCHEMA_VERSION, "ts": (now + timedelta(days=2)).strftime(fmt),
+                     "real": True, "reason": "reopened", **dk})
+        assert _finding_status(d, **dk) == "live-fresh"                                     # newer re-confirm wins
         print("memory.py self-test: PASS")
     finally:
         shutil.rmtree(d)

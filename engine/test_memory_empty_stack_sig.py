@@ -58,7 +58,7 @@ class EmptyStackSig(unittest.TestCase):
         self.assertIn("dead-class", d["reason"])
 
     def test_known_confirmed_still_skips_with_blank_sig(self):
-        row = {"schema_version": 1, "ts": "2025-01-01T00:00:00Z", "engagement": "e",
+        row = {"schema_version": 1, "ts": memory._now(), "engagement": "e",
                "host": "a.test", "url": "https://a.test/x", "param": "id",
                "vuln_class": "idor", "severity": "high", "verdict_reason": "confirmed"}
         with open(os.path.join(memory._paths(), "findings.jsonl"), "w", encoding="utf-8") as f:

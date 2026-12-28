@@ -65,6 +65,7 @@ class Engine:
         self.parallel = max(1, parallel)
         self.use_memory = use_memory and not mock
         self.use_metrics = use_metrics and not mock
+        self._reverify_keys = set()   # memory-carried findings re-tested this run (end-of-run capture)
         self.eng.log(f"engine start | scope={self.scope.name} in={self.scope.in_scope} "
                      f"out={self.scope.out_of_scope} seeds={self.scope.seeds} mock={mock} "
                      f"intrusive={'ALLOWED' if allow_intrusive else 'READ-ONLY (default)'}")
@@ -300,6 +301,11 @@ class Engine:
                     self.eng.mark_tested(it, coverage="finding" if d["carry"] else "clean",
                                          note=f"{LEDGER_SKIP_NOTE} ({d['reason']})")
                     continue
+                if d.get("reverify"):
+                    # not skipped: it is re-hunted below; record so its real outcome
+                    # (confirmed or not) is written to verifications.jsonl at end-of-run.
+                    self._reverify_keys.add((memory._host(it["url"]), it["url"],
+                                             it.get("param", ""), it.get("vuln_class", "")))
             todo.append(it)
         self.eng.log(f"hunt: testing {len(todo)} item(s), {self.parallel} at a time")
         for it, f in self._run_parallel(self._hunt_agent, todo):
@@ -507,6 +513,7 @@ class Engine:
                 memory.record_run(self.scope.name, self._tech(), self._hunted_keys(), self.eng.state["confirmed"])
             except Exception as e:
                 self.eng.log(f"memory: rollup skipped ({e})")
+            self._capture_reverifications()
         # Leak-proof generic metrics (opt-in, counters-only, no host/url). Separate
         # store from the ledger; aggregates this run BY CLASS for cross-target ranking.
         if not self.mock and self.use_metrics:
@@ -541,6 +548,23 @@ class Engine:
             done["tested"] += new_t
             done["confirmed"] += [self.eng._key(f) for f in new_c if self.eng._key(f) not in seen_c]
             self.eng.save()
+
+    def _capture_reverifications(self):
+        """Write each re-verified memory-carried finding's outcome to the ledger.
+
+        real iff the finding was confirmed again this run. Best-effort: a capture
+        failure never breaks the run. The verifier stays the only judge; memory
+        only records the outcome it already produced.
+        """
+        if self.mock or not self.use_memory or not self._reverify_keys:
+            return
+        confirmed_keys = {self.eng._key(f) for f in self.eng.state["confirmed"]}
+        for host, url, param, cls in self._reverify_keys:
+            real = f"{url}|{param}|{cls}" in confirmed_keys
+            try:
+                memory.record_verification(host, url, param, cls, real, "re-verify")
+            except Exception as e:
+                self.eng.log(f"memory: re-verify capture skipped ({e})")
 
     def _hunted_keys(self):
         """Tested keys a hunt agent actually ran on.

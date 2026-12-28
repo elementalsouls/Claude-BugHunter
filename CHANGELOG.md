@@ -16,6 +16,33 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   `hunt-ato`/`hunt-brute-force`/`hunt-session`, and TLS to `hunt-tls-network`.
   Bundle now ships 88 skills (59 `hunt-*`).
 
+### Changed
+- **`--use-memory` finding death-condition.** A memory-confirmed finding is
+  re-carried only while it is *fresh*. Once it is older than the TTL (default
+  14 days, override with `BUGHUNTER_FINDING_TTL_DAYS`, `0` = always re-verify)
+  or a later re-verification contradicts it, the hunt loop re-tests it and
+  records the outcome to a new append-only `verifications.jsonl`, so a bug
+  patched since the last run can no longer ride stale memory into a report.
+  `findings.jsonl` is never mutated; the verifier stays the only judge. (#487)
+
+### Fixed
+- `skill_map`/`hunt-dispatch`: route the `crypto` class to `hunt-crypto` and
+  list it in the wapt load set, restoring skill-lint CI. (#488)
+- `hunt-file-upload`: escape the YAML `\0` so the description can no longer
+  carry a NUL byte that strict gateways reject with HTTP 400. (#483)
+- `triage-validation`: align the 7-Question cross-link table with the actual
+  gate and require an internal endpoint response (not a bare DNS/HTTP callback)
+  for High/Critical SSRF. (#468, #469)
+- `cbh triage` Q5 no longer counts a bare "previously" (e.g. "previously
+  reported") as novelty. (#482)
+- `memory`: un-fingerprinted (empty stack-signature) targets are no longer
+  pooled into one dead class; `correlate_callbacks` gains a preview mode that
+  does not mark a canary fired. (#467, #475)
+- `cbh` host-ranking matches a hint in a middle dash-token (`eu-api-prod`);
+  HackerOne MCP strips query/fragment before taking the report id; `setup-mcp`
+  builds the Codex alt-command without a `TypeError` for URL-type MCPs.
+  (#476, #486, #485)
+
 ## [2.1.1] - 2026-12-15
 
 Security + feature release. Ships the four published GitHub Security Advisories
