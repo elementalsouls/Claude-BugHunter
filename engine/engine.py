@@ -109,7 +109,7 @@ class Engine:
         # `[A-Za-z0-9.\-]+` pattern truncated there and missed it (#277). in_scope_host
         # resolves each authority the same way the request would (fails closed on a
         # host it cannot parse), so an unparseable or off-scope authority is flagged.
-        hosts = set(re.findall(r'https?://([^\s/?#]+)', blob)) | set(contacted)
+        hosts = {_trim_authority(a) for a in re.findall(r'https?://([^\s/?#]+)', blob)} | set(contacted)
         return sorted({h for h in hosts if h and not self.scope.in_scope_host(h)})
 
     # ---------------- osint (deterministic scope expansion) ----------------
@@ -620,6 +620,19 @@ def _md_request(value):
         return " " + _md_code(s)
     fence = "`" * max(3, max(map(len, re.findall(r"`+", s)), default=0) + 1)
     return "\n" + "\n".join(("  " + ln) if ln else "" for ln in [fence, *lines, fence])
+
+
+def _trim_authority(authority):
+    """`authority` without the text that closes it in a PoC, not in the URL.
+
+    A URL with no path runs into the quote or bracket around it
+    (`curl 'https://app.test'`, `{"next":"https://app.test","a":1}`), so an
+    in-scope host was read as `app.test'` and flagged as out of scope. None of
+    these characters is valid in a host. An "@" after the cut means they may be
+    userinfo in front of the real host (`https://app.test'@evil.test`): keep
+    everything, so the scope check still sees it and fails closed."""
+    head = re.split(r"""\\*["'`<>(),;|]|\*\*""", authority, maxsplit=1)[0]
+    return head if head and "@" not in authority[len(head):] else authority
 
 
 def _contacted_hosts(value):
