@@ -55,12 +55,17 @@ _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 # The AWS pattern catalog above only matched AccessKeyId (AKIA…); a captured body
 # could still carry SecretAccessKey / SessionToken / Token in the clear. Key names
 # are matched whole (word-bounded), so `user_token_count` is not a false positive.
-_SENSITIVE_KV = re.compile(
+_SENSITIVE_KEY = (
     r'(?i)("?\b(?:secret[_-]?access[_-]?key|aws[_-]?secret[_-]?access[_-]?key|'
     r'session[_-]?token|access[_-]?token|refresh[_-]?token|id[_-]?token|'
     r'client[_-]?secret|api[_-]?secret|private[_-]?key|x[_-]?csrf[_-]?token|'
-    r'csrf[_-]?token|password|passwd|token|secret)\b"?\s*[:=]\s*"?)'
-    r'([^"\s,&}\]]{3,})')
+    r'csrf[_-]?token|password|passwd|token|secret)\b"?\s*[:=]\s*')
+# A quoted value runs to its closing quote: a password may hold spaces, commas,
+# "&", brackets or an escaped quote, and all of it is the secret. Anything else
+# (form data, or a quote that never closes) ends at the first delimiter.
+_SENSITIVE_QUOTED = re.compile(
+    _SENSITIVE_KEY + r')(["\'])((?:\\.|(?!\2)[^\\\r\n]){3,})\2')
+_SENSITIVE_KV = re.compile(_SENSITIVE_KEY + r'"?)(?!["\']?\[REDACTED)([^"\s,&}\]]{3,})')
 # AWS STS session tokens (very long, fixed prefixes) wherever they appear.
 _AWS_SESSION_TOKEN = re.compile(r'\b(?:FQoG|IQoJ|AQoD)[A-Za-z0-9/+=_\-]{40,}')
 _SENSITIVE_HEADERS = {"set-cookie", "cookie", "authorization",
@@ -77,6 +82,7 @@ def _redact(text):
         text = rx.sub("[REDACTED-SECRET]", text)
     # Key-based first so a `"Token":"FQoG…"` is redacted once (whole value); then
     # the bare-prefix pass catches any session token not behind a sensitive key.
+    text = _SENSITIVE_QUOTED.sub(lambda m: f"{m.group(1)}{m.group(2)}[REDACTED-SECRET]{m.group(2)}", text)
     text = _SENSITIVE_KV.sub(lambda m: m.group(1) + "[REDACTED-SECRET]", text)
     text = _AWS_SESSION_TOKEN.sub("[REDACTED-SECRET]", text)
     return _EMAIL_RE.sub("[REDACTED-EMAIL]", text)
