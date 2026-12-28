@@ -262,6 +262,15 @@ class GetReportTests(unittest.TestCase):
                 out = h1.get_report({"url": u})
             self.assertEqual(out["id"], 826361)
 
+    def test_slash_in_query_or_fragment_does_not_shift_the_id(self):
+        # the id must come from the path, not a slash buried in ?query or #fragment
+        for u in ("https://hackerone.com/reports/826361?next=/reports/999",
+                  "https://hackerone.com/reports/826361#activity/999",
+                  "https://hackerone.com/reports/826361/?x=1#y/999"):
+            with patch.object(h1.urllib.request, "urlopen", _urlopen_returning(_FULL_REPORT)):
+                out = h1.get_report({"url": u})
+            self.assertEqual(out["id"], 826361)
+
 
 if __name__ == "__main__":
     unittest.main()

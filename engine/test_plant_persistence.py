@@ -72,6 +72,17 @@ class PlantStoreTests(unittest.TestCase):
         self.assertEqual(len(first), 1)
         self.assertEqual(second, [])
 
+    # L3b — preview (commit=False) returns findings but never marks a canary fired
+    def test_correlate_preview_does_not_mutate_ledger(self):
+        memory.record_plant("e1", "a.test", "cbh-eee", url="https://a.test/x")
+        preview = memory.correlate_callbacks(["cbh-eee"], commit=False)
+        self.assertEqual(len(preview), 1)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "callbacks.jsonl")))
+        # a later committing run must still be able to file it
+        recorded = memory.correlate_callbacks(["cbh-eee"], commit=True)
+        self.assertEqual(len(recorded), 1)
+        self.assertTrue(memory._read(os.path.join(self.d, "callbacks.jsonl")))
+
     # L4 — unknown token matches nothing
     def test_correlate_ignores_unknown_token(self):
         memory.record_plant("e1", "a.test", "cbh-eee", url="https://a.test/x")

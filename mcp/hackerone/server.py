@@ -340,7 +340,7 @@ def get_report(args):
     if has_id:
         s = str(rid_arg).strip()
     else:
-        s = str(url).strip().rstrip("/").rsplit("/", 1)[-1].split("?")[0].split("#")[0]
+        s = str(url).strip().split("#", 1)[0].split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1]
     # isascii guard: str.isdigit() is True for unicode superscripts/other-script digits
     # that int() would reject or silently reparse to a different number.
     if not (s.isascii() and s.isdigit()):

@@ -243,7 +243,8 @@ def write_codex(cmd, args, env, dry, name="burp", url=None):
         text += block + "\n"
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
-    print(f"  ✓ Codex {name} MCP written.  (alt: `codex mcp add {name} -- " + " ".join([cmd] + args) + "`)")
+    alt = f"codex mcp add {name} --url {url}" if url else f"codex mcp add {name} -- {' '.join([cmd] + args)}"
+    print(f"  ✓ Codex {name} MCP written.  (alt: `{alt}`)")
 
 
 def _hermes_mcp_server_state(existing, name):
