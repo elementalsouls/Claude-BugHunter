@@ -471,7 +471,7 @@ def _subdomain_labels(host: str, target: str | None) -> list[str]:
 
 
 def _label_has(label: str, word: str) -> bool:
-    return label == word or label.startswith(word + "-") or label.endswith("-" + word)
+    return word in label.split("-")
 
 
 def _rank_host(host: str, target: str | None = None) -> tuple[str, str]:
@@ -701,7 +701,7 @@ TRIAGE_QUESTIONS = [
     ("Q4", "Does it work without privileged access an attacker can't get?",
      ["attacker", "unauthenticated", "user-role", "low-priv", "any user", "session"]),
     ("Q5", "Is this not already known or documented behavior?",
-     ["disclosed-reports", "h1 hacktivity", "not duplicate", "novel", "first reported", "previously unknown", "previously"]),
+     ["disclosed-reports", "h1 hacktivity", "not duplicate", "novel", "first reported", "previously unknown", "previously unreported", "not previously"]),
     ("Q6", "Can impact be proved beyond 'technically possible'?",
      ["leaked", "exfiltrated", "rce", "data:", "credential", "session-id", "cookie:",
       "admin email", "production", "oob callback", "interactsh"]),
@@ -1057,7 +1057,7 @@ def cmd_correlate(args: argparse.Namespace) -> int:
             return 2
         raw = p.read_text(encoding="utf-8")
     observed = [ln.strip() for ln in raw.splitlines() if ln.strip()]
-    findings = mem.correlate_callbacks(observed)
+    findings = mem.correlate_callbacks(observed, commit=bool(args.record))
     section("correlate — blind-XSS OOB callbacks")
     if not findings:
         pend = mem.pending_plants()

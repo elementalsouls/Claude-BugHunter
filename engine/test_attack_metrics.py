@@ -123,6 +123,21 @@ class StackSigTests(_Store):
                          [("idor", 1, 1)])
         self.assertNotIn("a.example", self._file())
 
+    def test_long_stack_sig_of_valid_tech_tokens_is_allowed(self):
+        # Six common techs join to >60 chars; every token is generic on its own.
+        sig = AM._stack_sig(["Amazon Web Services", "Cloudflare", "Django",
+                             "Google Analytics", "Nginx:1.25.3", "React:18.2"])
+        self.assertGreater(len(sig), 60)
+        self.assertTrue(AM.update(sig, "idor", attempts=2, successes=1))
+        self.assertEqual([(r["vuln_class"], r["attempts"], r["successes"])
+                          for r in AM.rank(sig)], [("idor", 2, 1)])
+
+    def test_over_long_stack_sig_is_still_bounded(self):
+        sig = "|".join("tech%03d" % i for i in range(100))
+        self.assertGreater(len(sig), AM._MAX_STACK_SIG_LEN)
+        self.assertFalse(AM.update(sig, "idor", attempts=1))
+        self.assertEqual(self._file(), "")
+
 
 if __name__ == "__main__":
     unittest.main()

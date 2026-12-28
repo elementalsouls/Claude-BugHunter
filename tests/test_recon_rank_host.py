@@ -33,6 +33,14 @@ class RankHostTests(unittest.TestCase):
             with self.subTest(host=host):
                 self.assertEqual(self.rank(host, target), "P2")
 
+    def test_middle_dash_token_hint_ranks_p1(self):
+        # a hint joined in the MIDDLE of a dashed label (eu-api-prod) used to miss.
+        target = "example.com"
+        for host in ("eu-api-prod.example.com", "my-auth-service.example.com",
+                     "acme-staging-eu.example.com"):
+            with self.subTest(host=host):
+                self.assertEqual(self.rank(host, target), "P1")
+
     def test_real_hints_still_rank_p1(self):
         target = "example.com"
         for host in ("api.example.com", "api-v2.example.com", "v2.api.example.com",

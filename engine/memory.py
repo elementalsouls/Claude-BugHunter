@@ -278,6 +278,11 @@ def skip_decision(host, tech_stack, item):
             return {"skip": True, "reason": "known-confirmed", "carry": carry}
     # 2) dead-class: >= threshold negatives for (stack_sig, cls) AND zero confirmations for it
     sig = _stack_sig(tech_stack)
+    # An empty sig means recon found no tech; it is not a shared stack. Pooling all
+    # un-fingerprinted hosts under "" lets one class go dead for every later blank
+    # target whatever it really runs, silently skipping real work under --use-memory.
+    if not sig:
+        return {"skip": False, "reason": "", "carry": None}
     negatives = _read(os.path.join(root, "negatives.jsonl"))
     distinct = {
         (entry.get("engagement") or index, entry.get("host"))
@@ -340,15 +345,16 @@ def _observed_tokens(observed):
     return toks
 
 
-def correlate_callbacks(observed):
+def correlate_callbacks(observed, commit=True):
     """Match observed OOB callbacks to planted canaries; emit new findings.
 
     `observed` is injected data — a list of canary tokens or dicts carrying a
     `canary` key (plus optional source_ip / user_agent / ts). For each planted
     canary seen in `observed` that has not already fired (callbacks.jsonl), a
-    callback row is appended and a finding-shaped dict is returned. Idempotent:
-    an already-fired canary is skipped, so a callback is never reported twice
-    across runs.
+    finding-shaped dict is returned. With commit=True a callback row is also
+    appended, marking the canary fired; with commit=False (preview) nothing is
+    written, so a later committing run can still file the finding. Idempotent:
+    an already-fired canary is skipped, so a callback is never reported twice.
     """
     root = _paths()
     toks = _observed_tokens(observed)
@@ -366,12 +372,13 @@ def correlate_callbacks(observed):
             continue
         fired.add(tok)                       # guard against duplicate canary rows in one call
         meta = by_canary.get(tok, {})
-        _append(os.path.join(root, "callbacks.jsonl"), {
-            "schema_version": SCHEMA_VERSION, "ts": _now(), "canary": tok,
-            "host": plant.get("host", ""), "engagement": plant.get("engagement", ""),
-            "source_ip": meta.get("source_ip", "") if isinstance(meta, dict) else "",
-            "user_agent": meta.get("user_agent", "") if isinstance(meta, dict) else "",
-        })
+        if commit:
+            _append(os.path.join(root, "callbacks.jsonl"), {
+                "schema_version": SCHEMA_VERSION, "ts": _now(), "canary": tok,
+                "host": plant.get("host", ""), "engagement": plant.get("engagement", ""),
+                "source_ip": meta.get("source_ip", "") if isinstance(meta, dict) else "",
+                "user_agent": meta.get("user_agent", "") if isinstance(meta, dict) else "",
+            })
         sink = plant.get("sink", "")
         out.append({
             "host": plant.get("host", ""), "url": plant.get("url", ""),

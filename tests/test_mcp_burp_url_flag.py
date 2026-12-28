@@ -50,6 +50,21 @@ class BurpUrlImpliesBurpTest(unittest.TestCase):
             self.assertEqual(servers["burp"]["command"][0], "fixture")
             self.assertEqual(servers["hackerone"]["type"], "local")
 
+    def test_codex_url_entry_writes_without_typeerror(self):
+        # a URL-type MCP has no cmd/args; the Codex alt line must not join them.
+        url = "http://127.0.0.1:9876/mcp"
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--codex", "--burp-url", url],
+                capture_output=True, text=True,
+                env={**os.environ, "HOME": tmp, "USERPROFILE": tmp},
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("TypeError", result.stdout + result.stderr)
+            self.assertIn(f"codex mcp add burp --url {url}", result.stdout)
+            toml = (Path(tmp) / ".codex/config.toml").read_text(encoding="utf-8")
+            self.assertIn(f'url = "{url}"', toml)
+
 
 if __name__ == "__main__":
     unittest.main()

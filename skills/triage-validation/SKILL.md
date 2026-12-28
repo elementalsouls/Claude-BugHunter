@@ -317,7 +317,7 @@ Before labelling any finding **Critical** or **High** anywhere in your notes or 
 5. **Has the program rejected this severity class before?**
    — Many programs cap "info disclosure with no concrete impact" at Low/Info regardless of the data type. Read the program scope.
 6. **For an UNAUTHENTICATED High/Critical class (SSRF, RCE, injection), do I have a conclusive *non-destructive* PoC?**
-   — The minimum bar is an out-of-band callback you own (DNS or HTTP hit to your Collaborator/listener) for a blind class, or safe, bounded output for a reflected one (an arithmetic eval like `5*5=25`, a single internal endpoint's response body, `id`/`whoami` output — never `rm`, never a write, never mass extraction). "The request went out" or "no error came back" is not a PoC; it's a primitive. See `security-arsenal`'s OOB sections for the exact payloads. No conclusive non-destructive proof → it is not yet Critical.
+   — The minimum bar is an out-of-band callback you own (DNS or HTTP hit to your Collaborator/listener) for a blind class other than SSRF, an internal endpoint response containing data for SSRF, or safe, bounded output for a reflected one (an arithmetic eval like `5*5=25`, a single internal endpoint's response body, `id`/`whoami` output — never `rm`, never a write, never mass extraction). "The request went out" or "no error came back" is not a PoC; it's a primitive. See `security-arsenal`'s OOB sections for the exact payloads. No conclusive non-destructive proof → it is not yet Critical.
 
 **Lesson from an authorized engagement:** JWT `alg:none` was initially labelled **Critical** based on the signature-bypass primitive being confirmed at the audience-validation layer. Subsequent testing showed the issuer-trust check still rejected unsigned tokens — the full ATO chain did not complete. Finding had to be retracted. If the Pre-Severity Gate had been run on the original draft, Q1 would have killed the Critical label before submission.
 
@@ -418,12 +418,12 @@ The 7 questions are the umbrella; the discipline rules from `bb-methodology` are
 
 | 7Q Question | Discipline Rule (bb-methodology) |
 |---|---|
-| Q1 (real HTTP request that does something) | Reproducibility Gate |
-| Q2 (impact beyond informational) | Pre-Severity Gate |
-| Q3 (server-side state change or data leak) | Server-Policy-vs-State |
-| Q4 (cross-tenant / cross-user demonstrated) | OOB Gate (for blind class), Marker Discipline (for reflective class) |
+| Q1 (usable right now, with a real HTTP request) | Reproducibility Gate + Marker Discipline |
+| Q2 (impact on the program's accepted list) | Pre-Severity Gate |
+| Q3 (root cause in an in-scope asset) | scope.md lookup (engagement scaffold) |
+| Q4 (no privileged access an attacker can't realistically get) | Reproduce from a standard, non-admin account |
 | Q5 (not already known / dup) | disclosed-reports/ index + HackerOne hacktivity check |
-| Q6 (impact beyond technically possible) | OOB Gate + Body-Diff Rule + Statistical-Sample Rule |
-| Q7 (in scope per program rules) | scope.md lookup (engagement scaffold) |
+| Q6 (impact beyond technically possible) | OOB Gate + Body-Diff Rule + Statistical-Sample Rule + Server-Policy-vs-State |
+| Q7 (not a known-invalid bug class) | NEVER SUBMIT list and CONDITIONALLY VALID table (this file) |
 
-When a question is hard to answer "yes" to, the cross-linked rule tells you which artifact to produce to make the answer yes. Q6 is the one most engagements stumble on; that's why three discipline rules back it.
+When a question is hard to answer "yes" to, the cross-linked rule tells you which artifact to produce to make the answer yes. Q6 is the one most engagements stumble on; that's why four discipline rules back it.
