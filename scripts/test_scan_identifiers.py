@@ -148,6 +148,21 @@ def main():
         assert mod.main([concat]) == 1, "concatenated two-word name must be caught (#340)"
         os.remove(local)
 
+        # 3e. a two-word name wrapped across a line break is still the name:
+        # prose wraps at ~80 cols, so "acme\ncorp" must hit like "acme corp"
+        # (lint_skills shingles the whole file and already catches this form).
+        wrapped = os.path.join(tmp, "wrapped.md")
+        with open(wrapped, "w") as fh:
+            fh.write("The staging box belonged to acme\ncorp internal tooling.\n")
+        assert mod.main([wrapped]) == 1, "line-wrapped two-word name must be caught"
+        with open(deny, "w") as fh:
+            fh.write(hashlib.sha256("acme corp".encode()).hexdigest() + "\n")
+        assert mod.main([wrapped]) == 1, "wrapped spaced-hash name must be caught"
+        unwrapped_clean = os.path.join(tmp, "wrapped-clean.md")
+        with open(unwrapped_clean, "w") as fh:
+            fh.write("The staging box belonged to acme\nwidget internal tooling.\n")
+        assert mod.main([unwrapped_clean]) == 0, "wrapped non-name must stay clean"
+
         # 4. fail-closed on empty denylist
         with open(deny, "w") as fh:
             fh.write("# comments only, no hashes\n")
