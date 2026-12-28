@@ -583,11 +583,36 @@ _OTHER_LABELS = ("rewards", "bounties", "bounty", "bounty table", "rules", "prog
                  "known issues", "updates", "overview", "description", "severity")
 
 
+_SCOPE_PHRASE = re.compile(r"\b(?:out[ -]of|not[ -]in|in)[ -]scope\b")
+
+
+def _long_text_label(line, label):
+    """A list heading written as a sentence ("The following assets are out of scope:").
+
+    Only a line that is formatted as a heading counts: it starts with "#", or it is
+    not a bullet and ends with ":" or says "following". A sentence that merely
+    mentions scope ("- Reports from scanners are out of scope") opens no section.
+    The first scope phrase decides, and "in" must also end the heading, so doubt
+    never turns a list into allow rules."""
+    s = line.strip()
+    heading = s.startswith("#") or (
+        not re.match(r"(?:[-*+•]|\d+[.)])\s", s)
+        and (s.rstrip("*_` ").endswith(":") or re.search(r"\bfollowing\b", label)))
+    m = _SCOPE_PHRASE.search(label) if heading else None
+    if not m:
+        return None
+    if not m.group(0).startswith("in"):
+        return "out"
+    return "in" if m.end() == len(label) else None
+
+
 def _text_label(line):
     label = _LABEL_CLEAN.sub("", line.strip()).lower()
     label = re.sub(r"\s*\(\d+\)$", "", label)                  # "In scope (12)"
-    if not label or len(label.split()) > 6:
+    if not label:
         return None
+    if len(label.split()) > 6:
+        return _long_text_label(line, label)
     if label in _OTHER_LABELS:
         return "other"
     for phrase in _OUT_LABELS:
