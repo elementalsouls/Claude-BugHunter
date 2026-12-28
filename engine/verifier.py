@@ -239,6 +239,27 @@ def _query_values(url):
         return []
 
 
+def _redirect_hosts(url, param):
+    """The hosts the open-redirect payload in `url` could point at.
+
+    A redirect URL often carries a second, harmless URL (`?ref=https://app/home&
+    next=https://evil/`), so the tested parameter decides. Without one (or when it
+    holds no URL), any query URL counts, and one on the target's own host only
+    when there is no other."""
+    def hosts(values):
+        found = [_host(v) for v in values if v.startswith("//") or "://" in v]
+        return list(dict.fromkeys(h for h in found if h))
+    try:
+        query = parse_qs(urlparse(url).query)
+    except ValueError:
+        return []
+    tested = hosts(query.get(param or "", []))
+    if tested:
+        return tested
+    every = hosts(_query_values(url))
+    return [h for h in every if h != _host(url)] or every
+
+
 def _oracle(url, location, body):
     """The facts corroborate() judges, read off one response.
 
@@ -322,11 +343,10 @@ def corroborate(finding):
             else tag("failed", "no DB error signature in body")
 
     if vc == "open-redirect":
-        want = next((_host(v) for v in _query_values(ex.get("final_url", ""))
-                     if (v.startswith("//") or "://" in v) and _host(v)), "")
+        want = _redirect_hosts(ex.get("final_url", ""), finding.get("param"))
         got = facts.get("location_host") or ""
-        return tag("confirmed", f"Location host == {got}") if want and got == want \
-            else tag("failed", f"Location host {got!r} != payload host {want!r}")
+        return tag("confirmed", f"Location host == {got}") if got and got in want \
+            else tag("failed", f"Location host {got!r} != payload host {' or '.join(want)!r}")
 
     if vc == "xss":
         # the agent's OWN injected value, checked verbatim+unencoded in the body.
