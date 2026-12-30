@@ -692,6 +692,8 @@ def _seed_origin(seed):
     host = u.hostname or ""
     if not host:
         return ""
+    if ":" in host:                       # urlparse drops IPv6 brackets; an unbracketed
+        host = f"[{host}]"                # literal is not a valid URL authority
     try:
         port = u.port
     except ValueError:
