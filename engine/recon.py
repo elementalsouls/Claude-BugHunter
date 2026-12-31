@@ -425,7 +425,8 @@ def _gau_urls(scope, log):
     urls = {}
     for apex in sorted(apexes):
         try:
-            out = subprocess.run(["gau", apex], capture_output=True, text=True, timeout=120).stdout
+            out = subprocess.run(["gau", apex], capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=120).stdout
         except Exception:
             out = ""
         for u in out.splitlines():
@@ -515,7 +516,8 @@ def _katana_urls(scope, log, depth=2, timeout=150):
         if out_scope:
             cmd += ["-cos", out_scope]
         try:
-            out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+            out = subprocess.run(cmd, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=timeout).stdout
         except Exception:
             out = ""
         for u in out.splitlines():
@@ -537,7 +539,8 @@ def _probe(url, timeout=12, allow=None):
         try:
             out = subprocess.run(
                 ["curl", "-s", "-g", "-m", str(timeout), "-w", "\\n__ST__%{http_code}__LOC__%{redirect_url}", "--", u],
-                capture_output=True, text=True, timeout=timeout + 5).stdout
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=timeout + 5).stdout
             if "__ST__" in out:
                 body, meta = out.rsplit("__ST__", 1)
                 st, _, loc = meta.partition("__LOC__")

@@ -25,7 +25,8 @@ MAX_REDIRECTS = 5
 
 def _run(cmd, timeout=120):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+        return subprocess.run(cmd, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout).stdout
     except Exception:
         return ""
 
@@ -131,7 +132,8 @@ def probe(host, timeout=12, allow=None):
 
 def _run_stdin(cmd, stdin, timeout=240):
     try:
-        return subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout).stdout
+        return subprocess.run(cmd, input=stdin, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout).stdout
     except Exception:
         return ""
 
@@ -142,7 +144,8 @@ def _pd_httpx():
     for cand in ("httpx-toolkit",):
         if which(cand):
             try:
-                r = subprocess.run([cand, "-version"], capture_output=True, text=True, timeout=10)
+                r = subprocess.run([cand, "-version"], capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=10)
                 blob = (r.stdout + r.stderr).lower()
                 if "projectdiscovery" in blob or "current version" in blob:
                     return cand
