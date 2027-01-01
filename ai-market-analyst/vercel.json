@@ -17,6 +17,9 @@
     },
     "api/trade.js": {
       "maxDuration": 30
+    },
+    "api/copy.js": {
+      "maxDuration": 60
     }
   },
   "headers": [
