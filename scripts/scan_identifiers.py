@@ -150,20 +150,30 @@ def staged_text_files():
 
 
 def scan_file(rel, denylist):
-    """Return list of (lineno, shingle) hits. Per-line so we can report locations;
-    real client names always sit on a single line."""
+    """Return list of (lineno, shingle) hits, located by the line each shingle
+    completes on."""
     path = os.path.join(REPO, rel)
     with open(path, encoding="utf-8", errors="ignore") as fh:
         return scan_lines(fh, denylist)
 
 
 def scan_lines(lines, denylist):
-    return [
-        (lineno, shingle)
-        for lineno, line in enumerate(lines, 1)
-        for shingle in shingles(line)
-        if hashlib.sha256(shingle.encode()).hexdigest() in denylist
-    ]
+    # Shingle the word stream, not each line in isolation: prose wraps, so a
+    # two-word name split by a line break ("acme\ncorp") produced neither the
+    # spaced nor the concatenated shingle and passed this guard, while
+    # lint_skills (which shingles the whole file) caught the same text in a
+    # skill. Carrying the previous word across lines makes the two agree.
+    hits = []
+    prev = None
+    for lineno, line in enumerate(lines, 1):
+        for word in WORD_RE.findall(line.lower()):
+            candidates = [word]
+            if prev is not None:
+                candidates += [prev + " " + word, prev + word]
+            hits += [(lineno, shingle) for shingle in candidates
+                     if hashlib.sha256(shingle.encode()).hexdigest() in denylist]
+            prev = word
+    return hits
 
 
 def scan_staged_blob(oid, denylist):

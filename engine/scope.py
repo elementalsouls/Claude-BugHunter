@@ -367,6 +367,13 @@ def _selftest():
     print("scope.py self-test: PASS")
 
 
+# "Not in scope" / "No longer in scope" end with the words "in scope", but they
+# head an exclusion list: read as in scope, every host under them was allowed.
+_NEGATED_IN_SCOPE = re.compile(
+    r"^not[\s-]+in[\s-]+scope\b|"
+    r"\b(?:not|never|no longer|isn't|aren't)[\s-]+(?:\w+[\s-]+)?in[\s-]+scope$")
+
+
 def _section_of(heading):
     """Return 'in'/'out' only when the heading's label STARTS or ENDS with a scope
     phrase — not when it merely mentions one mid-sentence. A recon-seeded note
@@ -378,6 +385,8 @@ def _section_of(heading):
     for phrase in ("out of scope", "out-of-scope"):
         if label.startswith(phrase) or label.endswith(phrase):
             return "out"
+    if _NEGATED_IN_SCOPE.search(label):
+        return "out"
     for phrase in ("in scope", "in-scope"):
         if label.startswith(phrase) or label.endswith(phrase):
             return "in"
