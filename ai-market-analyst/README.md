@@ -150,6 +150,7 @@ les flux de prix ne sont pas identiques.
    | `COPY_ENABLED` | copie automatique du meilleur trader du jour (Hyperliquid → Capital.com) en marche par défaut ; `false` pour la désactiver. **Seule la copie passe des ordres** : le robot or 1h et la 55/20 ne sont plus lancés |
    | `COPY_MAX_EXPOSURE` | exposition totale maximale de la copie, en % du solde (défaut 100) |
    | `COPY_STOP_PCT` | stop de protection de chaque position copiée, en % du prix (défaut 10) |
+   | `COPY_MAX_IDLE_MIN` | un trader sans aucun trade exécuté depuis plus de ce nombre de minutes n'est jamais choisi (défaut 120 = 2 h) |
    | `COPY_MIN_ACCOUNT` | valeur minimale du compte du trader copié, en USD (défaut 10 000) |
    | `ROBOT_1H_ENABLED` | robot **or 1h** en marche par défaut (or uniquement, signaux forts 1h sans seuil de conviction) ; `false` pour le désactiver |
    | `ROBOT_RISK_PERCENT` | risque par trade du robot or 1h en % du solde (défaut 0,5) |
@@ -231,7 +232,7 @@ message est facturé à l'usage sur votre compte Anthropic. L'analyse envoie un 
 ## Copie automatique du meilleur trader du jour
 
 - Source : classement officiel public de Hyperliquid (`stats-data.hyperliquid.xyz`) et positions publiques de chaque adresse (`api.hyperliquid.xyz/info`).
-- Chaque jour à minuit (Paris) et après chaque trade perdant du trader copié : nouvelle recherche (le même trader peut être reconduit).
+- Chaque jour à minuit (Paris) et après chaque trade perdant du trader copié : nouvelle recherche (le même trader peut être reconduit). Les traders sans trade exécuté depuis plus de 2 h sont écartés.
 - Positions reproduites sur Capital.com au même poids que chez le trader, avec stop de protection ; les autres positions du compte ne sont jamais touchées.
 - État dans Supabase : exécutez une fois `supabase/copy-trading.sql` dans Supabase > SQL Editor.
 - Onglets **Copie trader** et **Podium** dans l'application.

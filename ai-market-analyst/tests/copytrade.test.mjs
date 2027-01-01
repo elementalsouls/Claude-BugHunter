@@ -67,7 +67,11 @@ function world({ state = null, copies = [], capPositions = [], traders, fills = 
     if (u.host === 'stats-data.hyperliquid.xyz') return json({ leaderboardRows: traders.map((t) => t.row) });
     if (u.host === 'api.hyperliquid.xyz') {
       if (b.type === 'clearinghouseState') { const t = traders.find((x) => x.row.ethAddress.toLowerCase() === b.user); return json({ marginSummary: { accountValue: String(t.acct) }, assetPositions: t.positions }); }
-      if (b.type === 'userFillsByTime') return json(fills[b.user] || []);
+      if (b.type === 'userFillsByTime') {
+        const t = traders.find((x) => x.row.ethAddress.toLowerCase() === b.user);
+        const all = fills[b.user] || (t?.lastTrade ? [{ time: t.lastTrade, coin: 'BTC', dir: 'Open Long', closedPnl: '0', fee: '0' }] : []);
+        return json(all.filter((f) => f.time >= b.startTime));
+      }
     }
     if (u.host === 'db.test') {
       const table = u.pathname.split('/').pop(); const q = u.searchParams;
@@ -97,8 +101,8 @@ async function withFetch(f, fn) { const old = globalThis.fetch; globalThis.fetch
 const ENV = { CAPITAL_API_KEY: 'k', CAPITAL_IDENTIFIER: 'i', CAPITAL_PASSWORD: 'p', CAPITAL_BASE_URL: 'https://cap.test', AUTOTRADE_ENABLED: 'true', TELEGRAM_BOT_TOKEN: 'b', TELEGRAM_CHAT_ID: '1', SUPABASE_URL: 'https://db.test', SUPABASE_SECRET_KEY: 'sb_secret_x' };
 const NOW = Date.parse('2027-01-02T10:00:30Z');
 const TRADERS = [
-  { row: row('0xAAA', 9000, 20000, 100000), acct: 100000, positions: [pos('FARTCOIN', 10, 5000)] }, // 1er du jour mais rien de copiable
-  { row: row('0xBBB', 7000, 15000, 100000), acct: 100000, positions: [pos('BTC', 1, 30000), pos('ETH', -1, 10000)] },
+  { row: row('0xAAA', 9000, 20000, 100000), acct: 100000, lastTrade: NOW - 10 * 60e3, positions: [pos('FARTCOIN', 10, 5000)] }, // 1er du jour mais rien de copiable
+  { row: row('0xBBB', 7000, 15000, 100000), acct: 100000, lastTrade: NOW - 30 * 60e3, positions: [pos('BTC', 1, 30000), pos('ETH', -1, 10000)] },
 ];
 
 test('premier passage : choisit le meilleur trader du jour copiable et copie ses positions', async () => {
@@ -175,4 +179,30 @@ test('simulation (dry) : aucun ordre, rien enregistré', async () => {
   assert.equal(r.trader, '0xbbb');
   assert.ok(r.actions.every((a) => a.statut === 'simulation'));
   assert.ok(!w.calls.some((c) => c.m !== 'GET' && (c.host === 'cap.test' || c.host === 'db.test' || c.host === 'api.telegram.org') && !c.path.endsWith('/session')));
+});
+
+test('recherche : un trader inactif depuis plus de 2 h n\'est jamais choisi', async () => {
+  resetLeaderboardCache();
+  const traders = [
+    { row: row('0xCCC', 20000, 30000, 100000), acct: 100000, lastTrade: NOW - 2 * 3600e3 - 60e3, positions: [pos('BTC', 1, 30000)] }, // meilleur, mais inactif depuis 2 h 01
+    { row: row('0xDDD', 15000, 30000, 100000), acct: 100000, positions: [pos('SOL', 10, 2000)] }, // aucune exécution récente
+    ...TRADERS,
+  ];
+  const w = world({ traders });
+  const r = await withFetch(w.fetchImpl, () => runCopy(ENV, { now: NOW, dry: true }));
+  assert.equal(r.trader, '0xbbb');
+  assert.equal(r.recherche.inactifs_ecartes, 2);
+  // actif il y a 1 h 59 : choisi
+  resetLeaderboardCache();
+  traders[0].lastTrade = NOW - 2 * 3600e3 + 60e3;
+  const r2 = await withFetch(world({ traders }).fetchImpl, () => runCopy(ENV, { now: NOW, dry: true }));
+  assert.equal(r2.trader, '0xccc');
+});
+
+test('recherche : aucun trader actif -> personne n\'est choisi, nouvelle recherche au passage suivant', async () => {
+  resetLeaderboardCache();
+  const traders = TRADERS.map((t) => ({ ...t, lastTrade: NOW - 5 * 3600e3 }));
+  const r = await withFetch(world({ traders }).fetchImpl, () => runCopy(ENV, { now: NOW, dry: true }));
+  assert.match(r.statut, /aucun trader actif/);
+  assert.equal(r.trader, undefined);
 });

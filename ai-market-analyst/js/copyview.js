@@ -118,7 +118,7 @@ async function search() {
 function passage(p) {
   if (!p) return '';
   const acts = (p.actions || []).map((a) => `<li>${esc(a.action)} ${esc(a.marche)} ${esc(a.sens || '')}${a.taille ? ` · taille ${a.taille}` : ''}${a.montant ? ` · ≈ ${nf(a.montant, 2)}` : ''} — ${a.erreur ? `<span class="down">${esc(a.erreur)}</span>` : esc(a.statut || 'ok')}</li>`).join('');
-  return `<div>${esc(p.statut)}</div>${p.recherche ? `<div>Trader : <b>${esc(p.recherche.trader)}</b>${p.recherche.reconduit ? ' (reconduit)' : ''}</div>` : ''}${p.positions_trader ? `<div class="muted">Positions copiables du trader : ${esc(p.positions_trader.join(', ') || 'aucune')}</div>` : ''}${acts ? `<ul>${acts}</ul>` : ''}`;
+  return `<div>${esc(p.statut)}</div>${p.recherche ? `<div>Trader : <b>${esc(p.recherche.trader)}</b>${p.recherche.reconduit ? ' (reconduit)' : ''}${p.recherche.dernier_trade ? ` · dernier trade il y a ${Math.max(0, Math.round((Date.now() - Date.parse(p.recherche.dernier_trade)) / 60e3))} min` : ''}${p.recherche.inactifs_ecartes ? ` · ${p.recherche.inactifs_ecartes} trader(s) inactif(s) depuis plus de 2 h écarté(s)` : ''}</div>` : ''}${p.positions_trader ? `<div class="muted">Positions copiables du trader : ${esc(p.positions_trader.join(', ') || 'aucune')}</div>` : ''}${acts ? `<ul>${acts}</ul>` : ''}`;
 }
 
 async function check() {

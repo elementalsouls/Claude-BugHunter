@@ -26,6 +26,7 @@ export function copyConfig(env = process.env) {
     maxExposurePct: Math.min(Math.max(num(String(env.COPY_MAX_EXPOSURE || '').replace(',', '.'), 100), 5), 200),
     stopPct: Math.min(Math.max(num(String(env.COPY_STOP_PCT || '').replace(',', '.'), 10), 1), 50),
     minAccount: Math.max(num(env.COPY_MIN_ACCOUNT, 10000), 0),
+    maxIdleMin: Math.max(num(env.COPY_MAX_IDLE_MIN, 120), 1), // trader écarté s'il n'a rien exécuté depuis plus de 2 h
   };
 }
 
@@ -91,15 +92,26 @@ export function podiumFrom(rows, minAccount) {
   return { podium, candidates: ranking(rows, 'day', { minAccount, n: 20 }) };
 }
 
-/** Choisit le meilleur trader du jour qui a une position copiable (sinon le premier compte actif). */
-export async function pickTrader(candidates) {
+/**
+ * Choisit le meilleur trader du jour ACTIF (au moins une exécution sur Hyperliquid depuis moins de
+ * maxIdleMin minutes) qui a une position copiable ; à défaut, le premier trader actif. Les traders
+ * inactifs depuis plus de 2 h (par défaut) ne sont jamais choisis.
+ */
+export async function pickTrader(candidates, { now = Date.now(), maxIdleMin = 120, skipped = [] } = {}) {
   let fallback = null;
   for (const c of candidates.slice(0, 20)) {
-    let s;
-    try { s = await hlInfo({ type: 'clearinghouseState', user: c.address }); } catch { continue; }
+    let s; let fills;
+    try {
+      [s, fills] = await Promise.all([
+        hlInfo({ type: 'clearinghouseState', user: c.address }),
+        hlInfo({ type: 'userFillsByTime', user: c.address, startTime: now - maxIdleMin * 60e3 }),
+      ]);
+    } catch { continue; }
+    const lastTrade = Math.max(0, ...(fills || []).map((f) => +f.time || 0));
+    if (!lastTrade || now - lastTrade > maxIdleMin * 60e3) { skipped.push(c.address); continue; }
     const cp = copyablePositions(s);
-    if (cp.accountValue > 0 && cp.positions.length) return { trader: c, state: s, cp };
-    if (!fallback && cp.accountValue > 0) fallback = { trader: c, state: s, cp };
+    if (cp.accountValue > 0 && cp.positions.length) return { trader: c, state: s, cp, lastTrade };
+    if (!fallback && cp.accountValue > 0) fallback = { trader: c, state: s, cp, lastTrade };
   }
   return fallback;
 }
@@ -143,9 +155,11 @@ export async function runCopy(env = process.env, { now = Date.now(), reselect = 
   const previous = st.trader;
   if (reason) {
     if (!st.candidates_at || now - Date.parse(st.candidates_at) > 10 * 60e3) await refresh();
-    picked = await pickTrader(st.candidates || []);
+    const skipped = [];
+    picked = await pickTrader(st.candidates || [], { now, maxIdleMin: cfg.maxIdleMin, skipped });
+    if (skipped.length) out.inactifs_ecartes = skipped.length;
     if (!picked) {
-      out.statut = 'aucun trader copiable trouvé pour l\'instant : nouvelle recherche au prochain passage';
+      out.statut = `aucun trader actif (exécution depuis moins de ${cfg.maxIdleMin} min) et copiable trouvé pour l'instant : nouvelle recherche au prochain passage`;
       st.last_error = out.statut;
       if (!dry) await saveState(env, st);
       return out;
@@ -155,7 +169,7 @@ export async function runCopy(env = process.env, { now = Date.now(), reselect = 
       trader: t.address, trader_name: t.name, trader_stats: { accountValue: t.accountValue, day: t.day, week: t.week, month: t.month, allTime: t.allTime },
       selected_at: new Date(now).toISOString(), selected_day: parisDay(now), reason, last_fill_ms: now, last_error: null,
     });
-    out.recherche = { raison: reason, trader: t.address, reconduit: t.address === previous };
+    out.recherche = { raison: reason, trader: t.address, reconduit: t.address === previous, dernier_trade: new Date(picked.lastTrade).toISOString(), inactifs_ecartes: skipped.length };
     if (!dry) {
       if (t.address !== previous) {
         if (previous) await sb(env, 'PATCH', `ama_copy_history?trader=eq.${previous}&ended_at=is.null`, { ended_at: new Date(now).toISOString(), reason_end: reason });
