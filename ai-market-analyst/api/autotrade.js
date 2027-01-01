@@ -32,7 +32,6 @@
 //    dans le test sur 20 ans), plafonnée à 200 ; les ordres suivent aussi AUTOTRADE_ENABLED.
 //  TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (facultatifs) : message à chaque entrée / sortie.
 
-import { runCopy } from './_copy.js';
 import { MARKETS } from '../js/data.js';
 import {
   EPICS, RESOLUTION, capitalToCandles, closedOnly, newStrongSignal, positionSize, buildOrders, minStopDistance, openPosition,
@@ -445,15 +444,14 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: 'Identifiants Capital.com manquants (CAPITAL_API_KEY, CAPITAL_IDENTIFIER, CAPITAL_PASSWORD).' });
   }
   try {
-    // Appelé chaque minute par cron-job.org. Seule la copie automatique du meilleur trader du jour
-    // passe des ordres : le robot or 1h et la stratégie 55/20 ne sont plus lancés.
-    // ?dry=1 : passage complet en simulation (aucun ordre, rien enregistré).
+    // ?force=1&dry=1 : vérification depuis l'application — passage complet, sans ordre ni message.
     const dry = req.query?.dry === '1';
+    const env = dry ? { ...process.env, AUTOTRADE_ENABLED: 'false', TELEGRAM_BOT_TOKEN: '', SUPABASE_SECRET_KEY: '' } : process.env;
     const t0 = Date.now();
-    const report = await runCopy(process.env, { dry, reselect: dry && req.query?.force === '1' });
+    const report = await run(env, { force: req.query?.force === '1' });
     report.duree_ms = Date.now() - t0;
     if (dry) report.verification = 'simulation : aucun ordre envoyé';
-    if (report.actions?.length || report.recherche || /erreur/.test(report.statut)) console.log(JSON.stringify(report));
+    if (report.signaux.length || report.erreurs.length || report.robot !== 'en attente de la prochaine clôture de bougie') console.log(JSON.stringify(report));
     return res.status(200).json(report);
   } catch (e) {
     console.error(e);
