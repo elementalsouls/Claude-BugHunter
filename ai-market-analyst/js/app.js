@@ -8,7 +8,7 @@ import {
 import { firstTouch, rMultiple } from './outcome.js';
 import { breakout5520, closedDaily, newEvent5520, ENTRY_DAYS, EXIT_DAYS } from './strategy5520.js';
 import { localAnalysis, localChat } from './localAnalyst.js';
-import { robotCandidates, robotPortfolio, robotStats, defaultCostPct } from './robotBacktest.js';
+import { initCopy, loadCopy, loadDashCopy, renderPodium } from './copyview.js';
 
 const $ = (id) => document.getElementById(id);
 const LC = window.LightweightCharts;
@@ -188,10 +188,10 @@ async function renderDashboard(force = false) {
 // Analyse détaillée + graphique
 
 const chartOpts = {
-  layout: { background: { color: '#191919' }, textColor: '#9c9c9c' },
-  grid: { vertLines: { color: '#262626' }, horzLines: { color: '#262626' } },
-  rightPriceScale: { borderColor: '#474747' },
-  timeScale: { borderColor: '#474747', timeVisible: true },
+  layout: { background: { color: 'rgba(0,0,0,0)' }, textColor: '#8a9bc2' },
+  grid: { vertLines: { color: 'rgba(120,150,220,0.08)' }, horzLines: { color: 'rgba(120,150,220,0.08)' } },
+  rightPriceScale: { borderColor: '#34405e' },
+  timeScale: { borderColor: '#34405e', timeVisible: true },
   crosshair: { mode: 0 },
 };
 let chart;
@@ -213,7 +213,7 @@ function ensureCharts() {
   ser.bbU = bbLine();
   ser.bbL = bbLine();
   rsiChart = LC.createChart($('chartRsi'), { ...chartOpts, autoSize: true, timeScale: { ...chartOpts.timeScale, visible: false } });
-  ser.rsi = rsiChart.addLineSeries({ color: '#4f8cff', lineWidth: 2, priceLineVisible: false, title: 'RSI 14' });
+  ser.rsi = rsiChart.addLineSeries({ color: '#22d3ee', lineWidth: 2, priceLineVisible: false, title: 'RSI 14' });
   ser.rsi.createPriceLine({ price: 70, color: '#474747', lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
   ser.rsi.createPriceLine({ price: 30, color: '#474747', lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
   chart.timeScale().subscribeVisibleLogicalRangeChange((r) => r && rsiChart.timeScale().setVisibleLogicalRange(r));
@@ -769,7 +769,7 @@ async function followPlan() {
   if (!p) { toast('Pas de plan de trade : le signal est neutre, aucun ordre possible.'); return; }
   if (cur.data?.demo) { toast('Données simulées : actualisez l\'analyse avant de passer un ordre.'); return; }
   const key = store('robotKey', '');
-  if (!key) { toast('Saisissez d\'abord la clé du robot (CRON_SECRET) dans l\'onglet Robot.'); location.hash = '#robot'; return; }
+  if (!key) { toast('Saisissez d\'abord la clé du robot (CRON_SECRET) dans l\'onglet Copie trader.'); show('copy'); return; }
   const fp = (v) => fmtPrice(v, id);
   const side = p.side === 'long' ? 'ACHAT' : 'VENTE';
   const ai = cur.ai;
@@ -974,7 +974,9 @@ function init() {
   for (const el of ['anTf', 'scTf', 'sgTf', 'btTf', 'alTf']) fillSelect($(el), tfOptions, '1h');
   $('btTf').value = '4h';
 
-  views.dashboard = () => { renderDashboard(); loadDashRobot(); };
+  views.dashboard = () => { renderDashboard(); loadDashCopy(); };
+  views.copy = () => loadCopy();
+  views.podium = () => renderPodium();
   views.analysis = () => loadAnalysis();
   views.scanner = () => runScanner();
   views.signals = () => { renderSignalHistory(); runSignals(); };
@@ -983,11 +985,10 @@ function init() {
   views.journal = () => { renderJournal(); refreshJournal(); };
   views.tools = () => renderCalc();
   views.assistant = () => renderChat();
-  views.robot = () => loadRobot();
 
   $('dashTf').addEventListener('change', () => renderDashboard());
-  $('dashRefresh').addEventListener('click', () => { renderDashboard(true); loadDashRobot(); });
-  $('dbRobotToggle').addEventListener('click', toggleRobot);
+  $('dashRefresh').addEventListener('click', () => { renderDashboard(true); loadDashCopy(); });
+  initCopy();
 
   $('anMarket').addEventListener('change', () => loadAnalysis());
   $('anTf').addEventListener('change', () => loadAnalysis());
@@ -1077,25 +1078,6 @@ function init() {
   $('asMarket').addEventListener('change', () => { state.chat = []; renderChat(); });
   fillSelect($('asTf'), tfOptions, store('asTf', '1h'));
   $('asTf').addEventListener('change', () => save('asTf', $('asTf').value));
-  $('rbKey').value = store('robotKey', '');
-  $('rbKeySave').addEventListener('click', () => { save('robotKey', $('rbKey').value.trim()); loadRobot(); });
-  $('rbToggle').addEventListener('click', toggleRobot);
-  $('rbS5520Toggle').addEventListener('click', toggle5520);
-  $('rbCheck').addEventListener('click', checkRobot);
-  $('rbTg').addEventListener('click', async () => {
-    const out = $('rbTgOut');
-    $('rbTg').disabled = true; out.textContent = 'Envoi…';
-    try {
-      const r = await robotApi('POST', { testTelegram: true });
-      const line = (ok, okTxt, err) => `<div class="${ok ? 'up' : 'down'}">${ok ? '✅' : '⚠'} ${ok ? okTxt : esc(err)}</div>`;
-      out.innerHTML = line(r.telegram_ok, 'Telegram : message envoyé, regardez votre conversation avec le bot.', r.telegram)
-        + line(r.notification_claude_ok, 'Notification Claude : ligne de test enregistrée dans Supabase, elle arrivera à la prochaine vérification horaire (minute 45).', r.notification_claude);
-    }
-    catch (e) { out.innerHTML = `<span class="down">⚠ ${esc(e.message)}</span>`; }
-    finally { $('rbTg').disabled = false; }
-  });
-  $('rbRefresh').addEventListener('click', loadRobot);
-  $('rbtRun').addEventListener('click', () => runRobotBacktest().catch((e) => { $('rbtStatus').textContent = `Erreur : ${e.message}`; $('rbtRun').disabled = false; }));
   $('asToken').value = store('token', '');
   $('asToken').addEventListener('change', () => save('token', $('asToken').value));
 
@@ -1104,237 +1086,7 @@ function init() {
   setTimeout(checkAlerts, 5e3);
 
   const start = location.hash.slice(1);
-  show(views[start] ? start : 'dashboard');
-}
-
-// --- Robot Capital.com : bouton marche / arrêt ---
-async function robotApi(method, body) {
-  const key = store('robotKey', '');
-  if (!key) throw new Error('Saisissez d\'abord la clé du robot (CRON_SECRET).');
-  const r = await fetch('/api/robot', {
-    method,
-    headers: { 'Content-Type': 'application/json', 'x-robot-key': key },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `Erreur ${r.status}`);
-  return j;
-}
-
-// Bouton du robot or 1h sur le Tableau de bord (même interrupteur que l'onglet Robot).
-function renderDashRobot(st, err) {
-  const state = $('dbRobotState'); const btn = $('dbRobotToggle'); const info = $('dbRobotInfo');
-  if (err || !st) {
-    state.className = 'robot-state'; state.textContent = 'Robot or 1h : état inconnu';
-    info.innerHTML = err ? esc(err) : '';
-    btn.hidden = false; btn.disabled = true; btn.className = 'btn robot-toggle'; btn.textContent = '…';
-    return;
-  }
-  state.className = `robot-state ${st.actif ? 'on' : 'off'}`;
-  state.textContent = st.actif ? '● Robot or 1h EN MARCHE' : st.robot1h === false ? '○ Robot or 1h DÉSACTIVÉ' : '○ Robot or 1h ARRÊTÉ';
-  info.innerHTML = `Compte <strong>${esc(st.mode)}</strong> · or uniquement · risque ${num(st.risque, 1)} % par trade · stratégie 55/20 ${st.strategie5520?.actif ? 'en marche' : 'arrêtée'}`;
-  btn.hidden = st.robot1h === false;
-  btn.disabled = false;
-  btn.className = `btn robot-toggle ${st.actif ? 'stop' : 'start'}`;
-  btn.textContent = st.actif ? 'Arrêter le robot' : 'Démarrer le robot';
-  btn.dataset.next = st.actif ? 'off' : 'on';
-}
-
-async function loadDashRobot() {
-  if (!store('robotKey', '')) {
-    renderDashRobot(null, 'Pour piloter le robot ici, saisissez d\'abord la clé du robot dans l\'onglet Robot.');
-    return;
-  }
-  try { renderRobot(await robotApi('GET')); } catch (e) { renderRobot(null, e.message); }
-}
-
-function renderRobot(st, err) {
-  renderDashRobot(st, err);
-  const state = $('rbState'); const btn = $('rbToggle');
-  $('rbKeyCard').hidden = !!st && !err;
-  if (err || !st) {
-    state.className = `robot-state${err ? ' error' : ''}`; state.textContent = err ? `⚠ ${err}` : 'État inconnu';
-    btn.disabled = true; btn.className = 'btn robot-toggle'; btn.textContent = '…';
-    $('rbKeyCard').hidden = false;
-    return;
-  }
-  state.className = `robot-state ${st.actif ? 'on' : 'off'}`;
-  state.textContent = st.actif ? '● Robot or 1h EN MARCHE' : st.robot1h === false ? '○ Robot or 1h DÉSACTIVÉ' : '○ Robot or 1h ARRÊTÉ';
-  btn.hidden = st.robot1h === false;
-  btn.disabled = false;
-  btn.className = `btn robot-toggle ${st.actif ? 'stop' : 'start'}`;
-  btn.textContent = st.actif ? 'Arrêter le robot or 1h' : 'Démarrer le robot or 1h';
-  btn.dataset.next = st.actif ? 'off' : 'on';
-  $('rbInfo').innerHTML = st.robot1h === false
-    ? `Compte <strong>${esc(st.mode)}</strong> · Robot or 1h désactivé par <code>ROBOT_1H_ENABLED=false</code> dans Vercel.`
-    : `Compte <strong>${esc(st.mode)}</strong> · ${st.ordres ? 'ordres autorisés' : '<span class="down">ordres bloqués par AUTOTRADE_ENABLED (simulation)</span>'}
-    · <strong>or uniquement</strong>, signaux forts en ${esc(st.timeframe)} sans seuil de conviction · risque ${num(st.risque, 1)} % par trade · stop et 2 objectifs du plan`;
-  const s5 = st.strategie5520 || {};
-  const sb = $('rbS5520Toggle');
-  $('rbS5520State').className = `robot-state ${s5.actif ? 'on' : 'off'}`;
-  $('rbS5520State').textContent = s5.actif ? '● Stratégie 55/20 EN MARCHE' : '○ Stratégie 55/20 ARRÊTÉE';
-  sb.disabled = false;
-  sb.className = `btn robot-toggle ${s5.actif ? 'stop' : 'start'}`;
-  sb.textContent = s5.actif ? 'Arrêter la stratégie 55/20' : 'Démarrer la stratégie 55/20';
-  sb.dataset.next = s5.actif ? 'off' : 'on';
-  $('rbS5520Info').innerHTML = `${s5.position ? `Position 55/20 ouverte : ${esc(s5.position.taille)} à ${esc(s5.position.entree)}, stop ${esc(s5.position.stop ?? '—')}` : 'Aucune position 55/20 ouverte'}
-    · exposition ${num(s5.exposition, 0)} % du solde (STRAT5520_EXPOSURE) · ${st.ordres ? 'ordres autorisés' : '<span class="down">simulation (AUTOTRADE_ENABLED)</span>'}
-    · ${st.telegram ? 'messages Telegram activés' : 'Telegram non configuré (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)'}`;
-  $('rbTgOut').innerHTML = st.telegram ? '' : '<span class="muted">Telegram n\'est pas encore configuré dans Vercel.</span>';
-  const c = st.compte || {};
-  $('rbKpis').innerHTML = [
-    ['Solde', `${num(c.solde)} ${esc(c.devise || '')}`],
-    ['Disponible', `${num(c.disponible)} ${esc(c.devise || '')}`],
-    ['P&L latent', `<span class="${(c.pnl || 0) >= 0 ? 'up' : 'down'}">${num(c.pnl)} ${esc(c.devise || '')}</span>`],
-    ['Positions', String(st.positions.length)],
-  ].map(([k, v]) => `<div class="kpi"><div class="label">${k}</div><div class="value">${v}</div></div>`).join('');
-  $('rbPositions').innerHTML = st.positions.length
-    ? `<thead><tr><th>Marché</th><th>Sens</th><th class="num">Taille</th><th class="num">Entrée</th><th class="num">Stop</th><th class="num">Objectif</th><th class="num">P&amp;L</th></tr></thead><tbody>${st.positions.map((p) => `<tr>
-      <td>${esc(p.marche)}</td><td><span class="pill ${p.sens === 'BUY' ? 'BUY' : 'SELL'}">${p.sens === 'BUY' ? 'Achat' : 'Vente'}</span></td>
-      <td class="num">${esc(p.taille)}</td><td class="num">${esc(p.entree)}</td><td class="num">${esc(p.stop ?? '—')}</td><td class="num">${esc(p.objectif ?? '—')}</td>
-      <td class="num ${(p.pnl || 0) >= 0 ? 'up' : 'down'}">${num(p.pnl)} ${esc(p.devise || '')}</td></tr>`).join('')}</tbody>`
-    : '<tbody><tr><td class="muted">Aucune position ouverte.</td></tr></tbody>';
-}
-
-async function loadRobot() {
-  $('rbState').textContent = 'Chargement…';
-  try { renderRobot(await robotApi('GET')); } catch (e) { renderRobot(null, e.message); }
-}
-
-async function toggleRobot(ev) {
-  const src = ev?.currentTarget || $('rbToggle');
-  const on = src.dataset.next === 'on';
-  const msg = on
-    ? 'Démarrer le robot or 1h ? Il passera automatiquement des ordres sur l\'or à chaque nouveau signal « Achat fort » ou « Vente forte » en 1h, avec le stop et les 2 objectifs du plan.'
-    : 'Arrêter le robot or 1h ? Aucun nouvel ordre ne sera passé ; les positions ouvertes gardent leur stop et leurs objectifs.';
-  if (!confirm(msg)) return;
-  for (const b of [$('rbToggle'), $('dbRobotToggle')]) { b.disabled = true; b.textContent = on ? 'Démarrage…' : 'Arrêt…'; }
-  try { renderRobot(await robotApi('POST', { actif: on })); } catch (e) { renderRobot(null, e.message); }
-}
-
-// Vérification : passage complet en simulation (aucun ordre), résultat lisible.
-async function checkRobot() {
-  const key = store('robotKey', '');
-  const out = $('rbCheckOut');
-  if (!key) { out.innerHTML = '<span class="down">Saisissez d\'abord la clé du robot (CRON_SECRET).</span>'; return; }
-  $('rbCheck').disabled = true; out.textContent = 'Vérification en cours (jusqu\'à 30 s)…';
-  try {
-    const r = await fetch('/api/autotrade?force=1&dry=1', { headers: { Authorization: `Bearer ${key}` } });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `Erreur ${r.status}`);
-    const s5 = j.strategie5520;
-    const n = s5?.niveaux;
-    const lines = [
-      `✅ Connexion Capital.com : compte <b>${esc(j.mode)}</b>, solde ${num(j.compte?.solde)} ${esc(j.compte?.devise || '')}`,
-      (() => {
-        const sig = j.signaux || [];
-        const strong = sig.filter((x) => Math.abs(x.score) >= 55);
-        return `Robot or 1h : <b>${esc(j.robot)}</b>${sig.length ? ` · ${sig.length} marchés analysés · ${strong.length ? `${strong.length} en signal fort (${strong.map((x) => `${esc(x.marche)} ${esc(x.note)}`).join(', ')}), dont ${sig.filter((x) => x.nouveau).length} nouveau(x) à exécuter` : 'aucun signal fort en ce moment'}` : ''}`;
-      })(),
-      typeof s5 === 'string' ? `Stratégie 55/20 : <b>${esc(s5)}</b>`
-        : s5?.erreur ? `<span class="down">Stratégie 55/20 : erreur ${esc(s5.erreur)}</span>`
-        : `Stratégie 55/20 : <b>${esc(s5?.etat)}</b> · prochaine action : ${esc({ open: 'acheter', close: 'fermer la position', trail: 'remonter le stop', hold: 'garder la position', wait: 'attendre une entrée' }[s5?.action] || s5?.action)}${n ? ` · dernière clôture ${num(n.derniere_cloture)} · entrée si clôture &gt; ${num(n.entree_si_cloture_au_dessus)} · sortie si clôture &lt; ${num(n.sortie_si_cloture_sous)}` : ''}${s5?.statut ? ` · ${esc(s5.statut)}` : ''}`,
-      `Durée du passage : ${num((j.duree_ms || 0) / 1000, 1)} s ${j.duree_ms > 25000 ? '<span class="down">(proche de la limite de 30 s de cron-job.org)</span>' : '(sous la limite de 30 s de cron-job.org)'}`,
-      ...(j.erreurs || []).map((e) => `<span class="down">⚠ ${esc(e)}</span>`),
-      '<span class="muted">Simulation : aucun ordre envoyé.</span>',
-    ];
-    out.innerHTML = lines.join('<br>');
-  } catch (e) {
-    out.innerHTML = `<span class="down">⚠ ${esc(e.message)}</span>`;
-  } finally { $('rbCheck').disabled = false; }
-}
-
-async function toggle5520() {
-  const on = $('rbS5520Toggle').dataset.next === 'on';
-  const msg = on
-    ? 'Démarrer la stratégie 55/20 ? Le robot achètera de l\'or sur votre compte Capital.com à chaque entrée de la stratégie et revendra cette position à la sortie.'
-    : 'Arrêter la stratégie 55/20 ? Aucun nouvel ordre ne sera passé ; une position 55/20 déjà ouverte reste en place avec son stop de protection.';
-  if (!confirm(msg)) return;
-  $('rbS5520Toggle').disabled = true;
-  try {
-    renderRobot(await robotApi('POST', { strategie5520: on }));
-  } catch (e) {
-    // L'erreur s'affiche dans le bloc 55/20, l'état du robot 1h est rechargé normalement.
-    await loadRobot();
-    $('rbS5520State').className = 'robot-state error';
-    $('rbS5520State').textContent = `⚠ ${e.message}`;
-  }
-}
-
-// --- Backtest du robot (règles exactes, 21 marchés, 1h) ---
-async function historyFor(m, days) {
-  try {
-    const r = await fetch(`/api/history?symbol=${m.id}&days=${days}`);
-    const j = await r.json();
-    if (r.ok && j.candles?.length > 300) return { candles: j.candles, source: j.source };
-    throw new Error(j.error || `HTTP ${r.status}`);
-  } catch (e) {
-    if (m.type !== 'crypto') throw e;
-    // secours : Binance directement depuis le navigateur
-    const out = []; let end = Date.now();
-    while (out.length < days * 24) {
-      const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${m.id}&interval=1h&limit=1000&endTime=${end}`);
-      if (!r.ok) throw new Error(`Binance ${r.status}`);
-      const rows = await r.json(); if (!rows.length) break;
-      out.unshift(...rows.map((k) => ({ time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] })));
-      end = rows[0][0] - 1; if (rows.length < 1000) break;
-    }
-    return { candles: out.filter((c) => c.time * 1000 + 3600e3 <= Date.now()), source: 'Binance (navigateur)' };
-  }
-}
-
-let rbtChart = null; let rbtSeries = null;
-async function runRobotBacktest() {
-  const days = +$('rbtDays').value; const riskPct = +$('rbtRisk').value || 0.5; const maxOpen = Math.max(1, +$('rbtMax').value || 3);
-  const btn = $('rbtRun'); btn.disabled = true;
-  const from = Math.floor(Date.now() / 1000) - days * 86400;
-  const loadDays = Math.min(days + 30, 729); // 30 jours de plus pour amorcer les indicateurs
-  let all = []; const missing = []; let done = 0; let firstTime = Infinity;
-  const queue = [...MARKETS];
-  const worker = async () => {
-    while (queue.length) {
-      const m = queue.shift();
-      try {
-        const { candles } = await historyFor(m, loadDays);
-        firstTime = Math.min(firstTime, Math.max(from, candles[210]?.time ?? from));
-        await new Promise((r) => setTimeout(r, 0));
-        all = all.concat(robotCandidates(candles, { market: m.label, costPct: defaultCostPct(m), from }));
-      } catch (e) { missing.push(`${m.label} (${e.message})`); }
-      $('rbtStatus').textContent = `Analyse… ${++done} / ${MARKETS.length} marchés`;
-    }
-  };
-  await Promise.all([worker(), worker(), worker()]);
-  const pf = robotPortfolio(all, { riskPct, maxOpen });
-  const st = robotStats(pf, { from: Number.isFinite(firstTime) ? firstTime : from, to: Date.now() / 1000 });
-  btn.disabled = false;
-  $('rbtStatus').innerHTML = `${MARKETS.length - missing.length} marchés analysés sur ${days} jours · risque ${num(riskPct, 1)} % · ${maxOpen} marchés max`
-    + (missing.length ? `<br><span class="down">Sans données : ${esc(missing.join(', '))}</span>` : '');
-  const sign = (v, d = 1, u = '') => `${v >= 0 ? '+' : ''}${num(v, d)}${u}`;
-  $('rbtKpis').innerHTML = [
-    kpi('Trades', st.trades),
-    kpi('Taux de réussite', `${num(st.winRate, 0)} %`),
-    kpi('Rendement', sign(st.returnPct, 1, ' %'), st.returnPct >= 0 ? 'up' : 'down'),
-    kpi('Drawdown max.', `−${num(st.maxDD, 1)} %`, 'down'),
-    kpi('Espérance / trade', sign(st.avgR, 2, ' R'), st.avgR >= 0 ? 'up' : 'down'),
-    kpi('Profit factor', Number.isFinite(st.profitFactor) ? num(st.profitFactor, 2) : '∞'),
-    kpi('TP1 / TP2 atteints', `${num(st.tp1Rate, 0)} % / ${num(st.tp2Rate, 0)} %`),
-    kpi('Pertes d\'affilée max.', st.maxLossStreak),
-    kpi('Trades / mois', st.perMonth ? num(st.perMonth, 1) : '—'),
-    kpi('Signaux ignorés', `${st.skippedBusy + st.skippedFull}`),
-  ].join('');
-  $('rbtChartCard').hidden = !pf.curve.length;
-  if (pf.curve.length) {
-    if (!rbtChart) {
-      rbtChart = LC.createChart($('rbtChart'), { ...chartOpts, autoSize: true });
-      rbtSeries = rbtChart.addAreaSeries({ lineColor: '#4f8cff', topColor: 'rgba(79,140,255,.25)', bottomColor: 'rgba(79,140,255,0)', lineWidth: 2, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } });
-      rbtSeries.createPriceLine({ price: 100, color: '#474747', lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
-    }
-    const pts = new Map(); pf.curve.forEach((p) => pts.set(p.time, p.value));
-    rbtSeries.setData([...pts].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value })));
-    rbtChart.timeScale().fitContent();
-  }
-  $('rbtMarkets').innerHTML = st.byMarket.length ? `<thead><tr><th>Marché</th><th class="num">Trades</th><th class="num">Réussite</th><th class="num">Résultat (R)</th></tr></thead><tbody>${st.byMarket.map((m) => `<tr><td>${esc(m.market)}</td><td class="num">${m.n}</td><td class="num">${num((m.wins / m.n) * 100, 0)} %</td><td class="num ${m.R >= 0 ? 'up' : 'down'}">${sign(m.R, 1)}</td></tr>`).join('')}</tbody>` : '';
-  $('rbtTrades').innerHTML = pf.trades.length ? `<thead><tr><th>Entrée</th><th>Marché</th><th>Signal</th><th>TP1</th><th>TP2</th><th class="num">Résultat (R)</th><th class="num">Capital</th></tr></thead><tbody>${[...pf.trades].reverse().slice(0, 200).map((t) => `<tr><td>${dt(t.entryTime)}</td><td>${esc(t.market)}</td><td>${pill(t.side === 'Achat fort' ? 'BUY' : 'SELL', t.side)}</td><td>${t.tp1Hit ? '✓' : '—'}</td><td>${t.tp2Hit ? '✓' : '—'}</td><td class="num ${t.R >= 0 ? 'up' : 'down'}">${sign(t.R, 2)}</td><td class="num">${num(t.equityAfter, 1)}</td></tr>`).join('')}</tbody>` : '';
+  show(views[start] ? start : 'copy');
 }
 
 init();

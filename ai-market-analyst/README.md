@@ -147,6 +147,10 @@ les flux de prix ne sont pas identiques.
    | `RISK_PERCENT` | risque par signal en % du solde (défaut 1, plafonné à 5) |
    | `MAX_OPEN_MARKETS` | nombre maximal de marchés ouverts (défaut 5) |
    | `CAPITAL_ACCOUNT_ID` | facultatif, sous-compte à utiliser |
+   | `COPY_ENABLED` | copie automatique du meilleur trader du jour (Hyperliquid → Capital.com) en marche par défaut ; `false` pour la désactiver. **Seule la copie passe des ordres** : le robot or 1h et la 55/20 ne sont plus lancés |
+   | `COPY_MAX_EXPOSURE` | exposition totale maximale de la copie, en % du solde (défaut 100) |
+   | `COPY_STOP_PCT` | stop de protection de chaque position copiée, en % du prix (défaut 10) |
+   | `COPY_MIN_ACCOUNT` | valeur minimale du compte du trader copié, en USD (défaut 10 000) |
    | `ROBOT_1H_ENABLED` | robot **or 1h** en marche par défaut (or uniquement, signaux forts 1h sans seuil de conviction) ; `false` pour le désactiver |
    | `ROBOT_RISK_PERCENT` | risque par trade du robot or 1h en % du solde (défaut 0,5) |
    | `SUPABASE_URL` / `SUPABASE_SECRET_KEY` | facultatif : chaque ordre est aussi écrit dans la table privée `ama_robot_orders`, lue chaque heure par une tâche planifiée Claude qui envoie la notification |
@@ -223,3 +227,11 @@ tests/                tests node --test
 
 Gratuit avec l'analyste local ou une offre gratuite (dans la limite de ses quotas). Avec Claude, chaque avis ou
 message est facturé à l'usage sur votre compte Anthropic. L'analyse envoie un contexte compact (quelques milliers de jetons).
+
+## Copie automatique du meilleur trader du jour
+
+- Source : classement officiel public de Hyperliquid (`stats-data.hyperliquid.xyz`) et positions publiques de chaque adresse (`api.hyperliquid.xyz/info`).
+- Chaque jour à minuit (Paris) et après chaque trade perdant du trader copié : nouvelle recherche (le même trader peut être reconduit).
+- Positions reproduites sur Capital.com au même poids que chez le trader, avec stop de protection ; les autres positions du compte ne sont jamais touchées.
+- État dans Supabase : exécutez une fois `supabase/copy-trading.sql` dans Supabase > SQL Editor.
+- Onglets **Copie trader** et **Podium** dans l'application.

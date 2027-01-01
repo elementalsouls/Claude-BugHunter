@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#191919">
+  <meta name="theme-color" content="#05070f">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,13 +14,18 @@
   <link rel="manifest" href="manifest.webmanifest">
   <title>AI Market Analyst — Forex &amp; Crypto</title>
   <meta name="description" content="Analyse technique forex et crypto, signaux IA, scanner, alertes, backtest et journal de trading.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Orbitron:wght@600;800&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><img class="logo" src="icons/logo.svg" alt="" width="26" height="26"> AI Market Analyst</div>
     <nav class="tabs" role="tablist">
-      <button role="tab" data-view="dashboard" class="active">Tableau de bord</button>
+      <button role="tab" data-view="copy" class="active">Copie trader</button>
+      <button role="tab" data-view="podium">Podium</button>
+      <button role="tab" data-view="dashboard">Tableau de bord</button>
       <button role="tab" data-view="analysis">Analyse</button>
       <button role="tab" data-view="scanner">Scanner</button>
       <button role="tab" data-view="signals">Signaux</button>
@@ -29,13 +34,12 @@
       <button role="tab" data-view="journal">Journal</button>
       <button role="tab" data-view="tools">Calculateur</button>
       <button role="tab" data-view="assistant">Assistant IA</button>
-      <button role="tab" data-view="robot">Robot</button>
     </nav>
   </header>
 
   <main>
     <!-- TABLEAU DE BORD -->
-    <section id="view-dashboard" class="view active">
+    <section id="view-dashboard" class="view">
       <div class="row between">
         <h1>Vue d'ensemble des marchés</h1>
         <div class="controls">
@@ -45,10 +49,10 @@
       </div>
       <div class="card dash-robot">
         <div>
-          <div id="dbRobotState" class="robot-state small-state">Robot or 1h : état inconnu</div>
-          <div id="dbRobotInfo" class="muted small"></div>
+          <div id="dbCopyState" class="robot-state">Copie trader : état inconnu</div>
+          <div id="dbCopyInfo" class="muted small"></div>
         </div>
-        <button id="dbRobotToggle" class="btn robot-toggle" disabled>…</button>
+        <button id="dbCopyToggle" class="btn robot-toggle" disabled>…</button>
       </div>
       <p class="muted" id="dashStatus">Chargement…</p>
       <div class="kpis" id="dashKpis"></div>
@@ -278,61 +282,81 @@
       </details>
     </section>
     <!-- ROBOT CAPITAL.COM -->
-    <section id="view-robot" class="view">
+    <!-- COPIE TRADER -->
+    <section id="view-copy" class="view active">
       <div class="row between">
-        <h1>Robot de trading</h1>
-        <div class="controls"><button id="rbRefresh" class="btn">Actualiser</button></div>
+        <div>
+          <p class="eyebrow">Copie automatique · compte Capital.com</p>
+          <h1>Meilleur trader du jour</h1>
+        </div>
+        <button id="cpRefresh" class="btn">Actualiser</button>
       </div>
-      <p class="muted small">Deux automatismes sur l'or, 24 h/24 via cron-job.org : le <strong>robot or 1h</strong> (chaque nouveau signal « Achat fort » ou « Vente forte » en 1h, sans seuil de conviction, avec le stop et les 2 objectifs du plan) et la <strong>stratégie 55/20</strong> (journalier, achat uniquement). Ils ne s'opposent jamais : aucun ordre du robot quand une position or est ouverte, aucun achat 55/20 quand une vente or est ouverte.</p>
-      <div class="card" id="rbKeyCard">
+      <div class="card" id="cpKeyCard" hidden>
         <h2>Clé du robot</h2>
-        <p class="muted small">Saisissez une fois la valeur de <code>CRON_SECRET</code> (réglée dans Vercel). Elle reste uniquement sur cet appareil.</p>
-        <div class="row"><input type="password" id="rbKey" autocomplete="off" placeholder="CRON_SECRET" style="flex:1;min-width:0"><button id="rbKeySave" class="btn primary">Enregistrer</button></div>
+        <p class="muted small">Saisissez une fois la valeur de <code>CRON_SECRET</code> (Vercel) : elle reste dans ce navigateur et protège l'accès à votre compte.</p>
+        <div class="row"><input type="password" id="cpKey" autocomplete="off" placeholder="CRON_SECRET" style="flex:1;min-width:0"><button id="cpKeySave" class="btn primary">Enregistrer</button></div>
       </div>
-      <div class="card robot-card">
-        <div id="rbState" class="robot-state">État inconnu</div>
-        <button id="rbToggle" class="btn robot-toggle" disabled>…</button>
-        <div id="rbInfo" class="muted small"></div>
+
+      <div class="hero card">
+        <div class="hero-main">
+          <div id="cpState" class="robot-state">État inconnu</div>
+          <div id="cpTrader" class="trader-id"></div>
+          <div id="cpReason" class="muted small"></div>
+        </div>
+        <div class="hero-actions">
+          <button id="cpToggle" class="btn robot-toggle" disabled>…</button>
+          <button id="cpSearch" class="btn">Rechercher maintenant</button>
+        </div>
       </div>
-      <div class="card robot-card">
-        <h2>Stratégie 55/20 sur l'or (journalier, achat uniquement)</h2>
-        <div id="rbS5520State" class="robot-state">État inconnu</div>
-        <button id="rbS5520Toggle" class="btn robot-toggle" disabled>…</button>
-        <div id="rbS5520Info" class="muted small"></div>
+      <div class="kpis" id="cpKpis"></div>
+
+      <div class="grid2">
+        <div class="card">
+          <h2>Positions copiées sur Capital.com</h2>
+          <div class="table-wrap"><table class="table" id="cpPositions"></table></div>
+          <p class="muted small">Seules les positions ouvertes par la copie sont gérées ; vos autres positions ne sont jamais touchées. Chaque copie a un stop de protection.</p>
+        </div>
+        <div class="card">
+          <h2>Candidats du jour <span class="muted small">(classement officiel Hyperliquid)</span></h2>
+          <div class="table-wrap"><table class="table" id="cpCandidates"></table></div>
+        </div>
       </div>
-      <div class="card">
-        <h2>Vérifier le fonctionnement</h2>
-        <p class="muted small">Lance tout de suite un passage complet du robot et de la stratégie 55/20, comme cron-job.org chaque minute, mais <b>en simulation : aucun ordre</b>. Pour vérifier le 24 h/24, regardez aussi l'historique de la tâche sur cron-job.org : un appel par minute, réponse 200.</p>
-        <button id="rbCheck" class="btn primary">Vérifier maintenant</button>
-        <div id="rbCheckOut" class="small" style="margin-top:8px"></div>
-      </div>
-      <div class="card">
-        <h2>Messages Telegram</h2>
-        <p class="muted small">Le robot vous écrit sur Telegram à chaque ordre : robot or 1h, stratégie 55/20 (entrée, sortie) et « Suivre le plan analyste IA ». Réglage : variables <code>TELEGRAM_BOT_TOKEN</code> et <code>TELEGRAM_CHAT_ID</code> dans Vercel, puis redéploiement.</p>
-        <button id="rbTg" class="btn">Envoyer un message test</button>
-        <div id="rbTgOut" class="small" style="margin-top:8px"></div>
-        <p class="muted small">Indépendante du robot ci-dessus. Vérifiée une fois par heure par cron-job.org : achat de l'or quand la clôture journalière dépasse le plus haut des 55 jours précédents, vente de cette position quand elle passe sous le plus bas des 20 jours précédents. Jamais de vente à découvert. Position sans objectif, avec un stop de protection 3 % sous le plus bas 20 jours, remonté chaque jour. Test sur 20 ans : environ +3,9 %/an, pire baisse −20 % ; le passé ne garantit rien.</p>
-      </div>
-      <div class="kpis" id="rbKpis"></div>
-      <h2>Positions ouvertes</h2>
-      <div class="table-wrap"><table class="table" id="rbPositions"></table></div>
-      <p class="muted small">Arrêter le robot n'ouvre ni ne ferme aucune position : celles déjà ouvertes gardent leur stop et leurs objectifs chez Capital.com.</p>
 
       <div class="card">
-        <h2>Backtest du robot</h2>
-        <p class="muted small">Rejoue exactement les règles du robot sur l'historique 1h des 21 marchés : seuls les nouveaux signaux « Achat fort » / « Vente forte », entrée à l'ouverture suivante, deux demi-positions au même stop (TP1 et TP2), une position par marché, spread déduit. Si stop et objectif sont touchés dans la même bougie, le stop compte (hypothèse prudente). Non simulés : frais de financement overnight, glissement. Les résultats passés ne garantissent rien.</p>
+        <h2>Comment ça marche</h2>
+        <ol class="steps">
+          <li><b>Chaque jour à minuit</b> (heure de Paris), l'application lit le classement officiel public de Hyperliquid et prend le trader qui gagne le plus sur la journée (compte d'au moins 10 000 $, gagnant aussi sur le mois), avec au moins une position sur un marché disponible chez Capital.com.</li>
+          <li><b>Ses positions sont copiées</b> sur votre compte au même poids que chez lui, plafonnées au total à 100 % de votre solde, avec un stop de protection à 10 %. Quand il ferme ou retourne une position, la copie suit dans la minute.</li>
+          <li><b>S'il perd un trade</b>, une nouvelle recherche a lieu aussitôt ; le même trader peut revenir s'il est toujours le meilleur du jour.</li>
+        </ol>
+        <p class="warn small">⚠ Compte réel. Être le meilleur d'une journée ne prédit pas le lendemain : la copie entre après le trader, à un moins bon prix, et peut perdre même quand lui gagne. Ce n'est pas un conseil en investissement. Sans marge disponible, aucune position n'est ouverte.</p>
         <div class="row">
-          <label>Période <select id="rbtDays"><option value="365" selected>1 an</option><option value="540">18 mois</option><option value="700">2 ans</option></select></label>
-          <label>Risque / signal (%) <input type="number" id="rbtRisk" value="0.5" step="0.1" min="0.1" max="5"></label>
-          <label>Marchés ouverts max <input type="number" id="rbtMax" value="3" step="1" min="1" max="21"></label>
-          <button id="rbtRun" class="btn primary">Lancer le backtest</button>
+          <button id="cpCheck" class="btn">Vérifier (simulation)</button>
+          <button id="cpTg" class="btn">Message test Telegram</button>
         </div>
-        <div id="rbtStatus" class="muted small"></div>
+        <div id="cpCheckOut" class="small"></div>
       </div>
-      <div class="kpis" id="rbtKpis"></div>
-      <div class="card" id="rbtChartCard" hidden><h2>Capital (base 100)</h2><div id="rbtChart" style="height:260px"></div></div>
-      <div class="table-wrap"><table class="table" id="rbtMarkets"></table></div>
-      <div class="table-wrap"><table class="table" id="rbtTrades"></table></div>
+
+      <h2>Historique des traders copiés</h2>
+      <div class="table-wrap"><table class="table" id="cpHistory"></table></div>
+    </section>
+
+    <!-- PODIUM -->
+    <section id="view-podium" class="view">
+      <div class="row between">
+        <div>
+          <p class="eyebrow">Classement</p>
+          <h1>Podium des traders</h1>
+        </div>
+        <div class="seg" id="pdSource" role="tablist">
+          <button data-src="copied" class="active">Traders copiés</button>
+          <button data-src="official">Classement officiel</button>
+        </div>
+      </div>
+      <div class="seg" id="pdPeriod" role="tablist"></div>
+      <p class="muted small" id="pdNote"></p>
+      <div class="podium" id="pdPodium"></div>
+      <div class="table-wrap"><table class="table" id="pdTable"></table></div>
     </section>
   </main>
 

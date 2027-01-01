@@ -119,7 +119,7 @@ test('robot or 1h : analyse l\'or même avec la 55/20 en marche, sans trader si 
   assert.ok(!g.calls.some((c) => c.m === 'POST' && c.path === '/positions'));
 });
 
-test('vérification depuis l\'application : simulation, aucun ordre ni message', async () => {
+test('cron /api/autotrade : lance uniquement la copie de trader (simulation : aucun ordre ni message)', async () => {
   const { default: handler } = await import('../api/autotrade.js');
   const f = fakeCapital({ closes: BREAKOUT });
   const old = { ...process.env };
@@ -130,7 +130,7 @@ test('vérification depuis l\'application : simulation, aucun ordre ni message',
   } finally { process.env = old; }
   assert.equal(res.code, 200);
   assert.equal(res.body.verification, 'simulation : aucun ordre envoyé');
-  assert.equal(res.body.strategie5520.statut, 'simulation : ordre non envoyé');
+  assert.match(res.body.statut, /non configurée : SUPABASE_URL/); // robot or 1h et 55/20 ne sont plus lancés
   assert.ok(Number.isFinite(res.body.duree_ms));
   assert.ok(!f.calls.some((c) => c.m === 'POST' && c.path === '/positions'));
   assert.ok(!f.calls.some((c) => c.host === 'api.telegram.org'));
