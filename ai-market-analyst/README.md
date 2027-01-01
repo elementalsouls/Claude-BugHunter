@@ -232,7 +232,7 @@ message est facturé à l'usage sur votre compte Anthropic. L'analyse envoie un 
 ## Copie automatique du meilleur trader du jour
 
 - Source : classement officiel public de Hyperliquid (`stats-data.hyperliquid.xyz`) et positions publiques de chaque adresse (`api.hyperliquid.xyz/info`).
-- Chaque jour à minuit (Paris) et après chaque trade perdant du trader copié : nouvelle recherche (le même trader peut être reconduit). Les traders sans trade exécuté depuis plus de 2 h sont écartés.
+- Chaque jour à minuit (Paris) et après chaque trade perdant du trader copié : nouvelle recherche (le même trader peut être reconduit). Les traders sans trade exécuté depuis plus de 2 h sont écartés, et le trader copié est retiré (nouvelle recherche) dès qu'il reste inactif plus de 2 h.
 - Positions reproduites sur Capital.com au même poids que chez le trader, avec stop de protection ; les autres positions du compte ne sont jamais touchées.
 - État dans Supabase : exécutez une fois `supabase/copy-trading.sql` dans Supabase > SQL Editor.
 - Onglets **Copie trader** et **Podium** dans l'application.

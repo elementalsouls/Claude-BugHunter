@@ -149,6 +149,13 @@ export async function runCopy(env = process.env, { now = Date.now(), reselect = 
     if (fills.length) st.last_fill_ms = Math.max(since, ...fills.map((f) => f.time));
     if (loss) Object.assign(st, { last_loss_coin: loss.coin, last_loss_ms: loss.time });
     if (loss) reason = `trade perdant du trader copié (${loss.coin}, ${usd(loss.pnl)})`;
+    // Trader copié sans aucun trade exécuté depuis plus de 2 h : retiré, nouvelle recherche.
+    if (fills.length) st.last_trade_ms = Math.max(num(st.last_trade_ms), ...fills.map((f) => f.time));
+    const lastTrade = num(st.last_trade_ms, Date.parse(st.selected_at) || now);
+    if (!reason && now - lastTrade > cfg.maxIdleMin * 60e3) {
+      reason = `trader copié inactif depuis plus de ${cfg.maxIdleMin >= 60 && cfg.maxIdleMin % 60 === 0 ? `${cfg.maxIdleMin / 60} h` : `${cfg.maxIdleMin} min`} (dernier trade à ${new Date(lastTrade).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' })})`;
+      out.inactif = { trader: st.trader, dernier_trade: new Date(lastTrade).toISOString() };
+    }
   }
 
   let picked = null;
@@ -167,7 +174,7 @@ export async function runCopy(env = process.env, { now = Date.now(), reselect = 
     const t = picked.trader;
     Object.assign(st, {
       trader: t.address, trader_name: t.name, trader_stats: { accountValue: t.accountValue, day: t.day, week: t.week, month: t.month, allTime: t.allTime },
-      selected_at: new Date(now).toISOString(), selected_day: parisDay(now), reason, last_fill_ms: now, last_error: null,
+      selected_at: new Date(now).toISOString(), selected_day: parisDay(now), reason, last_fill_ms: now, last_trade_ms: picked.lastTrade, last_error: null,
     });
     out.recherche = { raison: reason, trader: t.address, reconduit: t.address === previous, dernier_trade: new Date(picked.lastTrade).toISOString(), inactifs_ecartes: skipped.length };
     if (!dry) {

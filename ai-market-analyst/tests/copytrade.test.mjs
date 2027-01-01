@@ -206,3 +206,34 @@ test('recherche : aucun trader actif -> personne n\'est choisi, nouvelle recherc
   assert.match(r.statut, /aucun trader actif/);
   assert.equal(r.trader, undefined);
 });
+
+test('trader copié inactif depuis plus de 2 h : retiré, nouvelle recherche, ses copies sont fermées', async () => {
+  resetLeaderboardCache();
+  const traders = [
+    { row: row('0xOLD', 30000, 40000, 100000), acct: 100000, lastTrade: NOW - 3 * 3600e3, positions: [pos('ETH', 1, 10000)] },
+    ...TRADERS,
+  ];
+  const state = { active: true, trader: '0xold', selected_at: new Date(NOW - 4 * 3600e3).toISOString(), selected_day: parisDay(NOW), last_fill_ms: NOW - 3600e3, last_trade_ms: NOW - 2 * 3600e3 - 60e3, signature: 'ETH:BUY', podium_at: new Date(NOW).toISOString() };
+  const copies = [{ deal_id: 'E1', coin: 'ETH', epic: 'ETHUSD', direction: 'BUY', trader: '0xold' }];
+  const w = world({ state, copies, capPositions: [{ position: { dealId: 'E1', upl: 2 } }], traders });
+  w.db.ama_copy_history.push({ id: 1, trader: '0xold', ended_at: null, copy_pnl: 0, trades: 0 });
+  const r = await withFetch(w.fetchImpl, () => runCopy(ENV, { now: NOW }));
+  assert.match(r.recherche.raison, /inactif depuis plus de 2 h/);
+  assert.equal(r.trader, '0xbbb'); // l'ancien, inactif, ne peut pas être reconduit
+  assert.equal(w.db.ama_copy_history[0].reason_end, r.recherche.raison);
+  assert.ok(w.db.ama_copy_history[0].ended_at);
+  // position ETH achat de l'ancien trader fermée (le nouveau est vendeur d'ETH), BTC et ETH vente ouverts
+  assert.ok(w.calls.some((c) => c.host === 'cap.test' && c.m === 'DELETE' && c.path.endsWith('/E1')));
+  assert.equal(w.db.ama_copy_state[0].last_trade_ms, NOW - 30 * 60e3);
+});
+
+test('trader copié actif depuis moins de 2 h : il reste copié', async () => {
+  resetLeaderboardCache();
+  const state = { active: true, trader: '0xbbb', selected_at: new Date(NOW - 5 * 3600e3).toISOString(), selected_day: parisDay(NOW), last_fill_ms: NOW - 3 * 3600e3, last_trade_ms: NOW - 3 * 3600e3, signature: 'BTC:BUY,ETH:SELL', podium_at: new Date(NOW).toISOString() };
+  const fills = { '0xbbb': [{ time: NOW - 90 * 60e3, coin: 'BTC', dir: 'Open Long', closedPnl: '0', fee: '0' }] };
+  const w = world({ state, traders: TRADERS, fills });
+  const r = await withFetch(w.fetchImpl, () => runCopy(ENV, { now: NOW + 60e3 }));
+  assert.equal(r.recherche, undefined);
+  assert.match(r.statut, /aucune position à modifier/);
+  assert.equal(w.db.ama_copy_state[0].last_trade_ms, NOW - 90 * 60e3);
+});

@@ -5,10 +5,13 @@ create table if not exists public.ama_copy_state (
   active boolean not null default true,
   trader text, trader_name text, trader_stats jsonb,
   selected_at timestamptz, selected_day text, reason text,
-  last_fill_ms bigint, last_loss_coin text, last_loss_ms bigint, signature text, last_error text,
+  last_fill_ms bigint, last_loss_coin text, last_loss_ms bigint, last_trade_ms bigint, signature text, last_error text,
   podium jsonb, podium_at timestamptz, candidates jsonb, candidates_at timestamptz,
   updated_at timestamptz default now()
 );
+-- Si la table existait déjà (première version du script) :
+alter table public.ama_copy_state add column if not exists last_trade_ms bigint;
+
 create table if not exists public.ama_copy_positions (
   deal_id text primary key, coin text not null, epic text not null, direction text not null,
   size numeric, amount numeric, entry numeric, trader text, upl numeric default 0,

@@ -327,7 +327,7 @@
         <ol class="steps">
           <li><b>Chaque jour à minuit</b> (heure de Paris), l'application lit le classement officiel public de Hyperliquid et prend le trader qui gagne le plus sur la journée (compte d'au moins 10 000 $, gagnant aussi sur le mois), <b>actif dans les 2 dernières heures</b> (au moins un trade exécuté), avec au moins une position sur un marché disponible chez Capital.com. Les traders inactifs depuis plus de 2 h sont écartés.</li>
           <li><b>Ses positions sont copiées</b> sur votre compte au même poids que chez lui, plafonnées au total à 100 % de votre solde, avec un stop de protection à 10 %. Quand il ferme ou retourne une position, la copie suit dans la minute.</li>
-          <li><b>S'il perd un trade</b>, une nouvelle recherche a lieu aussitôt ; le même trader peut revenir s'il est toujours le meilleur du jour.</li>
+          <li><b>S'il perd un trade</b>, une nouvelle recherche a lieu aussitôt ; le même trader peut revenir s'il est toujours le meilleur du jour. <b>S'il reste inactif plus de 2 h</b> (aucun trade exécuté), il est retiré de la copie et un nouveau meilleur trader du jour est recherché.</li>
         </ol>
         <p class="warn small">⚠ Compte réel. Être le meilleur d'une journée ne prédit pas le lendemain : la copie entre après le trader, à un moins bon prix, et peut perdre même quand lui gagne. Ce n'est pas un conseil en investissement. Sans marge disponible, aucune position n'est ouverte.</p>
         <div class="row">
