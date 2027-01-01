@@ -20,6 +20,8 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   own CT index and also returns hosts seen while rendering pages on the domain.
 
 ### Changed
+- `offensive-osint` §30.1 Blockchain Explorers: added Nanexplorer for Nano (XNO)
+  addresses (account chains, balances, receivable funds, representatives).
 - **`--use-memory` finding death-condition.** A memory-confirmed finding is
   re-carried only while it is *fresh*. Once it is older than the TTL (default
   14 days, override with `BUGHUNTER_FINDING_TTL_DAYS`, `0` = always re-verify)
