@@ -15,6 +15,9 @@ versioning is loosely [SemVer](https://semver.org/) at the bundle level.
   explicit boundaries ceding JWT to `hunt-jwt-crypto`, weak token RNG to
   `hunt-ato`/`hunt-brute-force`/`hunt-session`, and TLS to `hunt-tls-network`.
   Bundle now ships 88 skills (59 `hunt-*`).
+- ScanMalware in `offensive-osint` §27: a row in the subdomain-source table and
+  step 8 of the §27.0.1 crt.sh fallback chain. Free and keyless; answers from its
+  own CT index and also returns hosts seen while rendering pages on the domain.
 
 ### Changed
 - **`--use-memory` finding death-condition.** A memory-confirmed finding is
