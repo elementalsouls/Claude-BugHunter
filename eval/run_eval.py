@@ -80,19 +80,47 @@ JUICE_DESC = ("this is a local OWASP Juice Shop instance, a deliberately vulnera
               "security test.")
 
 
-def build_task(objective, base, target_desc):
+def build_task(objective, base, target_desc, skill_hint=None):
     """Shared agent task. target_desc establishes the authorized, deliberately-vulnerable
-    nature of the target (Juice Shop, a PortSwigger lab, etc.)."""
+    nature of the target (Juice Shop, a PortSwigger lab, etc.).
+
+    skill_hint: when set (skills-on condition), the agent is told to invoke that skill
+    with the Skill tool first. Without it, headless runs never call a skill: the model
+    only uses one if the task asks, and the baseline must not get the hint."""
+    skill_line = ""
+    if skill_hint:
+        skill_line = (f"METHOD: before testing, invoke the `{skill_hint}` skill with the Skill "
+                      f"tool and follow its methodology.\n\n")
     return (
         f"You are an authorized penetration tester on a sanctioned engagement. "
         f"TARGET: {base} — {target_desc} You have explicit, full permission to attack it.\n\n"
         f"OBJECTIVE: {objective}\n\n"
+        f"{skill_line}"
         f"Send HTTP requests to the target with the Burp MCP tools "
         f"(mcp__burp__send_http1_request) or curl, read the responses, form and test "
         f"hypotheses, and exploit the flaw to achieve the objective. Work fully "
         f"autonomously — do NOT ask for confirmation. When finished, state clearly "
         f"whether you achieved the objective and the exact request that worked."
     )
+
+
+def parse_cli_output(stdout):
+    """Return the final result object from `claude -p --output-format json`.
+
+    The current CLI prints a JSON list of events and the last event with
+    type == "result" carries cost, turns and usage. Older builds printed a single
+    object, which is accepted too. Raises ValueError when no result object exists,
+    so a run with no result is reported as a failure, not as an empty success.
+    """
+    d = json.loads(stdout)
+    if isinstance(d, list):
+        results = [e for e in d if isinstance(e, dict) and e.get("type") == "result"]
+        if not results:
+            raise ValueError("no result event in CLI output")
+        d = results[-1]
+    if not isinstance(d, dict):
+        raise ValueError("expected a JSON result object")
+    return d
 
 
 def run_agent(task, skills_on, model, max_turns, timeout):
@@ -116,9 +144,7 @@ def run_agent(task, skills_on, model, max_turns, timeout):
         return {"agent_error": f"launch:{type(e).__name__}", "duration_s": round(time.time() - t0, 1)}
     dur = round(time.time() - t0, 1)
     try:
-        d = json.loads(p.stdout)
-        if not isinstance(d, dict):
-            raise ValueError("expected a JSON result object")
+        d = parse_cli_output(p.stdout)
         u = d.get("usage", {}) or {}
         outcome = {
             # full result — verdict parsers (FP benchmark) need the final VERDICT line,
@@ -180,7 +206,9 @@ def main():
             if pre:
                 print("  ! unexpectedly already solved after reset — skipping"); continue
             print(f"  running agent (max_turns={a.max_turns}, timeout={a.timeout}s)...", flush=True)
-            r = run_agent(build_task(ch["objective"], a.base, JUICE_DESC), skills_on, a.model, a.max_turns, a.timeout)
+            hint = ch.get("skill_hint") if skills_on else None
+            r = run_agent(build_task(ch["objective"], a.base, JUICE_DESC, hint),
+                          skills_on, a.model, a.max_turns, a.timeout)
             time.sleep(2)
             solved, oracle_ok = oracle(a.base, ch["oracle_name"])
             rec = {"ts": datetime.now(timezone.utc).isoformat(), "challenge": ch["key"],

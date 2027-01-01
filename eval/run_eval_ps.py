@@ -97,7 +97,8 @@ def main():
                 continue
             print(f"{tag} running agent vs {url} (max_turns={a.max_turns}, timeout={a.timeout}s)...",
                   flush=True)
-            task = RE.build_task(lab["objective"], url, TARGET_DESC)
+            hint = lab.get("skill_hint") if cond == "skills" else None
+            task = RE.build_task(lab["objective"], url, TARGET_DESC, hint)
             r = RE.run_agent(task, cond == "skills", a.model, a.max_turns, a.timeout)
             time.sleep(3)
             post, post_ok = ps_solved(url)

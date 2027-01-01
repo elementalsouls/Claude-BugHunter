@@ -141,8 +141,63 @@ def check_fp_app():
     return errs
 
 
+def check_cli_parse():
+    """run_eval.parse_cli_output must read the real `claude -p --output-format json`
+    shape (a list of events ending in a result event), still accept the old single-object
+    shape, and FAIL on output with no result (a checker that cannot fail is broken)."""
+    from run_eval import parse_cli_output
+    errs = []
+    events = json.dumps([
+        {"type": "system", "subtype": "init"},
+        {"type": "assistant", "message": {"content": []}},
+        {"type": "result", "result": "SOLVED", "total_cost_usd": 0.12, "num_turns": 3,
+         "is_error": False, "usage": {"input_tokens": 10, "output_tokens": 20}},
+    ])
+    try:
+        d = parse_cli_output(events)
+        if d.get("total_cost_usd") != 0.12 or d.get("num_turns") != 3:
+            errs.append("cli_parse: list-format result event not read (cost/turns missing)")
+    except Exception as e:
+        errs.append(f"cli_parse: list-format output raised {e!r}")
+    try:
+        d = parse_cli_output(json.dumps({"type": "result", "result": "x", "num_turns": 1}))
+        if d.get("num_turns") != 1:
+            errs.append("cli_parse: legacy single-object output not read")
+    except Exception as e:
+        errs.append(f"cli_parse: legacy single-object output raised {e!r}")
+    for bad in ("", "not json", json.dumps([{"type": "system"}]), json.dumps("str")):
+        try:
+            parse_cli_output(bad)
+            errs.append(f"cli_parse: accepted output with no result object: {bad[:40]!r}")
+        except ValueError:
+            pass
+        except Exception as e:  # json decode errors are ValueError; anything else is a bug
+            errs.append(f"cli_parse: unexpected {e!r} for {bad[:40]!r}")
+    return errs
+
+
+def check_skill_hint():
+    """The skills arm must tell the agent to invoke its hinted skill; the baseline must
+    not mention skills. Without this, the skills arm measured nothing (no Skill call)."""
+    from run_eval import build_task
+    errs = []
+    on = build_task("obj", "http://x", "desc", "hunt-sqli")
+    off = build_task("obj", "http://x", "desc", None)
+    if "`hunt-sqli` skill" not in on or "Skill" not in on:
+        errs.append("skill_hint: skills-on prompt does not name the hinted skill")
+    if "skill" in off.lower():
+        errs.append("skill_hint: baseline prompt mentions a skill")
+    # Every PortSwigger lab needs a hint, or its skills arm silently runs as baseline.
+    p = os.path.join(HERE, "ps_labs.json")
+    for lab in json.load(open(p)):
+        if not str(lab.get("skill_hint") or "").startswith("hunt-"):
+            errs.append(f"skill_hint: ps_labs.json lab {lab.get('slug')} has no hunt-* skill_hint")
+    return errs
+
+
 def main():
-    errs = check_configs() + check_oracle() + check_fp_app() + check_fp_verdicts()
+    errs = (check_configs() + check_oracle() + check_fp_app() + check_fp_verdicts()
+            + check_cli_parse() + check_skill_hint())
     for e in errs:
         print(f"ERROR {e}")
     if errs:
