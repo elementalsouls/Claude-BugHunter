@@ -82,10 +82,10 @@ Auth bypass → admin (no auth):
 → AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H = 9.8 Critical
 
 SSRF → cloud metadata:
-→ AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N = 9.1 Critical
+→ AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N = 10.0 Critical
 
 Stored XSS (any user, scope changed):
-→ AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:L/A:N = 8.2 High
+→ AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:L/A:N = 8.5 High
 ```
 
 ## Escalation Language
