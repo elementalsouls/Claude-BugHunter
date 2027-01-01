@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       study:
-        description: 'Étude : m1, m15 ou d1'
+        description: 'Étude : m1, m15, d1 ou hl'
         default: m1
 
 permissions:
@@ -30,7 +30,9 @@ jobs:
           node-version: 22
       - name: Téléchargement des bougies
         run: |
-          if [ "${{ inputs.study }}" = "m15" ]; then
+          if [ "${{ inputs.study }}" = "hl" ]; then
+            echo "sonde Hyperliquid : pas de téléchargement"
+          elif [ "${{ inputs.study }}" = "m15" ]; then
             FROM=2021-12 MONTHS=60 TF=m15 CRYPTO="" ./download.sh
           elif [ "${{ inputs.study }}" = "d1" ]; then
             FROM=2006-01 MONTHS=251 TF=d1 CRYPTO="" DUKA=xauusd ./download.sh
@@ -39,7 +41,9 @@ jobs:
           fi
       - name: Backtest
         run: |
-          if [ "${{ inputs.study }}" = "m15" ]; then
+          if [ "${{ inputs.study }}" = "hl" ]; then
+            node hl-probe.mjs | tee report.txt
+          elif [ "${{ inputs.study }}" = "m15" ]; then
             node --max-old-space-size=6000 backtest-m15.mjs . | tee report.txt
           elif [ "${{ inputs.study }}" = "d1" ]; then
             node backtest-d1.mjs . | tee report.txt
