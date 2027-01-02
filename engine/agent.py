@@ -36,7 +36,7 @@ def run_agent(task, skills_on=False, model="claude-sonnet-4-6", max_turns=40, ti
         cmd.append("--disable-slash-commands")
     t0 = time.time()
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
         return {"result": "", "error": "timeout", "duration_s": round(time.time() - t0, 1)}
     except (FileNotFoundError, OSError) as e:
