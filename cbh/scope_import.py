@@ -235,12 +235,15 @@ def _parse_token(token, side):
     `note` qualifies a rule ("port 8443 dropped"); `reason` says why there is no rule.
     A return of ([], reason) with reason starting "path:" means a path-limited asset.
     """
-    t = _SCHEME.sub("", token.strip())
+    raw = token.strip()
+    has_scheme = bool(_SCHEME.match(raw))
+    t = _SCHEME.sub("", raw)
     t = t.split("@")[-1] if "@" in t.split("/")[0] else t      # drop userinfo
     t = t.split("?", 1)[0].split("#", 1)[0]                    # query/fragment never narrow the host
-    ips = _ip_rules(t)
-    if ips:
-        return ips, ""
+    if not has_scheme:
+        ips = _ip_rules(t)
+        if ips:
+            return ips, ""
     hostport, _, path = t.partition("/")
     # A query or fragment never narrows the host: `host/?lang=en` is the host's
     # root, exactly like `host?lang=en` and `host/#/login` already were.

@@ -51,5 +51,35 @@ class OutOfScopeFailClosed(unittest.TestCase):
             self.assertIn(r"re:^a\.example\.com$", s.out_of_scope)
 
 
+
+
+    def test_url_with_scheme_and_numeric_path_is_not_parsed_as_cidr(self):
+        """A URL with a scheme and numeric path like https://203.0.113.5/24 must
+        fail closed as a path-limited host rather than widening into 203.0.113.0/24."""
+        for raw, expected_path in [
+            ("https://203.0.113.5/24", "/24"),
+            ("http://203.0.113.5/8", "/8"),
+            ("https://203.0.113.5/32", "/32"),
+            ("https://[2001:db8::1]/64", "/64"),
+        ]:
+            e = si.classify(raw, "URL", "in")
+            self.assertEqual(e.status, "review", f"{raw} should fail closed to review, got {e}")
+            self.assertEqual(e.paths, [expected_path])
+            self.assertNotIn("/", e.hint)
+
+    def test_bare_cidr_and_scheme_bare_ip_still_produce_rules(self):
+        cidr = si.classify("203.0.113.5/24", "CIDR", "in")
+        self.assertEqual(cidr.status, "rule")
+        self.assertEqual(cidr.rules, ["203.0.113.0/24"])
+
+        bare_url = si.classify("https://203.0.113.5", "URL", "in")
+        self.assertEqual(bare_url.status, "rule")
+        self.assertEqual(bare_url.rules, ["203.0.113.5"])
+
+        root_url = si.classify("https://203.0.113.5/", "URL", "in")
+        self.assertEqual(root_url.status, "rule")
+        self.assertEqual(root_url.rules, ["203.0.113.5"])
+
+
 if __name__ == "__main__":
     unittest.main()
