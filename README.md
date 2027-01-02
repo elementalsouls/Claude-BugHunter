@@ -99,6 +99,7 @@ That's it. Open Claude Code and describe what you're testing in plain English �
 ```
 
 → Full [Installation guide](INSTALL.md) · [Usage guide](USAGE.md) · [searchable skill catalog](docs/skills.md).
+→ [Project presentation (Google Slides)](https://docs.google.com/presentation/d/1gGY_a3BB_xmZTKgENkYBMpw1I1D_5uf_/edit?usp=drivesdk&ouid=109391696811452413692&rtpof=true&sd=true).
 
 > The block above is an illustrative transcript. To record a real demo of your own session: `asciinema rec demo.cast` → upload to [asciinema.org](https://asciinema.org) and drop the badge here.
 
