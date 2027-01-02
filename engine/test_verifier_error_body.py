@@ -20,13 +20,15 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/item"):
             status, body = 500, _SQL_PAGE
-        elif self.path.startswith("/go"):
+        elif self.path.startswith("/go"):  # also matches /golower
             status, body = 302, b"moved"
         else:
             status, body = 404, _XSS_PAGE
         self.send_response(status)
         if status == 302:
-            self.send_header("Location", "https://evil.example/")
+            # An HTTP/2 proxy lowercases every header name (RFC 9110: case-insensitive).
+            name = "location" if self.path.startswith("/golower") else "Location"
+            self.send_header(name, "https://evil.example/")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -74,6 +76,12 @@ class StdlibFetchKeepsErrorBody(unittest.TestCase):
     def test_redirect_location_still_read(self):
         f = self._run("open-redirect", "GET /go?next=https://evil.example/")
         self.assertEqual(f["exchange"]["status"], 302)
+        self.assertEqual(f["corroboration"], "confirmed", f["corroboration_signal"])
+
+    def test_lowercase_location_header_is_read(self):
+        f = self._run("open-redirect", "GET /golower?next=https://evil.example/")
+        self.assertEqual(f["exchange"]["status"], 302)
+        self.assertEqual(f["exchange"]["location"], "https://evil.example/")
         self.assertEqual(f["corroboration"], "confirmed", f["corroboration_signal"])
 
 
